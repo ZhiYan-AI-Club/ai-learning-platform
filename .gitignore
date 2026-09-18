@@ -1,4 +1,8 @@
 .runtime/
+
+# 会话数据：含完整对话内容（个人信息、社团规划、备案讨论），绝不进仓库
+data/
+
 node_modules/
 .DS_Store
 *.log
