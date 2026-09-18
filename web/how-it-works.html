@@ -1,0 +1,288 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>这个平台到底怎么跑起来的 · 大白话版</title>
+<style>
+  :root{
+    --bg:#0b0f17; --card:#141b26; --card2:#1b2433; --line:#243044;
+    --ink:#e6edf7; --dim:#8b9bb4; --green:#3ddc97; --blue:#4d8dff; --amber:#ffb545; --red:#ff6b6b;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0; background:radial-gradient(1200px 600px at 50% -10%, #16243a 0%, var(--bg) 60%);
+    color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    line-height:1.75; -webkit-font-smoothing:antialiased; padding:48px 20px 80px;
+  }
+  .wrap{max-width:920px;margin:0 auto}
+  h1{font-size:34px;line-height:1.3;margin:0 0 10px;letter-spacing:-.5px}
+  h1 .em{background:linear-gradient(90deg,var(--green),var(--blue));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .sub{color:var(--dim);font-size:16px;margin:0 0 44px}
+  h2{font-size:21px;margin:52px 0 6px;display:flex;align-items:center;gap:10px}
+  h2 .n{display:inline-flex;width:26px;height:26px;border-radius:8px;background:var(--card2);
+        color:var(--blue);font-size:14px;align-items:center;justify-content:center;border:1px solid var(--line)}
+  .hint{color:var(--dim);font-size:14px;margin:0 0 18px}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 22px;margin:14px 0}
+  .big{font-size:19px;line-height:1.85}
+  .big b{color:var(--green)}
+  .layer{display:flex;gap:16px;align-items:flex-start;background:var(--card);border:1px solid var(--line);
+         border-radius:14px;padding:16px 18px;transition:.18s;position:relative}
+  .layer:hover{border-color:var(--blue);transform:translateX(4px)}
+  .layer .ico{font-size:26px;width:44px;height:44px;flex:0 0 44px;display:flex;align-items:center;justify-content:center;
+              background:var(--card2);border-radius:12px}
+  .layer .t{font-weight:700;font-size:17px}
+  .layer .d{color:var(--dim);font-size:14.5px}
+  .layer .tag{position:absolute;right:16px;top:16px;font-size:12px;padding:3px 9px;border-radius:999px;border:1px solid var(--line);color:var(--dim)}
+  .have{color:var(--green);border-color:rgba(61,220,151,.35)!important}
+  .miss{color:var(--amber);border-color:rgba(255,181,69,.35)!important}
+  .arrow{text-align:center;color:#33465f;font-size:20px;line-height:1;margin:6px 0}
+  table{width:100%;border-collapse:collapse;margin:8px 0;font-size:15px}
+  th,td{text-align:left;padding:11px 12px;border-bottom:1px solid var(--line)}
+  th{color:var(--dim);font-weight:600;font-size:13.5px}
+  td:first-child{color:var(--dim)}
+  code{background:#0f1723;border:1px solid var(--line);border-radius:6px;padding:1.5px 6px;font-size:13.5px;
+       font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#a9c7ff}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  @media(max-width:700px){.two{grid-template-columns:1fr}}
+  .pill{display:inline-block;font-size:12.5px;padding:3px 10px;border-radius:999px;margin:0 6px 6px 0;
+        border:1px solid var(--line);color:var(--dim)}
+  .steps{position:relative;padding-left:26px}
+  .steps:before{content:"";position:absolute;left:7px;top:6px;bottom:6px;width:2px;background:linear-gradient(var(--green),var(--blue))}
+  .step{position:relative;margin:0 0 16px}
+  .step:before{content:"";position:absolute;left:-23px;top:9px;width:10px;height:10px;border-radius:50%;
+               background:var(--bg);border:2px solid var(--green)}
+  .step .q{color:var(--dim);font-size:14px}
+  .step .a{font-size:15.5px}
+  .bars{margin:10px 0}
+  .bar{display:flex;align-items:center;gap:14px;margin:10px 0}
+  .bar .lab{flex:0 0 190px;font-size:14.5px}
+  .bar .track{flex:1;height:12px;border-radius:999px;background:#0f1723;border:1px solid var(--line);overflow:hidden}
+  .bar .fill{height:100%;border-radius:999px}
+  .bar .who{flex:0 0 108px;font-size:12.5px;color:var(--dim);text-align:right}
+  .f1{width:25%;background:linear-gradient(90deg,#2b6f5b,var(--green))}
+  .f2{width:50%;background:linear-gradient(90deg,#2b6f5b,var(--green))}
+  .f3{width:75%;background:linear-gradient(90deg,#3a5c9c,var(--blue))}
+  .f4{width:100%;background:linear-gradient(90deg,#7a4fa0,#c07bff)}
+  .quote{border-left:3px solid var(--amber);background:rgba(255,181,69,.07);padding:14px 18px;border-radius:0 12px 12px 0;
+         font-size:15px;color:#f0dcb8;margin:14px 0}
+  .quote .who{display:block;color:var(--dim);font-size:13px;margin-top:6px}
+  footer{margin-top:64px;padding-top:22px;border-top:1px solid var(--line);color:var(--dim);font-size:13.5px}
+  .kvs{display:grid;grid-template-columns:auto 1fr;gap:8px 18px;font-size:15px}
+  .kvs div:nth-child(odd){color:var(--dim)}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>把网页<span class="em">当成一台电脑</span>，到底是怎么跑起来的？</h1>
+  <p class="sub">大白话版原理图 · 2026-09-18 · 不用一个术语也能看懂，术语放在最后对照</p>
+
+  <div class="card big">
+    你的浏览器是<b>显示器</b>，dsh 是一个<b>会用电脑的人</b>，工作区是<b>硬盘</b>，
+    而真正那台<b>电脑</b>——现在是你的 Mac，以后是学校服务器。
+  </div>
+
+  <h2><span class="n">1</span>拆成四层看</h2>
+  <p class="hint">从上到下，就是一次"让 AI 帮我干活"的完整路径。前三层 dsh 已经全给了。</p>
+
+  <div class="layer">
+    <div class="ico">🖥️</div>
+    <div>
+      <div class="t">浏览器 · 显示器 + 键盘</div>
+      <div class="d">你在网页里打字、看结果。它自己不干活，只是你的操作台。</div>
+    </div>
+    <div class="tag have">已有</div>
+  </div>
+  <div class="arrow">▼</div>
+
+  <div class="layer">
+    <div class="ico">🤖</div>
+    <div>
+      <div class="t">dsh · 会用电脑的那个人</div>
+      <div class="d">它知道怎么敲命令、怎么改文件、怎么跑代码。你说人话，它动手。</div>
+    </div>
+    <div class="tag have">已有</div>
+  </div>
+  <div class="arrow">▼</div>
+
+  <div class="layer">
+    <div class="ico">📁</div>
+    <div>
+      <div class="t">工作区 · 硬盘</div>
+      <div class="d">就是一个普通文件夹。你的项目、代码、文件都躺在里面，网页右侧栏能直接看。</div>
+    </div>
+    <div class="tag have">已有</div>
+  </div>
+  <div class="arrow">▼</div>
+
+  <div class="layer">
+    <div class="ico">⚙️</div>
+    <div>
+      <div class="t">执行环境 · 真正的 CPU</div>
+      <div class="d">命令真正跑在哪台机器上。<b style="color:#ffb545">现在 = 你的 Mac；以后 = 学校服务器。</b></div>
+    </div>
+    <div class="tag miss">要换</div>
+  </div>
+
+  <div class="card" style="margin-top:22px">
+    <b>一句话</b>：前三层 dsh 白送，唯一要自己解决的是第四层 ——
+    <span style="color:var(--dim)">怎么让每个学生各有一台"自己的"执行环境，而不是共用你这一台。</span>
+  </div>
+
+  <h2><span class="n">2</span>这不是设想，是今晚真的发生过的</h2>
+  <p class="hint">下面每一步都是实际跑出来的，不是纸上画的。</p>
+  <div class="card">
+    <div class="steps">
+      <div class="step">
+        <div class="q">你说：我有个域名，怎么用？</div>
+        <div class="a">→ 我在那个文件夹里写了 nginx 配置、起了服务，<b>你浏览器里就出现了页面</b>。</div>
+      </div>
+      <div class="step">
+        <div class="q">你说：怎么让其他人能访问？</div>
+        <div class="a">→ 摸清你家网络（没公网 IPv4、光猫 NAT），然后给 dsh 前面加了一道带密码的门。</div>
+      </div>
+      <div class="step">
+        <div class="q">你说：想把网页当成一台电脑。</div>
+        <div class="a">→ 我去翻了 dsh 的包清单，发现<b>工作区文件树早就自带了</b>，右侧栏就能看。</div>
+      </div>
+    </div>
+    <div style="color:var(--dim);font-size:14.5px;margin-top:4px">
+      整个过程里，你只做了一件事：<b style="color:var(--ink)">在网页里说话</b>。剩下的都在那个文件夹里发生。
+      —— 这就是"网页即电脑"的样子。
+    </div>
+  </div>
+
+  <h2><span class="n">3</span>现在 vs 目标</h2>
+  <div class="two">
+    <div class="card">
+      <div style="color:var(--red);font-weight:700;margin-bottom:6px">现在：只有一台"电脑"</div>
+      <div style="font-size:15px;color:var(--dim)">
+        谁连上来，用的都是同一台 Mac。<br>
+        同一个 shell、同一个文件夹、同一个 API Key。<br>
+        <b style="color:#ff8a8a">互相能看见文件，一个人手滑所有人都遭殃。</b>
+      </div>
+    </div>
+    <div class="card">
+      <div style="color:var(--green);font-weight:700;margin-bottom:6px">目标：每人一台</div>
+      <div style="font-size:15px;color:var(--dim)">
+        每个人打开网页，得到自己的那台电脑。<br>
+        有自己的硬盘、自己的账号、自己的额度。<br>
+        <b style="color:var(--green)">看不见别人，也弄不坏别人。</b>
+      </div>
+    </div>
+  </div>
+  <div class="card" style="font-size:15px">
+    这件事的学名是 <b>多租户（multi-tenant）</b>。<br>
+    <span style="color:var(--dim)">"租户"= 一个用户；"多"= 很多个；"租"= 一人一份、互不打扰。就像一栋楼里的一间间房，而不是所有人共用一张床。</span>
+  </div>
+
+  <h2><span class="n">4</span>隔离的四个强度（这张图最重要）</h2>
+  <p class="hint">"隔离"= 让别人碰不到你的东西。从最松到最紧：</p>
+  <div class="bars">
+    <div class="bar">
+      <div class="lab">1 软：一人一个文件夹</div>
+      <div class="track"><div class="fill f1"></div></div>
+      <div class="who">防手滑</div>
+    </div>
+    <div class="bar">
+      <div class="lab">2 软+：一人一个独立实例</div>
+      <div class="track"><div class="fill f2"></div></div>
+      <div class="who">← 本机到这</div>
+    </div>
+    <div class="bar">
+      <div class="lab">3 硬：一人一个容器</div>
+      <div class="track"><div class="fill f3"></div></div>
+      <div class="who">← 学校服务器</div>
+    </div>
+    <div class="bar">
+      <div class="lab">4 最硬：一人一台虚拟机</div>
+      <div class="track"><div class="fill f4"></div></div>
+      <div class="who">太重</div>
+    </div>
+  </div>
+  <div class="card" style="font-size:15px">
+    第 2 档（一人一个独立实例）在你 Mac 上就能验证：dsh 的 <code>DSH_HOME</code> 一改，
+    就能长出一整套只属于自己的配置、会话和密码。<br>
+    <span style="color:var(--dim)">但它防不住"人"——同一个 macOS 用户下，一句 <code>cd ..</code> 还是能看到邻居。所以真给学生用，必须上第 3 档。</span><br>
+    <span style="color:var(--dim)">而你 Mac 只有 8GB 内存（现在空闲约 30%），跑不动容器 —— 容器是学校 Linux 服务器上的事。这就是"先在电脑跑通、后面接服务器"的真正原因。</span>
+  </div>
+
+  <h2><span class="n">5</span>为什么 dsh 不肯直接开给网络</h2>
+  <div class="quote">
+    --host 0.0.0.0 是故意不支持的：它会把"远程代码执行"暴露到网络上。
+    <span class="who">— dsh 源码里的原话（作者亲手拦下来的）</span>
+  </div>
+  <div class="card" style="font-size:15px">
+    大白话：dsh 能替你执行任何命令，等于<b>你这台电脑的钥匙</b>。
+    谁把它开给网络，谁就是把钥匙扔到大街上。<br>
+    所以它默认只听本机、每次启动还会发一张一次性门票（token）。
+    <b>这不是缺点，是别人替你想过安全。</b>
+  </div>
+
+  <h2><span class="n">6</span>你要的三件事，现在到哪了</h2>
+  <table>
+    <tr><th>你想要</th><th>状态</th><th>说明</th></tr>
+    <tr>
+      <td>网页当操作台</td>
+      <td style="color:var(--green)">✅ 已有</td>
+      <td>dsh web 本身就是网页</td>
+    </tr>
+    <tr>
+      <td>查看工作区文件</td>
+      <td style="color:var(--green)">✅ 已有</td>
+      <td>右侧栏文件树 + 点开预览，默认就开着</td>
+    </tr>
+    <tr>
+      <td>每人一台、互不干扰</td>
+      <td style="color:var(--amber)">❌ 要自己做</td>
+      <td>独立实例 + 统一登录 + 路由分配</td>
+    </tr>
+  </table>
+
+  <h2><span class="n">7</span>术语对照表</h2>
+  <p class="hint">给以后跟老师、评委、同学解释用。</p>
+  <table>
+    <tr><th>大白话</th><th>术语</th></tr>
+    <tr><td>网页操作台</td><td>Web UI</td></tr>
+    <tr><td>会用电脑的那个人</td><td>Agent（智能体）</td></tr>
+    <tr><td>硬盘 / 那个文件夹</td><td>工作区 workspace</td></tr>
+    <tr><td>真正跑命令的那台机器</td><td>执行环境 runtime</td></tr>
+    <tr><td>每人一台、互不打扰</td><td>多租户 multi-tenant</td></tr>
+    <tr><td>看不见别人的东西</td><td>隔离 isolation / sandbox</td></tr>
+    <tr><td>一人一间房（不是共用一张床）</td><td>容器 container</td></tr>
+    <tr><td>门口那位大爷</td><td>反向代理 nginx</td></tr>
+    <tr><td>你的门牌号</td><td>域名 + DNS 解析</td></tr>
+    <tr><td>把外面的人领进来</td><td>内网穿透 / 隧道 tunnel</td></tr>
+  </table>
+
+  <h2><span class="n">8</span>两个场地</h2>
+  <div class="two">
+    <div class="card">
+      <div style="font-weight:700;margin-bottom:8px">🏠 现在：你的 Mac（8GB）</div>
+      <div class="kvs">
+        <div>角色</div><div>排练场</div>
+        <div>够用吗</div><div>再起 1 个实例没问题</div>
+        <div>隔离</div><div>到第 2 档</div>
+        <div>目的</div><div>验证形状、跑通流程</div>
+      </div>
+    </div>
+    <div class="card">
+      <div style="font-weight:700;margin-bottom:8px">🏫 以后：学校服务器</div>
+      <div class="kvs">
+        <div>角色</div><div>正式场</div>
+        <div>够用吗</div><div>看配置，要压测</div>
+        <div>隔离</div><div>第 3 档（容器）</div>
+        <div>目的</div><div>真给一个社团 / 一个班用</div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    这份图对应的项目工作区：<code>~/Desktop/ai学习平台开发</code><br>
+    详细技术记录在同目录 <code>doc/</code> 下 —— 想深挖哪一块，直接说。
+  </footer>
+
+</div>
+</body>
+</html>
