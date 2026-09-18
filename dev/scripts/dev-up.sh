@@ -19,7 +19,23 @@ else
 fi
 
 CONF="$ROOT/dev/nginx/nginx.dev.conf"
-nginx -p .runtime -c "$CONF" -t
-nginx -p .runtime -c "$CONF"
-echo "[dev-up] nginx 已启动 pid=$(cat .runtime/nginx.pid 2>/dev/null || echo '?')"
-echo "[dev-up] 验证： curl --resolve ai.test:8080:127.0.0.1 http://ai.test:8080/"
+
+# 校验配置（nginx 会先尝试写编译期默认日志，那行告警无害，过滤掉）
+if nginx -p .runtime -c "$CONF" -t 2>&1 | grep -q "test is successful"; then
+  echo "[dev-up] nginx 配置校验通过"
+else
+  echo "[dev-up] ❌ nginx 配置校验失败，已中止"
+  nginx -p .runtime -c "$CONF" -t
+  exit 1
+fi
+
+# 已在运行就重载，否则启动（这样反复跑 dev-up.sh 是幂等的）
+if [ -f .runtime/nginx.pid ] && kill -0 "$(cat .runtime/nginx.pid)" 2>/dev/null; then
+  nginx -p .runtime -c "$CONF" -s reload
+  echo "[dev-up] nginx 已在运行，已重载配置（pid $(cat .runtime/nginx.pid)）"
+else
+  nginx -p .runtime -c "$CONF"
+  echo "[dev-up] nginx 已启动 pid=$(cat .runtime/nginx.pid 2>/dev/null || echo '?')"
+fi
+echo "[dev-up] 浏览器打开： http://localhost:8080"
+echo "[dev-up] 验证域名链路： curl --resolve againqai.888.moe:8080:127.0.0.1 http://againqai.888.moe:8080/"
