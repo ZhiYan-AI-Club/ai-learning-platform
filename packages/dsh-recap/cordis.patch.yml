@@ -1,0 +1,6 @@
+# ai-learning-platform-recap bundle patch
+# 安装： dsh plugin add <本包路径或 git spec>
+# 加载后 agent 的工具清单里会多出 recap_process。
+- insert:
+    - id: dsh-recap-tool
+      name: 'ai-learning-platform-recap/plugins/recap-tool.mjs'

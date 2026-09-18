@@ -1,0 +1,24 @@
+{
+  "name": "ai-learning-platform-recap",
+  "version": "0.1.0",
+  "description": "把「与 AI 协作的过程」变成可复盘资产：给 dsh 注册 recap_process 工具",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "dsh-plugin",
+    "dsh",
+    "deepseek-harness",
+    "cordis",
+    "ai-agents"
+  ],
+  "files": [
+    "plugins",
+    "lib",
+    "cordis.patch.yml"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}
