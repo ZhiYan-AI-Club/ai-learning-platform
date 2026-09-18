@@ -1,0 +1,33 @@
+# systemd 单元模板 —— ⚠️ 未在真机上验证过（本机是 macOS，用 launchd 而非 systemd）
+# 放到 /etc/systemd/system/dsh-web.service，然后：
+#   sudo systemctl daemon-reload && sudo systemctl enable --now dsh-web
+#
+# 「一人一实例」时，每个人复制一份这个单元，改 User / WorkingDirectory / DSH_HOME / --port，
+# 或者改成一个 systemd 模板单元（dsh-web@.service）。
+
+[Unit]
+Description=DSH Web (AI 学习平台底座)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=aiplatform
+Group=aiplatform
+
+# 这个实例的"硬盘"
+WorkingDirectory=/opt/ai-platform/workspace
+# 这个实例自己的配置/会话/凭据（互不干扰的关键）
+Environment=DSH_HOME=/opt/ai-platform/dsh-home
+Environment=HOME=/home/aiplatform
+
+# 模型密钥等敏感值从环境文件读，不要写进这里（unit 文件容易被看到、也容易进 git）
+EnvironmentFile=-/etc/ai-platform.env
+
+ExecStart=/usr/bin/env dsh web --no-open --port 3080
+
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

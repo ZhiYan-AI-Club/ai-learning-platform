@@ -1,0 +1,79 @@
+# 生产环境 nginx 模板（学校服务器用）
+# ⚠️ 未在真机上验证过 —— 本机没有 Linux 环境可跑。到服务器上按"先 nginx -t 再 reload"走。
+#
+# 与 dev/nginx/nginx.dev.conf 的差别：
+#   1. 端口 80/443（开发用 8080/8081，避免 sudo）
+#   2. 用真证书（Let's Encrypt）
+#   3. 路径在 /opt 下，不依赖任何用户目录
+#   4. 不内联 mime 类型表（服务器有 /etc/nginx/mime.types）
+#
+# 替换所有 {{...}} 占位符后再用。
+
+# ── 80 全部跳 443 ──────────────────────────────────────────────
+server {
+    listen      80;
+    listen [::]:80;
+    server_name {{DOMAIN}};
+    return 301 https://$host$request_uri;
+}
+
+# ── 平台主页（静态站 + 后端 API）───────────────────────────────
+server {
+    listen      443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
+    server_name {{DOMAIN}};
+
+    ssl_certificate     /etc/letsencrypt/live/{{DOMAIN}}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/{{DOMAIN}}/privkey.pem;
+
+    root  /opt/ai-platform/web;
+    index index.html;
+
+    location / {
+        # 同样记住这个坑：写 $uri/ 会在缺 index.html 时 403，必须写 $uri/index.html
+        try_files $uri $uri/index.html @backend;
+    }
+
+    location @backend {
+        proxy_pass http://127.0.0.1:9000;
+        proxy_set_header Host              $host;
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+}
+
+# ── dsh 入口 ───────────────────────────────────────────────────
+# 用独立子域，不要挂子路径：dsh 前端按根路径发资源，挂 /dsh/ 会 404。
+# 「一人一实例」时，这一节会变成一张路由表（每个用户转到他自己的端口）。
+server {
+    listen      443 ssl;
+    listen [::]:443 ssl;
+    http2 on;
+    server_name dsh.{{DOMAIN}};
+
+    ssl_certificate     /etc/letsencrypt/live/{{DOMAIN}}/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/{{DOMAIN}}/privkey.pem;
+
+    auth_basic           "AI Learning Platform";
+    auth_basic_user_file /etc/nginx/.htpasswd-aiplatform;
+
+    location / {
+        proxy_pass http://127.0.0.1:3080;
+        proxy_http_version 1.1;
+
+        proxy_set_header Upgrade    $http_upgrade;
+        proxy_set_header Connection "upgrade";
+
+        # 必须固定 Host：dsh 的登录 cookie 按 authority 签名，Host 变了 cookie 就失效
+        proxy_set_header Host 127.0.0.1:3080;
+
+        proxy_set_header X-Real-IP         $remote_addr;
+        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+
+        proxy_read_timeout 3600s;
+        proxy_buffering    off;     # 流式输出不要攒批
+    }
+}
