@@ -1,0 +1,161 @@
+// 平台后端（第一版）：会话列表 + 触发 AI 分析 + 返回复盘报告。
+// 零依赖：只用 node 原生 http + fetch。
+//
+// 链路：前端点击 -> POST /api/analyze -> 后台解压+压缩+调模型 -> 写 data/derived/*.recap.md
+import http from "node:http";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { decodeFrames, parseEvents } from "../tools/dsh-session-export.mjs";
+import { groupTurns, render, buildPrompt } from "../tools/dsh-session-recap.mjs";
+
+const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const SESSIONS_ROOT = path.join(os.homedir(), ".dsh", "sessions");
+const RECAP_DIR = path.join(ROOT, "data", "derived");
+const PORT = Number(process.env.PORT ?? 9000);
+const LLM_URL = "https://api.deepseek.com/chat/completions";
+const LLM_MODEL = process.env.LLM_MODEL ?? "deepseek-chat";
+
+/** 从 dsh 凭据文件里取 key（只在内存里用，不落盘、不打日志）*/
+function apiKey() {
+  const f = path.join(os.homedir(), ".dsh", ".credentials.yaml");
+  const m = fs.readFileSync(f, "utf8").match(/DEEPSEEK_API_KEY:\s*(\S+)/);
+  if (!m) throw new Error("找不到 DEEPSEEK_API_KEY");
+  return m[1];
+}
+
+/** 只读文件开头几 KB，解出第一条事件（session 头），拿到真实 cwd 与创建时间 */
+function readHead(file) {
+  try {
+    const fd = fs.openSync(file, "r");
+    const buf = Buffer.alloc(8192);
+    const n = fs.readSync(fd, buf, 0, buf.length, 0);
+    fs.closeSync(fd);
+    const first = decodeFrames(buf.subarray(0, n)).split("\n")[0];
+    return JSON.parse(first);
+  } catch { return null; }
+}
+
+/** 列出所有项目与会话 */
+function listSessions() {
+  const out = [];
+  for (const proj of fs.readdirSync(SESSIONS_ROOT)) {
+    const projDir = path.join(SESSIONS_ROOT, proj);
+    if (!fs.statSync(projDir).isDirectory()) continue;
+    for (const sess of fs.readdirSync(projDir)) {
+      const sessDir = path.join(projDir, sess);
+      if (!fs.statSync(sessDir).isDirectory()) continue;
+      const file = fs.readdirSync(sessDir).find((f) => f.endsWith(".jsonl.zstd"));
+      if (!file) continue;
+      const full = path.join(sessDir, file);
+      const st = fs.statSync(full);
+      const head = readHead(full);
+      const cwd = head?.cwd ?? proj;
+      out.push({
+        id: proj + "/" + sess,
+        project: path.basename(cwd) || cwd,
+        cwd,
+        session: sess,
+        bytes: st.size,
+        mtime: st.mtimeMs,
+        report: fs.existsSync(path.join(RECAP_DIR, sess + ".recap.md")),
+      });
+    }
+  }
+  return out.sort((a, b) => b.mtime - a.mtime);
+}
+
+function resolveSession(key) {
+  // 防路径穿越：只允许出现在 listSessions 结果里的 key
+  const hit = listSessions().find((s) => s.id === key);
+  if (!hit) throw new Error("未知会话: " + key);
+  const dir = path.join(SESSIONS_ROOT, key);
+  const file = fs.readdirSync(dir).find((f) => f.endsWith(".jsonl.zstd"));
+  return { file: path.join(dir, file), meta: hit };
+}
+
+async function callLLM(prompt) {
+  const res = await fetch(LLM_URL, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: "Bearer " + apiKey() },
+    body: JSON.stringify({
+      model: LLM_MODEL,
+      messages: [
+        { role: "system", content: "你是一个严谨的协作过程复盘助手。只依据给定骨架，不编造。" },
+        { role: "user", content: prompt },
+      ],
+      temperature: 0.3,
+      max_tokens: 4000,
+    }),
+  });
+  if (!res.ok) throw new Error("模型返回 " + res.status + ": " + (await res.text()).slice(0, 300));
+  const j = await res.json();
+  return j.choices?.[0]?.message?.content ?? "(模型没有返回内容)";
+}
+
+// 任务表：前端靠轮询拿进度
+const jobs = new Map();
+let jobSeq = 0;
+
+async function runAnalyze(key) {
+  const { file, meta } = resolveSession(key);
+  const job = jobs.get(key);
+  const raw = fs.readFileSync(file);
+  job.progress = "解压会话（" + (raw.length / 1024 / 1024).toFixed(1) + "MB）";
+  const { events } = parseEvents(decodeFrames(raw));
+  job.progress = "压缩骨架（" + events.length + " 个事件）";
+  const { turns, stats } = groupTurns(events);
+  const ctx = render(turns, stats, 60000);
+  job.progress = "AI 分析中（骨架 " + (ctx.chars / 1024).toFixed(0) + "KB）";
+  const report = await callLLM(buildPrompt(ctx.text, stats));
+  fs.mkdirSync(RECAP_DIR, { recursive: true });
+  fs.writeFileSync(path.join(RECAP_DIR, meta.session + ".recap.md"), report);
+  job.status = "done";
+  job.progress = "完成";
+  job.report = report;
+}
+
+function json(res, code, body) {
+  const s = JSON.stringify(body);
+  res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+  res.end(s);
+}
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, "http://x");
+  try {
+    if (url.pathname === "/api/sessions") return json(res, 200, listSessions());
+
+    if (url.pathname === "/api/report") {
+      const key = url.searchParams.get("id") ?? "";
+      const { meta } = resolveSession(key);
+      const f = path.join(RECAP_DIR, meta.session + ".recap.md");
+      if (!fs.existsSync(f)) return json(res, 404, { error: "还没有报告" });
+      return json(res, 200, { report: fs.readFileSync(f, "utf8") });
+    }
+
+    if (url.pathname === "/api/analyze" && req.method === "POST") {
+      const body = await new Promise((r) => { let b = ""; req.on("data", (c) => (b += c)); req.on("end", () => r(b)); });
+      const key = JSON.parse(body || "{}").id;
+      if (!key) return json(res, 400, { error: "缺少 id" });
+      if (jobs.get(key)?.status === "running") return json(res, 200, { status: "running", progress: jobs.get(key).progress });
+      jobs.set(key, { id: ++jobSeq, status: "running", progress: "排队中" });
+      runAnalyze(key).catch((e) => { const j = jobs.get(key); j.status = "error"; j.error = String(e.message ?? e); });
+      return json(res, 200, { status: "running", progress: "排队中" });
+    }
+
+    if (url.pathname.startsWith("/api/jobs/")) {
+      const key = decodeURIComponent(url.pathname.slice("/api/jobs/".length));
+      const j = jobs.get(key);
+      if (!j) return json(res, 404, { error: "没有这个任务" });
+      return json(res, 200, { status: j.status, progress: j.progress, error: j.error, report: j.report });
+    }
+
+    json(res, 404, { error: "未知路径 " + url.pathname });
+  } catch (e) {
+    json(res, 500, { error: String(e.message ?? e) });
+  }
+});
+
+server.listen(PORT, "127.0.0.1", () => console.log("[api] listening on http://127.0.0.1:" + PORT));

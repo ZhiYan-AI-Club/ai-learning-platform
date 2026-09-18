@@ -13,7 +13,7 @@ else
   # 后台进程会被连带杀掉。setsid 新建会话让它真正脱离。
   # exec 替换进程映像，所以 $! 记下的 pid 就是 node 自己的 pid。
   PORT="$PORT" perl -e 'use POSIX qw(setsid); setsid(); exec @ARGV or die "exec failed"' \
-    node dev/server/hello.mjs >> .runtime/hello.log 2>&1 &
+    node server/app.mjs >> .runtime/api.log 2>&1 &
   echo $! > .runtime/hello.pid
   echo "[dev-up] 后端已启动 pid=$(cat .runtime/hello.pid)"
 fi
