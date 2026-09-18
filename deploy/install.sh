@@ -25,6 +25,8 @@ DSH_DOMAIN="${DSH_DOMAIN:-}"
 MODEL_API_KEY="${MODEL_API_KEY:-}"
 MODEL_PROVIDER="${MODEL_PROVIDER:-deepseek-official}"
 MODEL_NAME="${MODEL_NAME:-deepseek-flash}"
+# 学校大概率没有梯子，所以默认走国内镜像（实测 registry.npmmirror.com 可直连）
+NPM_REGISTRY="${NPM_REGISTRY:-https://registry.npmmirror.com}"
 DRY_RUN=0
 [ "${1:-}" = "--dry-run" ] && DRY_RUN=1
 
@@ -44,6 +46,19 @@ for c in node pnpm nginx curl; do command -v "$c" >/dev/null 2>&1 || missing+=("
 command -v systemctl >/dev/null 2>&1 && ok "systemd 可用" || warn "没有 systemctl（macOS 上正常；服务器上必须有）"
 [ -n "$DOMAIN" ] || warn "未设置 DOMAIN（正式部署必填）"
 [ -n "$MODEL_API_KEY" ] || warn "未设置 MODEL_API_KEY（正式部署必填；这是'零配置 dsh'唯一必需的外部输入）"
+if curl -s -o /dev/null -m 8 "$NPM_REGISTRY"; then
+  ok "npm 镜像可达：$NPM_REGISTRY"
+else
+  warn "npm 镜像不可达 —— 这台机器可能内网隔离，请改用离线包（deploy/make-offline-bundle.sh 的产物）"
+fi
+
+say "1b 确保 dsh 可用"
+if command -v dsh >/dev/null 2>&1; then
+  ok "dsh 已安装：$(dsh --version 2>/dev/null | head -1)"
+else
+  warn "未装 dsh，用镜像安装：$NPM_REGISTRY"
+  run "npm i -g @deepseek-ai/dsh --registry='$NPM_REGISTRY'"
+fi
 
 # ── 2. 目录骨架 ────────────────────────────────────────────────
 say "2/8 目录骨架"
