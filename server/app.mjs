@@ -175,6 +175,30 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, loadUsers(USERS_FILE).users.map(publicUser));
     }
 
+    if (url.pathname === "/api/projects") {
+      const dir = path.join(ROOT, "data", "projects");
+      if (!fs.existsSync(dir)) return json(res, 200, []);
+      const out = [];
+      for (const n of fs.readdirSync(dir)) {
+        const p = path.join(dir, n);
+        if (!fs.statSync(p).isDirectory()) continue;
+        let manifest = null;
+        try { manifest = JSON.parse(fs.readFileSync(path.join(p, "manifest.json"), "utf8")); } catch {}
+        let files = 0;
+        const walk = (d, depth) => {
+          if (depth > 4 || !fs.existsSync(d)) return;
+          for (const x of fs.readdirSync(d)) {
+            const xp = path.join(d, x);
+            let st; try { st = fs.statSync(xp); } catch { continue; }
+            if (st.isDirectory()) walk(xp, depth + 1); else files++;
+          }
+        };
+        walk(path.join(p, "workspace"), 0);
+        out.push({ name: n, files, counts: manifest?.counts ?? null, goal: manifest?.goal ?? null, packedAt: manifest?.packedAt ?? null });
+      }
+      return json(res, 200, out);
+    }
+
     if (url.pathname === "/api/sessions") return json(res, 200, listSessions());
 
     if (url.pathname === "/api/report") {

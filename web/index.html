@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI 学习平台</title>
+<style>
+  :root{--bg:#0b0f17;--card:#141b26;--card2:#1b2433;--line:#243044;--ink:#e6edf7;--dim:#8b9bb4;--green:#3ddc97;--blue:#4d8dff;--amber:#ffb545;--red:#ff6b6b}
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1000px 520px at 50% -8%,#16243a 0%,var(--bg) 60%);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;min-height:100vh}
+  .wrap{max-width:880px;margin:0 auto;padding:34px 22px 70px}
+  header{display:flex;align-items:center;gap:14px;margin-bottom:34px}
+  header h1{font-size:17px;margin:0}
+  header .spacer{flex:1}
+  header .who{font-size:13px;color:var(--dim)}
+  .btn{background:var(--blue);color:#fff;border:0;border-radius:10px;padding:10px 18px;font-size:14px;cursor:pointer;text-decoration:none;display:inline-block}
+  .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--dim)}
+  .btn.big{font-size:17px;padding:16px 30px;border-radius:13px;font-weight:600}
+  .h2{font-size:15px;color:var(--dim);margin:38px 0 12px;letter-spacing:.3px}
+  .hello{font-size:29px;font-weight:600;line-height:1.4;margin:0 0 8px}
+  .hello .em{background:linear-gradient(90deg,var(--green),var(--blue));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .sub{color:var(--dim);font-size:15px;margin:0 0 30px;line-height:1.7}
+  .start{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:26px;display:flex;align-items:center;gap:20px;flex-wrap:wrap}
+  .start .txt{flex:1;min-width:240px}
+  .start .txt b{font-size:17px}
+  .start .txt p{margin:6px 0 0;color:var(--dim);font-size:13.5px;line-height:1.7}
+  .status{display:inline-block;font-size:12.5px;padding:3px 9px;border-radius:99px;border:1px solid var(--line);color:var(--dim);margin-left:8px}
+  .status.on{color:var(--green);border-color:rgba(61,220,151,.35)}
+  .status.off{color:var(--amber);border-color:rgba(255,181,69,.35)}
+  .say{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;display:flex;gap:14px;align-items:center}
+  .say .q{flex:1;font-size:15px;line-height:1.7}
+  .say .q i{color:var(--dim);font-style:normal;font-size:13px;display:block;margin-top:4px}
+  .chips{display:flex;gap:10px;flex-wrap:wrap}
+  .chip{background:var(--card);border:1px solid var(--line);border-radius:99px;padding:9px 16px;font-size:13.5px;cursor:pointer}
+  .chip:hover{border-color:var(--blue)}
+  .projects{display:grid;gap:12px}
+  .proj{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+  .proj b{font-size:15.5px}
+  .proj span{display:block;color:var(--dim);font-size:13px;margin-top:4px}
+  .overlay{position:fixed;inset:0;background:radial-gradient(900px 500px at 50% 0%,#16243a 0%,var(--bg) 65%);display:flex;align-items:center;justify-content:center;z-index:10}
+  .login{width:360px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:30px 28px}
+  .login h2{margin:0 0 4px;font-size:21px}
+  .login p{margin:0 0 8px;color:var(--dim);font-size:13.5px}
+  .login label{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
+  .login input{width:100%;background:#0f1723;border:1px solid var(--line);border-radius:9px;padding:10px 12px;color:var(--ink);font-size:14px}
+  .login input:focus{outline:none;border-color:var(--blue)}
+  .login .btn{width:100%;margin-top:22px;padding:11px}
+  .toast{position:fixed;left:50%;bottom:34px;transform:translateX(-50%);background:var(--card2);border:1px solid var(--line);border-radius:99px;padding:10px 20px;font-size:13.5px;opacity:0;transition:.25s;pointer-events:none}
+  .toast.on{opacity:1}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>AI 学习平台</h1>
+    <span class="spacer"></span>
+    <span class="who" id="who"></span>
+    <a class="btn ghost" href="/workbench.html" style="display:none" id="recapLink">协作复盘</a>
+    <button class="btn ghost" id="logout" style="display:none">退出</button>
+  </header>
+  <p class="hello" id="hello">你好 <span class="em">👋</span></p>
+  <p class="sub" id="subline">你的工作台已经准备好了。打开它，用大白话告诉 AI 你想做什么就行。</p>
+  <div class="start">
+    <div class="txt">
+      <b>我的工作台 <span class="status" id="instStatus">检查中…</span></b>
+      <p id="instHint">里面是一台属于你自己的电脑：能写代码、能跑命令，做出来的文件都在里面。</p>
+    </div>
+    <a class="btn big" id="openWs" href="#" target="_blank" style="display:none">▶ 打开我的工作台</a>
+    <span id="noInst" style="color:var(--dim);display:none">这个账号还没分配工作台</span>
+  </div>
+  <div class="h2">第一次用？照着这句话说就行</div>
+  <div class="say">
+    <div class="q">你好，我想做一个介绍自己的网页，用 HTML 和 CSS，好看一点。<i id="firstTip">复制这句话，打开工作台粘进去，回车。</i></div>
+    <button class="btn" id="copyFirst">复制</button>
+  </div>
+  <div class="h2">或者试试这些（点一下就复制）</div>
+  <div class="chips" id="chips"></div>
+  <div class="h2">我的项目</div>
+  <div class="projects" id="projects"></div>
+</div>
+<div class="overlay" id="loginBox">
+  <form class="login" id="loginForm">
+    <h2>登录</h2>
+    <p>账号决定了你会连到哪台工作台</p>
+    <label>用户名</label><input id="u" autocomplete="username" autofocus>
+    <label>密码</label><input id="p" type="password" autocomplete="current-password">
+    <button class="btn" type="submit" id="loginBtn">登录</button>
+    <div id="loginMsg" style="margin-top:14px;font-size:13px;min-height:18px"></div>
+  </form>
+</div>
+<div class="toast" id="toast"></div>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s === undefined || s === null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const EXAMPLES = [
+  { label: "做一个网页", text: "我想做一个介绍自己的网页，用 HTML 和 CSS，要好看一点。" },
+  { label: "讲一道题", text: "我在学这道题，帮我把它的思路讲明白，别直接给答案：" },
+  { label: "写个小游戏", text: "我想用 Python 写一个猜数字的小游戏，边写边给我讲为什么这么写。" },
+  { label: "整理笔记", text: "帮我把下面这段内容整理成一份条理清楚的笔记：" },
+  { label: "做个小工具", text: "我想做一个能自动整理文件的小工具，先告诉我需要准备什么。" }
+];
+
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("on"); setTimeout(() => t.classList.remove("on"), 1700); }
+async function copy(text, tip) {
+  try { await navigator.clipboard.writeText(text); toast(tip || "已复制"); }
+  catch (e) { toast("复制失败，请手动选中复制"); }
+}
+
+function showLogin(msg) {
+  ME = null;
+  $("#loginBox").style.display = "flex";
+  $("#who").textContent = ""; $("#logout").style.display = "none"; $("#recapLink").style.display = "none";
+  $("#openWs").style.display = "none"; $("#noInst").style.display = "none"; $("#instStatus").textContent = "";
+  if (msg) $("#loginMsg").innerHTML = "<span style=\"color:var(--red)\">" + esc(msg) + "</span>";
+}
+
+function renderInstance(inst) {
+  const host = location.hostname;
+  const st = $("#instStatus");
+  if (!inst || !inst.port) { st.textContent = "未分配"; st.className = "status off"; $("#noInst").style.display = ""; return; }
+  st.textContent = inst.status === "running" ? "运行中" : esc(inst.status);
+  st.className = "status " + (inst.status === "running" ? "on" : "off");
+  const url = "http://" + host + ":" + inst.port + "/";
+  const a = $("#openWs"); a.href = url; a.style.display = "";
+  $("#instHint").innerHTML = "里面是一台属于你自己的电脑：能写代码、能跑命令，做出来的文件都在里面。" +
+    "<br><span style=\"opacity:.75\">地址 " + esc(url) + " · 请一直用 " + esc(host) + " 打开本页，换 localhost 或域名会连不上</span>";
+}
+
+function renderChips() {
+  const box = $("#chips"); box.innerHTML = "";
+  EXAMPLES.forEach((e) => {
+    const c = document.createElement("div");
+    c.className = "chip"; c.textContent = e.label;
+    c.onclick = () => copy(e.text, "已复制「" + e.label + "」，去工作台粘贴就行");
+    box.appendChild(c);
+  });
+}
+
+function projectCard(p) {
+  const meta = [];
+  if (p.counts && p.counts.sessions) meta.push(p.counts.sessions + " 次对话");
+  meta.push((p.files || 0) + " 个文件");
+  if (p.packedAt) meta.push("打包于 " + new Date(p.packedAt).toLocaleDateString("zh-CN"));
+  return "<div class=\"proj\"><b>" + esc(p.name) + "</b><span>" + esc(meta.join(" · ")) + "</span></div>";
+}
+
+async function loadProjects() {
+  const box = $("#projects");
+  try {
+    const list = await (await fetch("/api/projects")).json();
+    box.innerHTML = list.length ? list.map(projectCard).join("")
+      : "<div style=\"color:var(--dim);font-size:14px\">还没有项目。在工作台里做出东西之后，它会出现在这里——能预览、能下载、能带走。</div>";
+  } catch (e) { box.innerHTML = "<div style=\"color:var(--dim);font-size:14px\">项目列表加载失败</div>"; }
+}
+
+async function enter(user) {
+  ME = user;
+  $("#loginBox").style.display = "none";
+  $("#who").innerHTML = "<b style=\"color:var(--ink)\">" + esc(user.displayName) + "</b> · " + esc(user.username);
+  $("#logout").style.display = ""; $("#recapLink").style.display = "";
+  $("#hello").innerHTML = "你好，" + esc(user.displayName) + " <span class=\"em\">👋</span>";
+  renderInstance(user.instance);
+  renderChips();
+  loadProjects();
+}
+
+$("#copyFirst").onclick = () => {
+  const plain = $("#hello") ? document.querySelector(".say .q").childNodes[0].textContent.trim() : "";
+  copy(plain, "已复制，去工作台粘贴就行");
+};
+$("#logout").onclick = async () => { await fetch("/api/logout", { method: "POST" }); showLogin("已退出"); };
+$("#loginForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const btn = $("#loginBtn"); btn.disabled = true; $("#loginMsg").textContent = "登录中…";
+  try {
+    const r = await fetch("/api/login", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ username: $("#u").value.trim(), password: $("#p").value }) });
+    const j = await r.json();
+    if (!r.ok) { $("#loginMsg").innerHTML = "<span style=\"color:var(--red)\">" + esc(j.error || "登录失败") + "</span>"; return; }
+    $("#p").value = ""; await enter(j.user);
+  } catch (err) { $("#loginMsg").innerHTML = "<span style=\"color:var(--red)\">" + esc(String(err)) + "</span>"; }
+  finally { btn.disabled = false; }
+};
+
+(async () => {
+  try { const j = await (await fetch("/api/me")).json(); if (j.user) return enter(j.user); } catch (e) {}
+  showLogin("");
+})();
+</script>
+</body>
+</html>
