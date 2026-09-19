@@ -140,7 +140,7 @@ async function callLLM(prompt, system) {
         { role: "user", content: prompt },
       ],
       temperature: 0.3,
-      max_tokens: 4000,
+      max_tokens: 7000,   // 报告要覆盖整条时间线；4000 时模型会只讲开头、丢掉最近的（实测）
     }),
   });
   if (!res.ok) throw new Error("模型返回 " + res.status + ": " + (await res.text()).slice(0, 300));

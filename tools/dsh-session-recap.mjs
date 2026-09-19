@@ -166,9 +166,27 @@ export function render(turns, stats, budget) {
     }).join("\n\n");
     const out = head + body;
     if (out.length <= budget) return { text: out, level: li, chars: out.length };
-    if (li === levels.length - 1) {   // 降到底还超预算 → 硬截断（否则会把上游请求撑爆）
-      const t = safeCut(out, budget) + "\n\n（这次记录太长，后面省略了）";
-      return { text: t, level: 99, chars: t.length, truncated: true };
+    if (li === levels.length - 1) {
+      // 降到底还超预算：**绝不能从尾部砍** —— 那丢掉的正好是最近发生的事，
+      // 复盘出来会变成"只讲到一半"（真踩过：5.3MB 的会话，报告只覆盖到中午，
+      // 下午刚做完的服务器部署整段不见了）。
+      // 改成保两头：尾部（最新进展）优先占 6 成，剩下给开头（定调），中间标注省略。
+      const segs = body.split("\n\n");            // 每个 turn 一段（段内没有空行）
+      const keep = Math.max(0, budget - head.length - 140);
+      const backBudget = Math.floor(keep * 0.6);
+      const back = [];
+      let bLen = 0, j = segs.length - 1;
+      while (j >= 0 && bLen + segs[j].length + 2 <= backBudget) { back.unshift(segs[j]); bLen += segs[j].length + 2; j--; }
+      const front = [];
+      let fLen = 0, i = 0;
+      const frontBudget = keep - bLen;
+      while (i <= j && fLen + segs[i].length + 2 <= frontBudget) { front.push(segs[i]); fLen += segs[i].length + 2; i++; }
+      const omitted = j - i + 1;
+      const mid = omitted > 0
+        ? "\n\n（中间省略了 " + omitted + " 段 —— 这次记录太长，先保开头和最近的）\n\n"
+        : "\n\n";
+      const t = head + front.join("\n\n") + mid + back.join("\n\n");
+      return { text: safeCut(t, budget), level: 99, chars: t.length, truncated: true, omitted };
     }
   }
   return { text: head, level: 99, chars: head.length };
@@ -189,6 +207,8 @@ export function buildPrompt(context, stats) {
     "3. **不打分、不排名、不评等级**（这是明确约定）。",
     "4. **多用符号和表格**：让人扫一眼就抓到重点。鼓励用 🎯 📊 🪜 ⚠️ 💡 🚀 ✅ 📁 ⏱️ 这些符号。",
     "5. 中文，短句，Markdown。像坐在同学旁边、指着屏幕跟他讲一遍。",
+    "6. **骨架是按时间顺序排的，结尾就是最近刚发生的事** —— 必须把它写进「一步步是怎么走的」最后一步、",
+    "   「整体情况」和「一路走来的轨迹」里。**只讲开头、把最近的漏掉，是最严重的错误。**",
     "",
     "## 输出结构（标题照抄，符号不要改）",
     "### 🎯 这次做了什么",
