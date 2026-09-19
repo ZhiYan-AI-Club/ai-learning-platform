@@ -5,222 +5,257 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>AI 学习平台</title>
 <style>
-  :root{--bg:#0b0f17;--card:#141b26;--card2:#1b2433;--line:#243044;--ink:#e6edf7;--dim:#8b9bb4;--green:#3ddc97;--blue:#4d8dff;--amber:#ffb545;--red:#ff6b6b}
+  :root{
+    --bg:#0a0c11; --panel:#11141b; --panel-2:#151922; --line:#1c222d; --line-2:#252c39;
+    --ink:#e8ecf3; --ink-2:#a8b3c4; --ink-3:#7a869a; --ink-4:#5b6577;
+    --accent:#6b93ff; --accent-dim:rgba(107,147,255,.12); --ok:#4fd1a5; --warn:#e8b263;
+  }
   *{box-sizing:border-box}
-  body{margin:0;background:radial-gradient(1000px 520px at 50% -8%,#16243a 0%,var(--bg) 60%);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;min-height:100vh}
-  .wrap{max-width:880px;margin:0 auto;padding:34px 22px 70px}
-  header{display:flex;align-items:center;gap:14px;margin-bottom:34px}
-  header h1{font-size:17px;margin:0}
-  header .spacer{flex:1}
-  header .who{font-size:13px;color:var(--dim)}
-  .btn{background:var(--blue);color:#fff;border:0;border-radius:10px;padding:10px 18px;font-size:14px;cursor:pointer;text-decoration:none;display:inline-block}
-  .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--dim)}
-  .btn.big{font-size:17px;padding:16px 30px;border-radius:13px;font-weight:600}
-  .h2{font-size:15px;color:var(--dim);margin:38px 0 12px;letter-spacing:.3px}
-  .hello{font-size:29px;font-weight:600;line-height:1.4;margin:0 0 8px}
-  .hello .em{background:linear-gradient(90deg,var(--green),var(--blue));-webkit-background-clip:text;background-clip:text;color:transparent}
-  .sub{color:var(--dim);font-size:15px;margin:0 0 30px;line-height:1.7}
-  .start{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:26px;display:flex;align-items:center;gap:20px;flex-wrap:wrap}
-  .start .txt{flex:1;min-width:240px}
-  .start .txt b{font-size:17px}
-  .start .txt p{margin:6px 0 0;color:var(--dim);font-size:13.5px;line-height:1.7}
-  .status{display:inline-block;font-size:12.5px;padding:3px 9px;border-radius:99px;border:1px solid var(--line);color:var(--dim);margin-left:8px}
-  .status.on{color:var(--green);border-color:rgba(61,220,151,.35)}
-  .status.off{color:var(--amber);border-color:rgba(255,181,69,.35)}
-  .say{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px;display:flex;gap:14px;align-items:center}
-  .say .q{flex:1;font-size:15px;line-height:1.7}
-  .say .q i{color:var(--dim);font-style:normal;font-size:13px;display:block;margin-top:4px}
-  .chips{display:flex;gap:10px;flex-wrap:wrap}
-  .chip{background:var(--card);border:1px solid var(--line);border-radius:99px;padding:9px 16px;font-size:13.5px;cursor:pointer}
-  .chip:hover{border-color:var(--blue)}
-  .projects{display:grid;gap:12px}
-  .proj{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
-  .proj b{font-size:15.5px}
-  .proj span{display:block;color:var(--dim);font-size:13px;margin-top:4px}
-  .overlay{position:fixed;inset:0;background:radial-gradient(900px 500px at 50% 0%,#16243a 0%,var(--bg) 65%);display:flex;align-items:center;justify-content:center;z-index:10}
-  .login{width:360px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:30px 28px}
-  .login h2{margin:0 0 4px;font-size:21px}
-  .login p{margin:0 0 8px;color:var(--dim);font-size:13.5px}
-  .login label{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
-  .login input{width:100%;background:#0f1723;border:1px solid var(--line);border-radius:9px;padding:10px 12px;color:var(--ink);font-size:14px}
-  .login input:focus{outline:none;border-color:var(--blue)}
-  .login .btn{width:100%;margin-top:22px;padding:11px}
-  .toast{position:fixed;left:50%;bottom:34px;transform:translateX(-50%);background:var(--card2);border:1px solid var(--line);border-radius:99px;padding:10px 20px;font-size:13.5px;opacity:0;transition:.25s;pointer-events:none}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;line-height:1.75}
+  a{color:inherit}
+  .shell{max-width:940px;margin:0 auto;padding:0 26px 96px}
+
+  /* 顶栏：细、克制 */
+  header{display:flex;align-items:center;gap:18px;padding:22px 0;border-bottom:1px solid var(--line);margin-bottom:52px}
+  .brand{font-size:14.5px;letter-spacing:.14em;color:var(--ink-2);text-transform:uppercase}
+  .brand b{color:var(--ink);letter-spacing:.06em;font-weight:500}
+  header .sp{flex:1}
+  .lnk{font-size:13.5px;color:var(--ink-3);cursor:pointer;background:none;border:0;padding:5px 0;transition:color .18s}
+  .lnk:hover{color:var(--ink)}
+  .sep{color:var(--line-2)}
+
+  /* 问候区 */
+  .hello{font-size:30px;font-weight:300;letter-spacing:.01em;margin:0 0 10px;line-height:1.45}
+  .hello b{font-weight:600}
+  .lede{color:var(--ink-3);font-size:14.5px;margin:0 0 34px}
+  .lede code{background:var(--panel);border:1px solid var(--line);border-radius:5px;padding:1px 7px;font-size:13px;color:var(--ink-2)}
+
+  /* 按钮 */
+  .row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+  .btn{background:var(--accent);color:#0a0c11;border:0;border-radius:10px;padding:11px 22px;font-size:14.5px;
+    font-weight:500;cursor:pointer;transition:opacity .18s;font-family:inherit}
+  .btn:hover{opacity:.88}
+  .btn.ghost{background:transparent;border:1px solid var(--line-2);color:var(--ink-2)}
+  .btn.ghost:hover{border-color:var(--ink-4);color:var(--ink)}
+  .btn:disabled{opacity:.4;cursor:default}
+  .pill{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--ink-3)}
+  .dot{width:6px;height:6px;border-radius:50%;background:var(--ink-4)}
+  .dot.on{background:var(--ok);box-shadow:0 0 0 3px rgba(79,209,165,.14)}
+
+  /* 区块 */
+  .sec-t{font-size:12.5px;letter-spacing:.14em;color:var(--ink-4);text-transform:uppercase;margin:52px 0 16px}
+
+  /* 统计 */
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+  .stat{background:var(--panel);padding:20px 22px}
+  .stat .n{font-size:26px;font-weight:300;letter-spacing:.01em;font-variant-numeric:tabular-nums}
+  .stat .k{font-size:13px;color:var(--ink-3);margin-top:2px}
+
+  /* 示例 */
+  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(212px,1fr));gap:12px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:17px 18px;cursor:pointer;transition:.18s}
+  .card:hover{border-color:var(--line-2);background:var(--panel-2)}
+  .card .t{font-size:14.5px;margin-bottom:4px}
+  .card .d{font-size:13px;color:var(--ink-4);line-height:1.6}
+
+  /* 文件列表 */
+  .files{border:1px solid var(--line);border-radius:14px;overflow:hidden}
+  .file{display:flex;align-items:center;gap:14px;padding:12px 18px;border-bottom:1px solid var(--line);font-size:13.5px}
+  .file:last-child{border-bottom:0}
+  .file .nm{flex:1;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;color:var(--ink-2)}
+  .file .nm.dir{color:var(--accent)}
+  .file .mt{color:var(--ink-4);font-size:12.5px;font-variant-numeric:tabular-nums}
+  .empty{padding:34px 18px;text-align:center;color:var(--ink-4);font-size:13.5px}
+
+  /* 工作台内嵌 */
+  .wsbar{display:flex;align-items:center;gap:14px;padding:12px 18px;border-bottom:1px solid var(--line)}
+
+  /* 登录 */
+  .overlay{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;z-index:10}
+  .login{width:352px;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:34px 30px}
+  .login h1{font-size:19px;font-weight:500;margin:0 0 6px;letter-spacing:.02em}
+  .login p{margin:0 0 26px;color:var(--ink-4);font-size:13.5px}
+  .login label{display:block;font-size:12px;letter-spacing:.08em;color:var(--ink-4);margin:16px 0 7px;text-transform:uppercase}
+  .login input{width:100%;background:#0d1016;border:1px solid var(--line-2);border-radius:10px;padding:11px 13px;color:var(--ink);font-size:14px;font-family:inherit}
+  .login input:focus{outline:none;border-color:var(--accent)}
+  .login .btn{width:100%;margin-top:26px;padding:12px}
+
+  .toast{position:fixed;left:50%;bottom:38px;transform:translateX(-50%);background:var(--panel-2);
+    border:1px solid var(--line-2);border-radius:99px;padding:10px 22px;font-size:13.5px;color:var(--ink-2);
+    opacity:0;transition:.25s;pointer-events:none}
   .toast.on{opacity:1}
+  .hide{display:none!important}
 </style>
 </head>
 <body>
-<div class="wrap">
+
+<div class="shell" id="app">
   <header>
-    <h1>AI 学习平台</h1>
-    <span class="spacer"></span>
-    <span class="who" id="who"></span>
-    <a class="btn ghost" href="/workbench.html" style="display:none" id="recapLink">协作复盘</a>
-    <button class="btn ghost" id="logout" style="display:none">退出</button>
+    <div class="brand">AI 学习平台 · <b>DeepSeek Harness</b></div>
+    <div class="sp"></div>
+    <button class="lnk" id="navRecap">协作复盘</button>
+    <span class="sep">·</span>
+    <button class="lnk" id="navUser"></button>
+    <span class="sep">·</span>
+    <button class="lnk" id="logout">退出</button>
   </header>
-  <p class="hello" id="hello">你好 <span class="em">👋</span></p>
-  <p class="sub" id="subline">你的工作台已经准备好了。打开它，用大白话告诉 AI 你想做什么就行。</p>
-  <div class="start">
-    <div class="txt">
-      <b>我的工作台 <span class="status" id="instStatus">检查中…</span></b>
-      <p id="instHint">里面是一台属于你自己的电脑：能写代码、能跑命令，做出来的文件都在里面。</p>
-    </div>
-    <button class="btn big" id="openWs" style="display:none">▶ 打开我的工作台</button>
-    <button class="btn ghost" id="uploadWs" style="display:none">⬆ 上传文件到工作区</button>
-    <input type="file" id="wsFile" multiple style="display:none">
+
+  <p class="hello" id="hello">你好</p>
+  <p class="lede" id="lede">正在读取你的工作台…</p>
+
+  <div class="row">
+    <button class="btn" id="openWs">进入工作台</button>
+    <button class="btn ghost" id="uploadWs">上传文件</button>
+    <input type="file" id="wsFile" multiple class="hide">
     <button class="btn ghost" id="stopWs" style="display:none">停止工作台</button>
-    <span id="noInst" style="color:var(--dim);display:none"></span>
+    <span class="pill"><span class="dot" id="stDot"></span><span id="stText">检查中</span></span>
   </div>
-  <div class="h2">第一次用？照着这句话说就行</div>
-  <div class="say">
-    <div class="q">你好，我想做一个介绍自己的网页，用 HTML 和 CSS，好看一点。<i id="firstTip">复制这句话，打开工作台粘进去，回车。</i></div>
-    <button class="btn" id="copyFirst">复制</button>
+
+  <div class="sec-t">概览</div>
+  <div class="stats">
+    <div class="stat"><div class="n" id="nFiles">—</div><div class="k">工作区文件</div></div>
+    <div class="stat"><div class="n" id="nReports">—</div><div class="k">协作复盘报告</div></div>
+    <div class="stat"><div class="n" id="nSessions">—</div><div class="k">历史会话</div></div>
   </div>
-  <div class="h2">或者试试这些（点一下就复制）</div>
-  <div class="chips" id="chips"></div>
-  <div class="h2">我的项目</div>
-  <div class="projects" id="projects"></div>
+
+  <div class="sec-t">想做点什么</div>
+  <div class="cards" id="cards"></div>
+
+  <div class="sec-t">工作区文件</div>
+  <div class="files" id="fileList"><div class="empty">读取中…</div></div>
 </div>
+
 <div class="overlay" id="loginBox">
   <form class="login" id="loginForm">
-    <h2>登录</h2>
-    <p>账号决定了你会连到哪台工作台</p>
+    <h1>AI 学习平台</h1>
+    <p>登录后进入你自己的工作台</p>
     <label>用户名</label><input id="u" autocomplete="username" autofocus>
     <label>密码</label><input id="p" type="password" autocomplete="current-password">
     <button class="btn" type="submit" id="loginBtn">登录</button>
-    <div id="loginMsg" style="margin-top:14px;font-size:13px;min-height:18px"></div>
+    <div id="loginMsg" style="margin-top:16px;font-size:13px;min-height:18px"></div>
   </form>
 </div>
-<div id="wsView" style="display:none;position:fixed;inset:0;background:var(--bg);flex-direction:column;z-index:20">
-  <div style="display:flex;align-items:center;gap:14px;padding:11px 18px;border-bottom:1px solid var(--line)">
-    <button class="btn ghost" id="wsBack">← 返回</button>
-    <b style="font-size:14.5px">我的工作台</b>
-    <span style="color:var(--dim);font-size:12.5px" id="wsHint"></span>
+
+<div id="wsView" class="hide" style="position:fixed;inset:0;background:var(--bg);z-index:20;display:flex;flex-direction:column">
+  <div class="wsbar">
+    <button class="btn ghost" id="wsBack">返回</button>
+    <b style="font-size:14px;font-weight:500">我的工作台</b>
+    <span style="color:var(--ink-4);font-size:12.5px" id="wsHint"></span>
     <span style="flex:1"></span>
-    <a class="btn ghost" id="wsNewTab" target="_blank" style="display:none">在新标签打开</a>
+    <a class="lnk" id="wsNewTab" target="_blank" style="display:none">在新标签打开</a>
   </div>
-  <iframe id="wsFrame" style="flex:1;width:100%;border:0;background:#fff"></iframe>
+  <iframe id="wsFrame" style="flex:1;width:100%;border:0;background:#0a0c11"></iframe>
 </div>
 <div class="toast" id="toast"></div>
+
 <script>
 const $ = (s) => document.querySelector(s);
-const esc = (s) => String(s === undefined || s === null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-const EXAMPLES = [
-  { label: "做一个网页", text: "我想做一个介绍自己的网页，用 HTML 和 CSS，要好看一点。" },
-  { label: "讲一道题", text: "我在学这道题，帮我把它的思路讲明白，别直接给答案：" },
-  { label: "写个小游戏", text: "我想用 Python 写一个猜数字的小游戏，边写边给我讲为什么这么写。" },
-  { label: "整理笔记", text: "帮我把下面这段内容整理成一份条理清楚的笔记：" },
-  { label: "做个小工具", text: "我想做一个能自动整理文件的小工具，先告诉我需要准备什么。" }
+const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+let ME = null;
+
+const IDEAS = [
+  { t: "做一个小游戏", d: "猜数字、2048、贪吃蛇都行" },
+  { t: "写一个网页", d: "个人主页、工具页、小玩具" },
+  { t: "讲一道题", d: "把思路讲明白，不是要答案" },
+  { t: "整理一份笔记", d: "把杂乱的材料理清楚" },
+  { t: "做个小工具", d: "自动整理文件、批量改名" },
+  { t: "随便聊聊", d: "想不清就从这里开始" },
 ];
 
-function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("on"); setTimeout(() => t.classList.remove("on"), 1700); }
-async function copy(text, tip) {
-  try { await navigator.clipboard.writeText(text); toast(tip || "已复制"); }
-  catch (e) { toast("复制失败，请手动选中复制"); }
-}
+function toast(m) { const t = $("#toast"); t.textContent = m; t.classList.add("on"); setTimeout(() => t.classList.remove("on"), 1800); }
+function fmtSize(b) { if (!b) return "0 B"; const u = ["B","KB","MB","GB"]; let i = 0; while (b >= 1024 && i < 3) { b /= 1024; i++; } return (i ? b.toFixed(1) : b) + " " + u[i]; }
+function fmtTime(ms) { const d = new Date(ms); const n = new Date(); return d.toDateString() === n.toDateString() ? d.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString("zh-CN", { month: "numeric", day: "numeric" }); }
+function greet() { const h = new Date().getHours(); return h < 6 ? "凌晨好" : h < 12 ? "早上好" : h < 14 ? "中午好" : h < 18 ? "下午好" : "晚上好"; }
 
 function showLogin(msg) {
-  ME = null;
-  $("#loginBox").style.display = "flex";
-  $("#who").textContent = ""; $("#logout").style.display = "none"; $("#recapLink").style.display = "none";
-  $("#openWs").style.display = "none"; $("#noInst").style.display = "none"; $("#instStatus").textContent = "";
-  if (msg) $("#loginMsg").innerHTML = "<span style=\"color:var(--red)\">" + esc(msg) + "</span>";
-}
-
-// 工作台状态一律问 /api/instance（别再读登录接口里的静态配置 —— 那里没有端口）
-async function renderInstance() {
-  const host = location.hostname;
-  const st = $("#instStatus"), a = $("#openWs"), no = $("#noInst");
-  st.textContent = "检查中…"; st.className = "status";
-  let j = {};
-  try { j = await (await fetch("/api/instance")).json(); } catch (e) {}
-  const running = j.status === "running";
-  st.textContent = running ? "运行中" : "未启动";
-  st.className = "status " + (running ? "on" : "off");
-  // 按钮永远显示：没跑的时候点它就是「启动」
-  a.textContent = running ? "▶ 打开我的工作台" : "▶ 启动我的工作台";
-  a.style.display = "";
-  no.style.display = "none";
-  $("#stopWs").style.display = running ? "" : "none";
-  $("#uploadWs").style.display = "";   // 上传到工作区，一直可用
-  const tip = running && j.url ? "地址 " + esc(j.url.split("?")[0]) : "点一下就会给你开一台（第一次几秒到几十秒）";
-  $("#instHint").innerHTML = "里面是一台属于你自己的电脑：能写代码、能跑命令，做出来的文件都在里面。" +
-    "<br><span style=\"opacity:.75\">" + tip + " · 请一直用 " + esc(host) + " 打开本页</span>";
-}
-
-function renderChips() {
-  const box = $("#chips"); box.innerHTML = "";
-  EXAMPLES.forEach((e) => {
-    const c = document.createElement("div");
-    c.className = "chip"; c.textContent = e.label;
-    c.onclick = () => copy(e.text, "已复制「" + e.label + "」，去工作台粘贴就行");
-    box.appendChild(c);
-  });
-}
-
-function projectCard(p) {
-  const meta = [];
-  if (p.counts && p.counts.sessions) meta.push(p.counts.sessions + " 次对话");
-  meta.push((p.files || 0) + " 个文件");
-  if (p.packedAt) meta.push("打包于 " + new Date(p.packedAt).toLocaleDateString("zh-CN"));
-  return "<div class=\"proj\"><b>" + esc(p.name) + "</b><span>" + esc(meta.join(" · ")) + "</span></div>";
-}
-
-async function loadProjects() {
-  const box = $("#projects");
-  try {
-    const list = await (await fetch("/api/projects")).json();
-    box.innerHTML = list.length ? list.map(projectCard).join("")
-      : "<div style=\"color:var(--dim);font-size:14px\">还没有项目。在工作台里做出东西之后，它会出现在这里——能预览、能下载、能带走。</div>";
-  } catch (e) { box.innerHTML = "<div style=\"color:var(--dim);font-size:14px\">项目列表加载失败</div>"; }
+  ME = null; $("#loginBox").style.display = "flex"; $("#app").classList.add("hide");
+  if (msg) $("#loginMsg").innerHTML = "<span style=\"color:#e08b8b\">" + esc(msg) + "</span>";
 }
 
 async function enter(user) {
   ME = user;
-  $("#loginBox").style.display = "none";
-  $("#who").innerHTML = "<b style=\"color:var(--ink)\">" + esc(user.displayName) + "</b> · " + esc(user.username);
-  $("#logout").style.display = ""; $("#recapLink").style.display = "";
-  $("#hello").innerHTML = "你好，" + esc(user.displayName) + " <span class=\"em\">👋</span>";
-  renderInstance();
-  renderChips();
-  loadProjects();
+  $("#loginBox").style.display = "none"; $("#app").classList.remove("hide");
+  $("#navUser").textContent = user.displayName || user.username;
+  $("#hello").innerHTML = greet() + "，<b>" + esc(user.displayName || user.username) + "</b>";
+  renderCards();
+  await Promise.all([loadInstance(), loadOverview(), loadFiles()]);
 }
 
-$("#openWs").onclick = async () => {
-  $("#openWs").disabled = true;
+function renderCards() {
+  const box = $("#cards"); box.innerHTML = "";
+  IDEAS.forEach((it) => {
+    const el = document.createElement("div");
+    el.className = "card";
+    el.innerHTML = "<div class=\"t\">" + esc(it.t) + "</div><div class=\"d\">" + esc(it.d) + "</div>";
+    el.onclick = () => { openWs(); };
+    box.appendChild(el);
+  });
+}
+
+async function loadInstance() {
+  let j = {}; try { j = await (await fetch("/api/instance")).json(); } catch (e) {}
+  const running = j.status === "running";
+  $("#stDot").className = "dot" + (running ? " on" : "");
+  $("#stText").textContent = running ? "工作台运行中" : "工作台未启动";
+  $("#stopWs").style.display = running ? "" : "none";
+  const dir = j.hasToken ? "" : "";
+  $("#lede").innerHTML = "你的工作台文件放在 <code>" + esc((ME && ME.instance && ME.instance.workspaceDir) || "默认目录") + "</code>，随时可以开始。";
+}
+
+async function loadOverview() {
+  try {
+    const o = await (await fetch("/api/overview")).json();
+    $("#nFiles").textContent = o.workspace?.files ?? 0;
+    $("#nReports").textContent = o.reports ?? 0;
+    $("#nSessions").textContent = o.sessions ?? 0;
+  } catch (e) {}
+}
+
+async function loadFiles() {
+  const box = $("#fileList");
+  try {
+    const j = await (await fetch("/api/workspace/files")).json();
+    const files = j.files ?? [];
+    if (!files.length) { box.innerHTML = "<div class=\"empty\">还没有文件 —— 在工作台里让 AI 做出点东西，这里就会出现。</div>"; return; }
+    box.innerHTML = files.slice(0, 40).map((f) =>
+      "<div class=\"file\"><span class=\"nm" + (f.dir ? " dir" : "") + "\">" + esc(f.name) + "</span>" +
+      "<span class=\"mt\">" + (f.dir ? "" : fmtSize(f.size)) + "</span>" +
+      "<span class=\"mt\">" + fmtTime(f.mtime) + "</span></div>").join("");
+  } catch (e) { box.innerHTML = "<div class=\"empty\">读取失败</div>"; }
+}
+
+async function openWs() {
+  const btn = $("#openWs"); btn.disabled = true;
   try {
     let j = await (await fetch("/api/instance")).json();
     if (!j.url) {
-      // 账号还没有正在跑的工作台 → 让平台现场启动一台
-      $("#wsView").style.display = "flex";
-      $("#wsFrame").src = "about:blank";
-      $("#wsHint").textContent = "正在给你启动一台工作台…（第一次要几十秒）";
+      $("#wsView").classList.remove("hide"); $("#wsView").style.display = "flex";
+      $("#wsHint").textContent = "正在启动…";
       const r = await fetch("/api/instance/start", { method: "POST" });
       j = await r.json();
-      if (!j.url) throw new Error(j.error || "启动失败");
+      if (!j.url) { toast(j.error || "启动失败"); $("#wsView").classList.add("hide"); return; }
     }
     $("#wsFrame").src = j.url;
     $("#wsNewTab").href = j.url; $("#wsNewTab").style.display = "";
-    const warn = location.hostname !== "127.0.0.1"
-      ? " ⚠️ 你是用 " + location.hostname + " 打开的，工作台可能进不去 - 请改用 http://127.0.0.1:" + location.port
-      : "";
-    $("#wsHint").textContent = (j.hasToken ? "" : "（外部实例，用的是你浏览器里已有的登录态）") + warn;
-    $("#wsView").style.display = "flex";
+    $("#wsHint").textContent = j.hasToken ? "" : "（用的是浏览器里已有的登录态）";
+    $("#wsView").classList.remove("hide"); $("#wsView").style.display = "flex";
   } catch (e) { toast("打开失败：" + e.message); }
-  finally { $("#openWs").disabled = false; }
-};
-// ── 上传文件到工作区（"把文件放到服务器上"）──
-function toBase64(file) {
-  return new Promise((resolve, reject) => {
-    const fr = new FileReader();
-    fr.onload = () => resolve(String(fr.result).split(",")[1] ?? "");
-    fr.onerror = reject;
-    fr.readAsDataURL(file);
-  });
+  finally { btn.disabled = false; }
 }
+
+function toBase64(file) {
+  return new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1] || ""); fr.onerror = rej; fr.readAsDataURL(file); });
+}
+
+$("#openWs").onclick = openWs;
+$("#wsBack").onclick = () => { $("#wsView").classList.add("hide"); $("#wsFrame").src = "about:blank"; loadInstance(); loadOverview(); loadFiles(); };
+$("#stopWs").onclick = async () => { await fetch("/api/instance/stop", { method: "POST" }); toast("工作台已停止"); loadInstance(); };
+$("#navRecap").onclick = () => location.href = "/workbench.html";
 $("#uploadWs").onclick = () => $("#wsFile").click();
 $("#wsFile").onchange = async () => {
-  const list = Array.from($("#wsFile").files ?? []);
+  const list = Array.from($("#wsFile").files || []);
   if (!list.length) return;
   const big = list.find((f) => f.size > 20 * 1024 * 1024);
   if (big) { toast("文件太大（>20MB）：" + big.name); return; }
@@ -230,22 +265,9 @@ $("#wsFile").onchange = async () => {
     const r = await fetch("/api/workspace/upload", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ files }) });
     const j = await r.json();
     if (!r.ok) { toast("上传失败：" + (j.error || r.status)); return; }
-    toast("已上传 " + (j.saved?.length ?? 0) + " 个文件到工作区");
-    $("#wsFile").value = "";
+    toast("已上传 " + (j.saved ? j.saved.length : 0) + " 个文件");
+    $("#wsFile").value = ""; loadOverview(); loadFiles();
   } catch (e) { toast("上传失败：" + e.message); }
-};
-
-$("#wsBack").onclick = () => { $("#wsView").style.display = "none"; $("#wsFrame").src = "about:blank"; loadProjects(); renderInstance(); };
-$("#stopWs").onclick = async () => {
-  await fetch("/api/instance/stop", { method: "POST" });
-  toast("工作台已停止");
-  $("#stopWs").style.display = "none";
-  renderInstance();
-};
-
-$("#copyFirst").onclick = () => {
-  const plain = $("#hello") ? document.querySelector(".say .q").childNodes[0].textContent.trim() : "";
-  copy(plain, "已复制，去工作台粘贴就行");
 };
 $("#logout").onclick = async () => { await fetch("/api/logout", { method: "POST" }); showLogin("已退出"); };
 $("#loginForm").onsubmit = async (e) => {
@@ -255,9 +277,9 @@ $("#loginForm").onsubmit = async (e) => {
     const r = await fetch("/api/login", { method: "POST", headers: { "content-type": "application/json" },
       body: JSON.stringify({ username: $("#u").value.trim(), password: $("#p").value }) });
     const j = await r.json();
-    if (!r.ok) { $("#loginMsg").innerHTML = "<span style=\"color:var(--red)\">" + esc(j.error || "登录失败") + "</span>"; return; }
+    if (!r.ok) { $("#loginMsg").innerHTML = "<span style=\"color:#e08b8b\">" + esc(j.error || "登录失败") + "</span>"; return; }
     $("#p").value = ""; await enter(j.user);
-  } catch (err) { $("#loginMsg").innerHTML = "<span style=\"color:var(--red)\">" + esc(String(err)) + "</span>"; }
+  } catch (err) { $("#loginMsg").innerHTML = "<span style=\"color:#e08b8b\">" + esc(String(err)) + "</span>"; }
   finally { btn.disabled = false; }
 };
 

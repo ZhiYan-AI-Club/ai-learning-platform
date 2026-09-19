@@ -40,6 +40,30 @@ function currentUser(req) {
   return findUser(loadUsers(USERS_FILE), s.u) ?? null;
 }
 
+/** 某账号的工作区目录（优先用账号里指定的，否则默认位置）*/
+function workspaceDirOf(user) {
+  const custom = user?.instance?.workspaceDir;
+  return custom ? path.resolve(custom) : path.join(INSTANCES_ROOT, user.username, "workspace");
+}
+
+/** 列一层文件（不做深递归，够用且快）*/
+function listFiles(dir, depth = 2, prefix = "") {
+  const out = [];
+  if (!fs.existsSync(dir)) return out;
+  for (const name of fs.readdirSync(dir)) {
+    if (name.startsWith(".")) continue;
+    const full = path.join(dir, name);
+    let st; try { st = fs.statSync(full); } catch { continue; }
+    if (st.isDirectory()) {
+      out.push({ name: prefix + name + "/", dir: true, size: 0, mtime: st.mtimeMs });
+      if (depth > 0) out.push(...listFiles(full, depth - 1, prefix + name + "/"));
+    } else {
+      out.push({ name: prefix + name, dir: false, size: st.size, mtime: st.mtimeMs });
+    }
+  }
+  return out.sort((a, b) => (a.dir === b.dir ? b.mtime - a.mtime : a.dir ? -1 : 1));
+}
+
 function readBody(req) {
   return new Promise((r) => { let b = ""; req.on("data", (c) => (b += c)); req.on("end", () => r(b)); });
 }
@@ -241,6 +265,29 @@ const server = http.createServer(async (req, res) => {
         }
         return json(res, 200, { saved, dir });
       } catch (err) { return json(res, 500, { error: String(err.message ?? err) }); }
+    }
+
+    // ── 工作区文件列表（"我的文件"）──
+    if (url.pathname === "/api/workspace/files") {
+      const dir = workspaceDirOf(me);
+      const files = listFiles(dir, 2);
+      return json(res, 200, { dir, files: files.slice(0, 400) });
+    }
+
+    // ── 概览统计（给个人界面用）──
+    if (url.pathname === "/api/overview") {
+      const dir = workspaceDirOf(me);
+      const files = listFiles(dir, 3);
+      const real = files.filter((f) => !f.dir);
+      const sessions = listSessions();
+      let reports = 0;
+      try { reports = fs.readdirSync(RECAP_DIR).filter((f) => f.endsWith(".recap.md")).length; } catch {}
+      return json(res, 200, {
+        workspace: { dir, files: real.length, bytes: real.reduce((s, f) => s + f.size, 0) },
+        sessions: sessions.length,
+        reports,
+        managed: Boolean(me.instance?.kind === "managed" || me.instance?.workspaceDir),
+      });
     }
 
     if (url.pathname === "/api/projects") {
