@@ -132,9 +132,10 @@
 <div class="overlay" id="loginBox">
   <form class="login" id="loginForm">
     <h1>零基础 AI 学习平台</h1>
-    <p>登录后进入你自己的工作台</p>
+    <p id="loginSub">登录后进入你自己的工作台　·　<button class="lnk" id="toggleReg" type="button" style="padding:0">用邀请码注册</button></p>
     <label>用户名</label><input id="u" autocomplete="username" autofocus>
     <label>密码</label><input id="p" type="password" autocomplete="current-password">
+    <div id="codeRow" style="display:none"><label>邀请码</label><input id="code" placeholder="形如 XXXX-XXXX"></div>
     <button class="btn" type="submit" id="loginBtn">登录</button>
     <div id="loginMsg" style="margin-top:16px;font-size:13px;min-height:18px"></div>
   </form>
@@ -275,15 +276,31 @@ $("#wsFile").onchange = async () => {
   } catch (e) { toast("上传失败：" + e.message); }
 };
 $("#logout").onclick = async () => { await fetch("/api/logout", { method: "POST" }); showLogin("已退出"); };
+document.addEventListener("click", (e) => {
+  if (e.target && e.target.id === "toggleReg") {
+    regMode = !regMode;
+    $("#codeRow").style.display = regMode ? "" : "none";
+    $("#loginBtn").textContent = regMode ? "注册并进入" : "登录";
+    $("#loginSub").innerHTML = (regMode
+      ? "注册需要一个邀请码（问管理员要）　·　"
+      : "登录后进入你自己的工作台　·　") +
+      '<button class="lnk" id="toggleReg" type="button" style="padding:0">' + (regMode ? "返回登录" : "用邀请码注册") + "</button>";
+  }
+});
+let regMode = false;
+
 $("#loginForm").onsubmit = async (e) => {
   e.preventDefault();
-  const btn = $("#loginBtn"); btn.disabled = true; $("#loginMsg").textContent = "登录中…";
+  const btn = $("#loginBtn"); btn.disabled = true; $("#loginMsg").textContent = regMode ? "注册中…" : "登录中…";
   try {
-    const r = await fetch("/api/login", { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ username: $("#u").value.trim(), password: $("#p").value }) });
+    const path = regMode ? "/api/register" : "/api/login";
+    const body = regMode
+      ? { username: $("#u").value.trim(), password: $("#p").value, code: $("#code").value.trim() }
+      : { username: $("#u").value.trim(), password: $("#p").value };
+    const r = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const j = await r.json();
-    if (!r.ok) { $("#loginMsg").innerHTML = "<span style=\"color:#e08b8b\">" + esc(j.error || "登录失败") + "</span>"; return; }
-    $("#p").value = ""; await enter(j.user);
+    if (!r.ok) { $("#loginMsg").innerHTML = "<span style=\"color:#e08b8b\">" + esc(j.error || (regMode ? "注册失败" : "登录失败")) + "</span>"; return; }
+    $("#p").value = ""; $("#code").value = ""; await enter(j.user);
   } catch (err) { $("#loginMsg").innerHTML = "<span style=\"color:#e08b8b\">" + esc(String(err)) + "</span>"; }
   finally { btn.disabled = false; }
 };
