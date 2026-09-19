@@ -81,6 +81,24 @@ function seedWorkspace(dshHome, workspaceDir) {
       if (cur?.global?.workspaceIds?.length) return;   // 已经有工作区了，别动
     }
     const canonical = fs.realpathSync(workspaceDir);
+
+    // 放一个欢迎文件：既是说明，也是"网页里的工作区 = 电脑上这个文件夹"的证据
+    const welcome = path.join(canonical, "欢迎.md");
+    if (!fs.existsSync(welcome)) {
+      fs.writeFileSync(welcome, [
+        "# 我的工作区",
+        "",
+        "这个文件夹就是你工作台的「硬盘」。",
+        "",
+        "- 它现在位于你电脑上的：" ,
+        "  `" + canonical + "`",
+        "- 以后平台搬到学校服务器，它会换成服务器上的目录（用起来没区别）",
+        "",
+        "你在这里做的事（写代码、做网页、整理资料）产生的文件，都会落在这个文件夹里 ——",
+        "在浏览器的工作台里能看到，在电脑的文件管理器里也能看到，是同一份。",
+        "",
+      ].join("\n"));
+    }
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
     fs.mkdirSync(storeDir, { recursive: true });
