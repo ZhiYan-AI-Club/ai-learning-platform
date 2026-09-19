@@ -9,6 +9,7 @@
 //     dsh-home/     该实例的配置与会话（DSH_HOME）
 //     workspace/    该实例的"硬盘"（学生做的东西都在这）
 import { spawn } from "node:child_process";
+import crypto from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
@@ -60,6 +61,35 @@ export function reapOrphans() {
   }
   saveRunning([]);
   return killed;
+}
+
+/**
+ * 预置 dsh 的"工作区"记录，这样界面不会让用户自己去选目录。
+ *
+ * dsh 把工作区存在 $DSH_HOME/storages/workspace.json（纯 JSON），
+ * 记录结构来自源码 dsh-workspace：
+ *   tables.workspaces[id] = { path(realpath 规范化), title, sessionIds, createdAt, updatedAt }
+ *   global.workspaceIds = [id]      ← 显示顺序
+ *   id 由 randomUUID() 生成
+ */
+function seedWorkspace(dshHome, workspaceDir) {
+  const storeDir = path.join(dshHome, "storages");
+  const file = path.join(storeDir, "workspace.json");
+  try {
+    if (fs.existsSync(file)) {
+      const cur = JSON.parse(fs.readFileSync(file, "utf8"));
+      if (cur?.global?.workspaceIds?.length) return;   // 已经有工作区了，别动
+    }
+    const canonical = fs.realpathSync(workspaceDir);
+    const id = crypto.randomUUID();
+    const now = new Date().toISOString();
+    fs.mkdirSync(storeDir, { recursive: true });
+    fs.writeFileSync(file, JSON.stringify({
+      unit: { name: "workspace", version: 2 },
+      global: { initialized: true, workspaceIds: [id], archivedSessionIds: [] },
+      tables: { workspaces: { [id]: { path: canonical, title: "我的工作区", sessionIds: [], createdAt: now, updatedAt: now } } },
+    }, null, 2) + "\n");
+  } catch (e) { /* 预置失败不该拦住启动 */ }
 }
 
 export function paths(username) {
@@ -118,6 +148,7 @@ export function start(username) {
     const { dshHome, workspace } = paths(username);
     fs.mkdirSync(workspace, { recursive: true });
     seedConfig(dshHome);
+    seedWorkspace(dshHome, workspace);   // 预置"我的工作区"，省得用户自己选目录
     const port = await pickPort();
     const fresh = !fs.existsSync(path.join(dshHome, "profiles", username, "package.json"));
     const args = ["--profile", username];

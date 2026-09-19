@@ -207,11 +207,11 @@ const server = http.createServer(async (req, res) => {
 
     if (url.pathname === "/api/instance/start" && req.method === "POST") {
       const cur = running.get(me.username);
-      if (cur && isAlive(cur.pid)) return json(res, 200, { status: "running", port: cur.port, url: cur.url, already: true });
+      if (cur && isAlive(cur.pid)) return json(res, 200, { status: "running", port: cur.port, url: cur.url, hasToken: true, managed: true, already: true });
       try {
         const inst = await startInstance(me.username);
         running.set(me.username, inst);
-        return json(res, 200, { status: "running", port: inst.port, url: inst.url, fresh: inst.fresh, took: inst.took });
+        return json(res, 200, { status: "running", port: inst.port, url: inst.url, hasToken: true, managed: true, fresh: inst.fresh });
       } catch (e) {
         return json(res, 500, { error: String(e.message ?? e) });
       }
