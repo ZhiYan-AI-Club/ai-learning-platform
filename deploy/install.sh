@@ -27,6 +27,8 @@ INSTANCES_DIR="${INSTANCES_DIR:-${PREFIX}/data/instances}"
 # 平台必须有账号才能登录 —— 部署时顺手建一个管理员
 ADMIN_USER="${ADMIN_USER:-}"
 ADMIN_PASS="${ADMIN_PASS:-}"
+# 可选：直接拿自己电脑上那份 settings.yaml（想用 Kimi / zai 等就传它）
+SETTINGS_SRC="${SETTINGS_SRC:-}"
 DOMAIN="${DOMAIN:-}"
 DSH_DOMAIN="${DSH_DOMAIN:-}"
 MODEL_API_KEY="${MODEL_API_KEY:-}"
@@ -97,16 +99,22 @@ if [ "$DRY_RUN" = 1 ]; then
   echo "  [dry-run] 写 $DSH_HOME_DIR/settings.yaml：agent-default-model=$MODEL_PROVIDER/$MODEL_NAME"
   echo "  [dry-run] 写 $DSH_HOME_DIR/.credentials.yaml（chmod 600，含 MODEL_API_KEY）"
 else
-  cat > "$DSH_HOME_DIR/settings.yaml" <<YAML
+  if [ -n "$SETTINGS_SRC" ]; then
+# 想完全复刻自己电脑上那套（比如用 Kimi / zai），把本机 settings.yaml 传上来，指给它
+    cp "$SETTINGS_SRC" "$DSH_HOME_DIR/settings.yaml"
+    ok "settings.yaml 直接来自 $SETTINGS_SRC"
+  else
+    cat > "$DSH_HOME_DIR/settings.yaml" <<YAML
 # 由 deploy/install.sh 生成。换模型改这里，或重跑脚本并传 MODEL_PROVIDER / MODEL_NAME。
 agent-default-model:
   provider: $MODEL_PROVIDER
   model: $MODEL_NAME
-llm-pi-ai:
-  providers:
-    platform:
-      apiKeyEnv: DEEPSEEK_API_KEY
+  reasoningEffort: high
+# 这一行必须有：它启用 dsh 内置的 DeepSeek provider。
+# 少了它，agent-default-model 指向的 provider 不会被挂载 —— 实例能起来但没模型可用（真踩过）。
+llm-deepseek: {}
 YAML
+  fi
   cat > "$DSH_HOME_DIR/.credentials.yaml" <<YAML
 version: 1
 refs:
