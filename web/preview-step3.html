@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>第三步 · 效果预览与实现方案</title>
+<style>
+  :root{--bg:#0b0f17;--card:#141b26;--card2:#1b2433;--line:#243044;--ink:#e6edf7;--dim:#8b9bb4;--green:#3ddc97;--blue:#4d8dff;--amber:#ffb545;--purple:#c07bff;--red:#ff6b6b}
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1100px 560px at 50% -10%,#16243a 0%,var(--bg) 62%);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;line-height:1.75;padding:44px 22px 90px}
+  .wrap{max-width:1060px;margin:0 auto}
+  h1{font-size:31px;margin:0 0 8px}
+  h1 .em{background:linear-gradient(90deg,var(--green),var(--blue));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .sub{color:var(--dim);font-size:15px;margin:0 0 34px}
+  h2{font-size:20px;margin:50px 0 6px;display:flex;align-items:center;gap:10px}
+  h2 .n{display:inline-flex;width:26px;height:26px;border-radius:8px;background:var(--card2);color:var(--blue);font-size:13px;align-items:center;justify-content:center;border:1px solid var(--line)}
+  .hint{color:var(--dim);font-size:14px;margin:0 0 18px}
+  /* ── 模拟界面 ── */
+  .mock{background:#0d1119;border:1px solid var(--line);border-radius:16px;overflow:hidden;margin:16px 0}
+  .mock .topbar{display:flex;align-items:center;gap:14px;padding:11px 18px;border-bottom:1px solid var(--line);background:#101722}
+  .mock .topbar .btn{background:transparent;border:1px solid var(--line);color:var(--dim);border-radius:8px;padding:5px 12px;font-size:12.5px}
+  .mock .topbar b{font-size:14px}
+  .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin-right:6px}
+  .body{display:flex;min-height:430px}
+  .chat{flex:1;padding:22px 26px;display:flex;flex-direction:column;gap:14px}
+  .msg{max-width:78%;font-size:14px;line-height:1.7;padding:11px 15px;border-radius:13px}
+  .me{align-self:flex-end;background:var(--blue);color:#fff;border-bottom-right-radius:4px}
+  .ai{align-self:flex-start;background:var(--card2);border:1px solid var(--line);border-bottom-left-radius:4px}
+  .tool{align-self:flex-start;font-size:12.5px;color:var(--dim);border:1px dashed var(--line);border-radius:9px;padding:7px 12px;font-family:ui-monospace,Menlo,monospace}
+  .input{margin-top:auto;background:#0f1723;border:1px solid var(--line);border-radius:11px;padding:12px 15px;color:var(--dim);font-size:14px;display:flex;align-items:center}
+  .input .send{margin-left:auto;background:var(--blue);color:#fff;border-radius:8px;padding:4px 12px;font-size:12.5px}
+  .files{width:230px;flex:0 0 230px;border-left:1px solid var(--line);padding:16px 14px;font-size:13px;color:var(--dim);background:#101722}
+  .files .hd{color:var(--ink);font-size:12.5px;margin-bottom:10px}
+  .files .f{padding:4px 0;font-family:ui-monospace,Menlo,monospace;font-size:12.5px}
+  .files .f.act{color:#a9c7ff}
+  .tagline{font-size:12.5px;padding:8px 18px;border-top:1px solid var(--line);color:var(--dim);background:#0d1119}
+  .tagline b{color:var(--ink)}
+  /* ── 对比表 ── */
+  table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px}
+  th,td{border-bottom:1px solid var(--line);padding:11px 12px;text-align:left;vertical-align:top}
+  th{color:var(--dim);font-size:13px;font-weight:600}
+  td:first-child{color:var(--dim);white-space:nowrap}
+  .pill{display:inline-block;font-size:12px;padding:2px 10px;border-radius:99px;border:1px solid var(--line);color:var(--dim)}
+  .ok{color:var(--green);border-color:rgba(61,220,151,.4);background:rgba(61,220,151,.08)}
+  .warn{color:var(--amber);border-color:rgba(255,181,69,.4);background:rgba(255,181,69,.08)}
+  .rec{color:var(--blue);border-color:rgba(77,141,255,.45);background:rgba(77,141,255,.1)}
+  code{background:#0f1723;border:1px solid var(--line);border-radius:5px;padding:1px 6px;font-size:12.5px;color:#a9c7ff;font-family:ui-monospace,Menlo,monospace}
+  pre{background:#0f1723;border:1px solid var(--line);border-radius:12px;padding:15px 17px;overflow:auto;font-size:13px;line-height:1.7;color:#c8d8f0}
+  pre code{background:none;border:0;padding:0;color:inherit}
+  footer{margin-top:60px;padding-top:22px;border-top:1px solid var(--line);color:var(--dim);font-size:13.5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>第三步：点一下，<span class="em">工作台就在网页里</span></h1>
+  <p class="sub">效果预览（示意图） + 三种实现路径 + 我推荐哪一种</p>
+
+  <h2><span class="n">1</span>做完之后长什么样</h2>
+  <p class="hint">上面那条细的是<b>平台自己</b>的；下面大片的是 <b>dsh 的界面</b>，用 iframe 内嵌进来。</p>
+  <div class="mock">
+    <div class="topbar">
+      <span class="btn">← 返回</span>
+      <b>我的工作台</b>
+      <span style="font-size:12.5px;color:var(--green)"><span class="dot"></span>运行中</span>
+      <span style="flex:1"></span>
+      <span class="btn">在新标签打开</span>
+    </div>
+    <div class="body">
+      <div class="chat">
+        <div class="msg me">你好，我想做一个介绍自己的网页，用 HTML 和 CSS，好看一点。</div>
+        <div class="msg ai">好，我先建一个 <code>index.html</code>，把结构搭起来，再写样式。你可以随时告诉我哪里不满意。</div>
+        <div class="tool">Write  web/index.html  ✅</div>
+        <div class="msg ai">写完了。现在它是一个居中的卡片，标题 + 一段自我介绍。要我加个头像位、或者换配色吗？</div>
+        <div class="input">说说你想做什么…<span class="send">发送</span></div>
+      </div>
+      <div class="files">
+        <div class="hd">📁 工作区文件</div>
+        <div class="f act">index.html</div>
+        <div class="f">style.css</div>
+        <div class="f">README.md</div>
+        <div class="f">assets/</div>
+        <div style="margin-top:14px;font-size:12px;color:#5f7290">这一栏是 dsh 自带的<br>（不用我们写）</div>
+      </div>
+    </div>
+    <div class="tagline">⬆ 上面这条 = <b>平台</b>加的（返回 / 状态 / 兜底入口）；下面全部 = <b>dsh 原本的界面</b>，一行没改</div>
+  </div>
+
+  <h2><span class="n">2</span>具体怎么实现：三条路</h2>
+  <p class="hint">核心障碍只有一个 —— dsh 的登录 cookie 是 <code>SameSite=Strict</code>，<b>跨站的 iframe 里浏览器不会发送它</b>。</p>
+  <table>
+    <tr><th>路径</th><th>怎么走</th><th>能不能绕过 cookie 限制</th><th>代价</th></tr>
+    <tr>
+      <td><b>A 直连实例</b><br><span class="pill warn">现在这版</span></td>
+      <td>iframe 直接指向 <code>127.0.0.1:3080</code></td>
+      <td>同 host 时算同站 → 应该可以；<b>换成 localhost/域名就 401</b></td>
+      <td>零代码，但把限制暴露给用户</td>
+    </tr>
+    <tr>
+      <td><b>B 平台后端反代</b><br><span class="pill rec">推荐</span></td>
+      <td>iframe 指向 <code>/ws/</code> → 平台后端 → 实例；<br>平台在服务端注入认证</td>
+      <td><b>完全同源</b>，cookie 问题消失；且<b>不依赖浏览器已有登录态</b></td>
+      <td>要处理 dsh 的绝对路径资源、API 前缀、WebSocket</td>
+    </tr>
+    <tr>
+      <td><b>C nginx 反代到另一端口</b></td>
+      <td>nginx <code>listen 8090 → 127.0.0.1:3080</code>，iframe 指 8090</td>
+      <td>同 host 不同端口 = 同站 → 可以</td>
+      <td>配置最简单，但仍依赖浏览器 cookie</td>
+    </tr>
+  </table>
+
+  <h2><span class="n">3</span>推荐 B 的理由</h2>
+  <p class="hint">不只是"能显示"，而是"能不能给新学生用"。</p>
+  <table>
+    <tr><th></th><th>A / C（直连或 nginx 反代）</th><th>B（平台后端反代）</th></tr>
+    <tr><td>你自己用</td><td>可以（你浏览器里已有登录态）</td><td>可以</td></tr>
+    <tr><td><b>新学生第一次打开</b></td><td>❌ 他浏览器里没有那台实例的登录态 → 401</td><td>✅ 平台用服务端拿到的 token 换 cookie 再注入</td></tr>
+    <tr><td>换域名/换端口访问</td><td>❌ 一换就进不去</td><td>✅ 无所谓，反正是同源</td></tr>
+    <tr><td>以后加权限</td><td>❌ 没法管</td><td>✅ 谁能看哪个实例，全在平台这一层判</td></tr>
+    <tr><td>手机/平板访问</td><td>❌ 同样受 host 限制</td><td>✅ 同一个入口</td></tr>
+  </table>
+
+  <h2><span class="n">4</span>B 的三个技术难点（以及怎么解）</h2>
+  <pre><code>难点 1 · dsh 前端用绝对路径
+  &lt;script src="/assets/index-xxx.js"&gt;     ← 浏览器会去平台根路径要这个文件
+  解：转发 HTML 时重写 → "/ws/assets/index-xxx.js"
+     （平台后端读一遍 HTML，sub 替换；或 nginx 的 sub_filter）
+
+难点 2 · /api/ 路径撞车
+  平台自己用 /api/login、/api/projects…
+  dsh 也用自己的 /api/*
+  解：dsh 的全部请求都走 /ws/ 前缀（/ws/api/...），平台的保持 /api 不动
+
+难点 3 · WebSocket
+  dsh 的实时通道走 upgrade 请求
+  解：Node 后端转发 upgrade（http server 的 upgrade 事件，管道直连）
+     —— 这一步我们用 nginx 时已经验证过写法</code></pre>
+
+  <h2><span class="n">5</span>分两步走（我建议的顺序）</h2>
+  <table>
+    <tr><th>顺序</th><th>做什么</th><th>耗时</th><th>产出</th></tr>
+    <tr><td>先</td><td><b>你点一下现在的 A 版</b>（用 127.0.0.1）</td><td>1 分钟</td><td>知道同站 iframe 到底行不行 —— 不行就直接上 B，不用猜</td></tr>
+    <tr><td>再</td><td>实现 B：后端反代 + 路径重写 + cookie 注入</td><td>约 1 轮</td><td>任何 host 都能进、新学生也能进</td></tr>
+    <tr><td>后</td><td>把"新账号自动分配实例"接上（第 8 步）</td><td>约 1 轮</td><td>注册即拥有一台自己的工作台</td></tr>
+  </table>
+
+  <footer>
+    示意图对应代码：<code>web/index.html</code>（平台条 + iframe）· <code>GET /api/instance</code><br>
+    方案细节见 <code>doc/前端与多实例-方案.md</code>；这张预览图本身也在仓库里：<code>web/preview-step3.html</code>
+  </footer>
+</div>
+</body>
+</html>
