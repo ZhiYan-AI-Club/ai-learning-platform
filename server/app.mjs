@@ -8,12 +8,31 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { decodeFrames, parseEvents } from "../tools/dsh-session-export.mjs";
+import { ensureSecret, loadUsers, saveUsers, findUser, verifyPassword, signSession, verifySession, publicUser } from "./auth.mjs";
 import { groupTurns, render, buildPrompt } from "../tools/dsh-session-recap.mjs";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const SESSIONS_ROOT = path.join(os.homedir(), ".dsh", "sessions");
 const RECAP_DIR = path.join(ROOT, "data", "derived");
 const PORT = Number(process.env.PORT ?? 9000);
+const USERS_FILE = path.join(ROOT, "data", "platform", "users.json");
+const SECRET = ensureSecret(path.join(ROOT, "data", "platform", "secret.key"));
+const SESSION_COOKIE = "platform_session";
+const SESSION_MS = 7 * 24 * 3600 * 1000;
+
+/** 从 cookie 解析当前登录用户（返回内部对象，含 passwordHash，别直接发出去）*/
+function currentUser(req) {
+  const raw = req.headers.cookie ?? "";
+  const m = raw.match(new RegExp("(?:^|;\\s*)" + SESSION_COOKIE + "=([^;]+)"));
+  if (!m) return null;
+  const s = verifySession(decodeURIComponent(m[1]), SECRET);
+  if (!s) return null;
+  return findUser(loadUsers(USERS_FILE), s.u) ?? null;
+}
+
+function readBody(req) {
+  return new Promise((r) => { let b = ""; req.on("data", (c) => (b += c)); req.on("end", () => r(b)); });
+}
 const LLM_URL = "https://api.deepseek.com/chat/completions";
 const LLM_MODEL = process.env.LLM_MODEL ?? "deepseek-chat";
 
@@ -125,6 +144,37 @@ function json(res, code, body) {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   try {
+    // ── 公开路由 ─────────────────────────────────────────────
+    if (url.pathname === "/api/me") {
+      const u = currentUser(req);
+      return json(res, 200, { user: publicUser(u) });
+    }
+    if (url.pathname === "/api/login" && req.method === "POST") {
+      const { username, password } = JSON.parse((await readBody(req)) || "{}");
+      const data = loadUsers(USERS_FILE);
+      const u = findUser(data, username);
+      if (!u || !verifyPassword(String(password ?? ""), u.passwordHash)) {
+        return json(res, 401, { error: "用户名或密码不对" });
+      }
+      const token = signSession({ u: u.username, exp: Date.now() + SESSION_MS }, SECRET);
+      res.setHeader("set-cookie", SESSION_COOKIE + "=" + encodeURIComponent(token) +
+        "; Path=/; HttpOnly; SameSite=Lax; Max-Age=" + Math.floor(SESSION_MS / 1000));
+      return json(res, 200, { user: publicUser(u) });
+    }
+    if (url.pathname === "/api/logout" && req.method === "POST") {
+      res.setHeader("set-cookie", SESSION_COOKIE + "=; Path=/; HttpOnly; Max-Age=0");
+      return json(res, 200, { ok: true });
+    }
+
+    // ── 以下都要登录 ─────────────────────────────────────────
+    const me = currentUser(req);
+    if (!me) return json(res, 401, { error: "未登录" });
+
+    if (url.pathname === "/api/users") {
+      if (me.role !== "admin") return json(res, 403, { error: "只有管理员能看用户列表" });
+      return json(res, 200, loadUsers(USERS_FILE).users.map(publicUser));
+    }
+
     if (url.pathname === "/api/sessions") return json(res, 200, listSessions());
 
     if (url.pathname === "/api/report") {
@@ -136,8 +186,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/analyze" && req.method === "POST") {
-      const body = await new Promise((r) => { let b = ""; req.on("data", (c) => (b += c)); req.on("end", () => r(b)); });
-      const key = JSON.parse(body || "{}").id;
+      const key = JSON.parse((await readBody(req)) || "{}").id;
       if (!key) return json(res, 400, { error: "缺少 id" });
       if (jobs.get(key)?.status === "running") return json(res, 200, { status: "running", progress: jobs.get(key).progress });
       jobs.set(key, { id: ++jobSeq, status: "running", progress: "排队中" });
