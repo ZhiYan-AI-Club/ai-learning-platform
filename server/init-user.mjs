@@ -27,7 +27,14 @@ const user = {
   role,
   passwordHash: hashPassword(password),
   createdAt: existing?.createdAt ?? new Date().toISOString(),
-  instance: port ? { kind: "external", port: Number(port), cwd: arg("--cwd", ROOT), label, status: "running" } : { kind: "none", label, status: "none" },
+  instance: {
+    kind: port ? "external" : "managed",
+    label,
+    status: port ? "running" : "none",
+    ...(port ? { port: Number(port), cwd: arg("--cwd", ROOT) } : {}),
+    // 指定"用电脑上哪个文件夹当工作区"；不指定就用默认的 data/instances/<账号>/workspace
+    ...(arg("--workspace", null) ? { workspaceDir: path.resolve(arg("--workspace", null)) } : {}),
+  },
 };
 if (existing) Object.assign(existing, user);
 else data.users.push(user);

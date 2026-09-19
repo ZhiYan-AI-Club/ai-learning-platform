@@ -209,7 +209,7 @@ const server = http.createServer(async (req, res) => {
       const cur = running.get(me.username);
       if (cur && isAlive(cur.pid)) return json(res, 200, { status: "running", port: cur.port, url: cur.url, hasToken: true, managed: true, already: true });
       try {
-        const inst = await startInstance(me.username);
+        const inst = await startInstance(me.username, { workspaceDir: me.instance?.workspaceDir });
         running.set(me.username, inst);
         return json(res, 200, { status: "running", port: inst.port, url: inst.url, hasToken: true, managed: true, fresh: inst.fresh });
       } catch (e) {

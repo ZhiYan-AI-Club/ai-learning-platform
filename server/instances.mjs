@@ -85,11 +85,14 @@ function seedWorkspace(dshHome, workspaceDir) {
   const storeDir = path.join(dshHome, "storages");
   const file = path.join(storeDir, "workspace.json");
   try {
+    const canonical = fs.realpathSync(workspaceDir);
     if (fs.existsSync(file)) {
       const cur = JSON.parse(fs.readFileSync(file, "utf8"));
-      if (cur?.global?.workspaceIds?.length) return;   // 已经有工作区了，别动
+      const ids = cur?.global?.workspaceIds ?? [];
+      const first = ids.length ? cur?.tables?.workspaces?.[ids[0]] : null;
+      // 已经登记过、而且就是同一个目录 → 别动
+      if (first && first.path === canonical) return;
     }
-    const canonical = fs.realpathSync(workspaceDir);
 
     // 放一个欢迎文件：既是说明，也是"网页里的工作区 = 电脑上这个文件夹"的证据
     const welcome = path.join(canonical, "欢迎.md");
@@ -114,14 +117,22 @@ function seedWorkspace(dshHome, workspaceDir) {
     fs.writeFileSync(file, JSON.stringify({
       unit: { name: "workspace", version: 2 },
       global: { initialized: true, workspaceIds: [id], archivedSessionIds: [] },
-      tables: { workspaces: { [id]: { path: canonical, title: "我的工作区", sessionIds: [], createdAt: now, updatedAt: now } } },
+      tables: { workspaces: { [id]: { path: canonical, title: path.basename(canonical) || "我的工作区", sessionIds: [], createdAt: now, updatedAt: now } } },
     }, null, 2) + "\n");
   } catch (e) { /* 预置失败不该拦住启动 */ }
 }
 
-export function paths(username) {
+/**
+ * 某账号的目录布局。
+ * workspaceOverride = 用电脑上某个**已有的文件夹**当工作区（不传就用默认的 data/instances/<账号>/workspace）。
+ */
+export function paths(username, workspaceOverride) {
   const dir = path.join(INSTANCES_ROOT, username);
-  return { dir, dshHome: path.join(dir, "dsh-home"), workspace: path.join(dir, "workspace") };
+  return {
+    dir,
+    dshHome: path.join(dir, "dsh-home"),
+    workspace: workspaceOverride ? path.resolve(workspaceOverride) : path.join(dir, "workspace"),
+  };
 }
 
 function portFree(port) {
@@ -170,9 +181,9 @@ export function seedConfig(dshHome) {
 }
 
 /** 启动一台实例；返回 { pid, port, token, url } */
-export function start(username) {
+export function start(username, opts = {}) {
   return new Promise(async (resolve, reject) => {
-    const { dshHome, workspace } = paths(username);
+    const { dshHome, workspace } = paths(username, opts.workspaceDir);
     fs.mkdirSync(workspace, { recursive: true });
     seedConfig(dshHome);
     seedWorkspace(dshHome, workspace);   // 预置"我的工作区"，省得用户自己选目录
