@@ -45,12 +45,17 @@ export function seedConfig(dshHome) {
   // 统一风格：让 dsh 界面和平台一致（深色）
   // 字段来自 dsh 源码：settings 命名空间 ui-theme，字段 preference / fontSize
   //   （@deepseek-ai/dsh-client-ui-theme → THEME_SETTINGS_NAMESPACE / THEME_PREFERENCE_FIELD）
+  // 统一风格 + 中文化（字段都来自 dsh 源码）：
+  //   ui-theme → dsh-client-ui-theme：preference(light|dark|system) / fontSize(12~17)
+  //   locale   → dsh-client-locale：preference(en|zh)，不写就跟随浏览器语言
   const settingsPath = path.join(dshHome, "settings.yaml");
   if (fs.existsSync(settingsPath)) {
     const txt = fs.readFileSync(settingsPath, "utf8");
-    if (!/^ui-theme:/m.test(txt)) {
-      fs.writeFileSync(settingsPath,
-        txt + (txt.endsWith("\n") ? "" : "\n") + "ui-theme:\n  preference: dark\n  fontSize: 15\n");
+    const extra = [];
+    if (!/^ui-theme:/m.test(txt)) extra.push("ui-theme:\n  preference: dark\n  fontSize: 15");
+    if (!/^locale:/m.test(txt)) extra.push("locale:\n  preference: zh");
+    if (extra.length) {
+      fs.writeFileSync(settingsPath, txt + (txt.endsWith("\n") ? "" : "\n") + extra.join("\n") + "\n");
     }
   }
 
