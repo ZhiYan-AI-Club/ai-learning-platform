@@ -289,12 +289,17 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/instance/start" && req.method === "POST") {
+      // 地址必须按「访问者用的 Host」拼，不能用实例自己报的 127.0.0.1 ——
+      // 否则手机/别的电脑上点「打开工作台」，iframe 会指向访问者自己的机器（真踩过）。
+      const host = (req.headers.host ?? "127.0.0.1").split(":")[0];
       const cur = running.get(me.username);
-      if (cur && isAlive(cur.pid)) return json(res, 200, { status: "running", port: cur.port, url: cur.url, hasToken: true, managed: true, already: true });
+      if (cur && isAlive(cur.pid)) return json(res, 200, { status: "running", port: cur.port,
+        url: "http://" + host + ":" + cur.port + "/?token=" + cur.token, hasToken: true, managed: true, already: true });
       try {
         const inst = await startInstance(me.username, { workspaceDir: me.instance?.workspaceDir });
         running.set(me.username, inst);
-        return json(res, 200, { status: "running", port: inst.port, url: inst.url, hasToken: true, managed: true, fresh: inst.fresh });
+        return json(res, 200, { status: "running", port: inst.port,
+          url: "http://" + host + ":" + inst.port + "/?token=" + inst.token, hasToken: true, managed: true, fresh: inst.fresh });
       } catch (e) {
         return json(res, 500, { error: String(e.message ?? e) });
       }
