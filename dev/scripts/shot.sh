@@ -34,6 +34,12 @@ for _ in $(seq 1 120); do   # 之前是 40 秒 —— 加载带 iframe/WebSocket
   [ -s "$ROOT/.runtime/$OUT" ] && break
   sleep 1
 done
+# 等 chromium 自己退出：(1) 让 cookie/会话真正落盘（否则下一个用同一 profile 的截图看不到登录态）
+#                          (2) 截图任务完成后 headless 会自行结束，最多等 8 秒
+for _ in $(seq 1 8); do
+  kill -0 "$PID" 2>/dev/null || break
+  sleep 1
+done
 kill "$PID" 2>/dev/null
 
 if [ -s "$ROOT/.runtime/$OUT" ]; then

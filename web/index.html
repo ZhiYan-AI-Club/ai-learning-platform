@@ -66,7 +66,8 @@
       <p id="instHint">里面是一台属于你自己的电脑：能写代码、能跑命令，做出来的文件都在里面。</p>
     </div>
     <button class="btn big" id="openWs" style="display:none">▶ 打开我的工作台</button>
-    <span id="noInst" style="color:var(--dim);display:none">这个账号还没分配工作台</span>
+    <button class="btn ghost" id="stopWs" style="display:none">停止工作台</button>
+    <span id="noInst" style="color:var(--dim);display:none"></span>
   </div>
   <div class="h2">第一次用？照着这句话说就行</div>
   <div class="say">
@@ -124,16 +125,24 @@ function showLogin(msg) {
   if (msg) $("#loginMsg").innerHTML = "<span style=\"color:var(--red)\">" + esc(msg) + "</span>";
 }
 
-function renderInstance(inst) {
+// 工作台状态一律问 /api/instance（别再读登录接口里的静态配置 —— 那里没有端口）
+async function renderInstance() {
   const host = location.hostname;
-  const st = $("#instStatus");
-  if (!inst || !inst.port) { st.textContent = "未分配"; st.className = "status off"; $("#noInst").style.display = ""; return; }
-  st.textContent = inst.status === "running" ? "运行中" : esc(inst.status);
-  st.className = "status " + (inst.status === "running" ? "on" : "off");
-  const url = "http://" + host + ":" + inst.port + "/";
-  const a = $("#openWs"); a.href = url; a.style.display = "";
+  const st = $("#instStatus"), a = $("#openWs"), no = $("#noInst");
+  st.textContent = "检查中…"; st.className = "status";
+  let j = {};
+  try { j = await (await fetch("/api/instance")).json(); } catch (e) {}
+  const running = j.status === "running";
+  st.textContent = running ? "运行中" : "未启动";
+  st.className = "status " + (running ? "on" : "off");
+  // 按钮永远显示：没跑的时候点它就是「启动」
+  a.textContent = running ? "▶ 打开我的工作台" : "▶ 启动我的工作台";
+  a.style.display = "";
+  no.style.display = "none";
+  $("#stopWs").style.display = running ? "" : "none";
+  const tip = running && j.url ? "地址 " + esc(j.url.split("?")[0]) : "点一下就会给你开一台（第一次几秒到几十秒）";
   $("#instHint").innerHTML = "里面是一台属于你自己的电脑：能写代码、能跑命令，做出来的文件都在里面。" +
-    "<br><span style=\"opacity:.75\">地址 " + esc(url) + " · 请一直用 " + esc(host) + " 打开本页，换 localhost 或域名会连不上</span>";
+    "<br><span style=\"opacity:.75\">" + tip + " · 请一直用 " + esc(host) + " 打开本页</span>";
 }
 
 function renderChips() {
@@ -169,7 +178,7 @@ async function enter(user) {
   $("#who").innerHTML = "<b style=\"color:var(--ink)\">" + esc(user.displayName) + "</b> · " + esc(user.username);
   $("#logout").style.display = ""; $("#recapLink").style.display = "";
   $("#hello").innerHTML = "你好，" + esc(user.displayName) + " <span class=\"em\">👋</span>";
-  renderInstance(user.instance);
+  renderInstance();
   renderChips();
   loadProjects();
 }
@@ -197,7 +206,13 @@ $("#openWs").onclick = async () => {
   } catch (e) { toast("打开失败：" + e.message); }
   finally { $("#openWs").disabled = false; }
 };
-$("#wsBack").onclick = () => { $("#wsView").style.display = "none"; $("#wsFrame").src = "about:blank"; loadProjects(); };
+$("#wsBack").onclick = () => { $("#wsView").style.display = "none"; $("#wsFrame").src = "about:blank"; loadProjects(); renderInstance(); };
+$("#stopWs").onclick = async () => {
+  await fetch("/api/instance/stop", { method: "POST" });
+  toast("工作台已停止");
+  $("#stopWs").style.display = "none";
+  renderInstance();
+};
 
 $("#copyFirst").onclick = () => {
   const plain = $("#hello") ? document.querySelector(".say .q").childNodes[0].textContent.trim() : "";
