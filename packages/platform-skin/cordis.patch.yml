@@ -1,0 +1,5 @@
+# ai-learning-platform-skin bundle patch
+# 安装： dsh plugin add <本目录路径>
+- insert:
+    - id: platform-skin
+      name: 'ai-learning-platform-skin/plugins/skin.mjs'

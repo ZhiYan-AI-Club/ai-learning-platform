@@ -1,0 +1,24 @@
+{
+  "name": "ai-learning-platform-skin",
+  "version": "0.1.0",
+  "description": "AI 学习平台皮肤：把 dsh 的 --dsw-alias-* 语义 token 换成平台的配色与字体",
+  "type": "module",
+  "license": "MIT",
+  "keywords": [
+    "dsh-plugin",
+    "dsh",
+    "deepseek-harness",
+    "cordis",
+    "theme",
+    "skin"
+  ],
+  "files": [
+    "plugins",
+    "cordis.patch.yml"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

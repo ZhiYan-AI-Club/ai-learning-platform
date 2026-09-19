@@ -13,9 +13,23 @@ import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
-const DATA = path.join(path.dirname(path.dirname(new URL(import.meta.url).pathname)), "data", "instances");
-export const INSTANCES_ROOT = decodeURIComponent(DATA);
+/** 仓库根目录 */
+const REPO = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+export const INSTANCES_ROOT = path.join(REPO, "data", "instances");
+
+/**
+ * 给实例生成一份 --patch 覆盖：挂载"平台皮肤"插件。
+ * 皮肤只往 index 里注入一段 CSS（覆盖 dsh 的 --dsw-alias-* 语义 token），
+ * 不动 dsh 源码 —— 见 packages/platform-skin/。
+ */
+function writeSkinPatch(dir) {
+  const patchFile = path.join(dir, "skin.patch.yml");
+  const skin = "file://" + encodeURI(path.join(REPO, "packages", "platform-skin", "plugins", "skin.mjs"));
+  fs.writeFileSync(patchFile, "- insert:\n    - id: platform-skin\n      name: '" + skin + "'\n");
+  return patchFile;
+}
 
 export function paths(username) {
   const dir = path.join(INSTANCES_ROOT, username);
@@ -77,6 +91,7 @@ export function start(username) {
     const fresh = !fs.existsSync(path.join(dshHome, "profiles", username, "package.json"));
     const args = ["--profile", username];
     if (fresh) args.push("--from-default-profile", "web");
+    args.push("--patch", writeSkinPatch(paths(username).dir));   // 平台皮肤
     args.push("--no-open", "--port", String(port));
 
     const child = spawn("dsh", args, {
