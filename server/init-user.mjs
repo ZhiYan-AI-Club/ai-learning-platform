@@ -14,7 +14,7 @@ if (!username || !password) {
   console.error("用法: node server/init-user.mjs <用户名> <密码> [--role admin] [--port 3080] [--label 说明]");
   process.exit(1);
 }
-const arg = (n, d) => { const i = args.indexOf(n); return i > 0 ? args[i + 1] : d; };
+const arg = (n, d) => { const i = args.indexOf(n); return i >= 0 && args[i + 1] !== undefined ? args[i + 1] : d; };
 const role = arg("--role", "student");
 const port = arg("--port", null);
 const label = arg("--label", port ? "实例 :" + port : "未分配实例");

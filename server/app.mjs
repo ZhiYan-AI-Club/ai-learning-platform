@@ -8,7 +8,8 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { decodeFrames, parseEvents } from "../tools/dsh-session-export.mjs";
-import { ensureSecret, loadUsers, saveUsers, findUser, verifyPassword, signSession, verifySession, publicUser } from "./auth.mjs";
+import { ensureSecret, loadUsers, saveUsers, findUser, verifyPassword, signSession, verifySession, publicUser, hashPassword } from "./auth.mjs";
+import { consumeInvite } from "./invites.mjs";
 import { start as startInstance, stop as stopInstance, isAlive, reapOrphans, forgetInstance, INSTANCES_ROOT } from "./instances.mjs";
 
 // 平台启动时先回收上一次遗留的实例进程（否则会攒孤儿）
@@ -27,6 +28,7 @@ const SESSIONS_ROOT = path.join(os.homedir(), ".dsh", "sessions");
 const RECAP_DIR = path.join(ROOT, "data", "derived");
 const PORT = Number(process.env.PORT ?? 9000);
 const USERS_FILE = path.join(ROOT, "data", "platform", "users.json");
+const INVITES_FILE = path.join(ROOT, "data", "platform", "invites.json");
 const SECRET = ensureSecret(path.join(ROOT, "data", "platform", "secret.key"));
 const SESSION_COOKIE = "platform_session";
 const SESSION_MS = 7 * 24 * 3600 * 1000;
@@ -230,6 +232,31 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === "/api/logout" && req.method === "POST") {
       res.setHeader("set-cookie", SESSION_COOKIE + "=; Path=/; HttpOnly; Max-Age=0");
       return json(res, 200, { ok: true });
+    }
+
+    // ── 注册（凭邀请码）：公开路由，注册成功直接发登录态 ──
+    if (url.pathname === "/api/register" && req.method === "POST") {
+      const body = JSON.parse((await readBody(req)) || "{}");
+      const u = String(body.username ?? "").trim();
+      const p = String(body.password ?? "");
+      const code = String(body.code ?? "");
+      if (!/^[a-zA-Z0-9_]{2,20}$/.test(u)) return json(res, 400, { error: "用户名要 2~20 位，只能用字母、数字、下划线" });
+      if (p.length < 6) return json(res, 400, { error: "密码至少 6 位" });
+      const data = loadUsers(USERS_FILE);
+      if (findUser(data, u)) return json(res, 409, { error: "这个用户名已经有人用了" });
+      const inv = consumeInvite(INVITES_FILE, code, u);
+      if (!inv.ok) return json(res, 403, { error: inv.reason });
+      const user = {
+        username: u, displayName: u, role: "student",
+        passwordHash: hashPassword(p),
+        createdAt: new Date().toISOString(),
+        instance: { kind: "managed", label: "未分配实例", status: "none" },
+      };
+      data.users.push(user);
+      saveUsers(USERS_FILE, data);
+      const token = signSession({ u: u, exp: Date.now() + SESSION_MS }, SECRET);
+      res.setHeader("set-cookie", SESSION_COOKIE + "=" + encodeURIComponent(token) + "; Path=/; HttpOnly; SameSite=Lax; Max-Age=" + Math.floor(SESSION_MS / 1000));
+      return json(res, 200, { user: publicUser(user) });
     }
 
     // ── 以下都要登录 ─────────────────────────────────────────
