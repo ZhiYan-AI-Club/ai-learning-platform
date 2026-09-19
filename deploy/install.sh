@@ -92,6 +92,9 @@ run "cp -R '$REPO_ROOT/packages/.' '$PREFIX/packages/'"
 ok "web/ server/ tools/ packages/ → $PREFIX"
 # 属主给运行用户，否则它读不了代码、写不了 data/
 run "chown -R $SERVICE_USER:$SERVICE_USER $PREFIX"
+# nginx 以 www-data 跑：静态文件必须对其他用户可读。
+# 从 macOS 拷过来的文件常是 600，不修就是主页 403（真踩过）。
+run "chmod -R a+rX '$PREFIX/web'"
 
 # ── 4. 生成 dsh 配置（关键：生成，不是拷贝）─────────────────────
 say "4/8 生成 dsh 的模型配置"

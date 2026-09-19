@@ -52,6 +52,6 @@ fi
 
 echo ""
 echo "✅ 完成。两步自检："
-echo "   1) 服务器上： ss -lntp | grep -E "3100|3199"   （实例起来后能看到）"
+echo "   1) 服务器上： ss -lntp | grep -E '3100|3199'   （实例起来后能看到）"
 echo "   2) 云安全组： 放行 TCP $FROM-$TO（源 0.0.0.0/0）"
 echo "   然后打开工作台，iframe 会指向 http://<公网IP>:<端口>/"
