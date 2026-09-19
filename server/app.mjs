@@ -9,7 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { decodeFrames, parseEvents } from "../tools/dsh-session-export.mjs";
 import { ensureSecret, loadUsers, saveUsers, findUser, verifyPassword, signSession, verifySession, publicUser } from "./auth.mjs";
-import { start as startInstance, stop as stopInstance, isAlive, reapOrphans, forgetInstance } from "./instances.mjs";
+import { start as startInstance, stop as stopInstance, isAlive, reapOrphans, forgetInstance, INSTANCES_ROOT } from "./instances.mjs";
 
 // 平台启动时先回收上一次遗留的实例进程（否则会攒孤儿）
 {
@@ -222,6 +222,25 @@ const server = http.createServer(async (req, res) => {
       if (cur) { stopInstance(cur.pid); running.delete(me.username); }
       forgetInstance(me.username);
       return json(res, 200, { status: "stopped" });
+    }
+
+    // ── 往工作区上传文件（"把文件放到服务器上"）──
+    if (url.pathname === "/api/workspace/upload" && req.method === "POST") {
+      try {
+        const body = JSON.parse((await readBody(req)) || "{}");
+        const files = Array.isArray(body.files) ? body.files : [];
+        if (!files.length) return json(res, 400, { error: "没有文件" });
+        const dir = path.join(INSTANCES_ROOT, me.username, "workspace");
+        fs.mkdirSync(dir, { recursive: true });
+        const saved = [];
+        for (const f of files) {
+          const safe = path.basename(String(f.name ?? ""));   // 只取文件名，防路径穿越
+          if (!safe || safe.startsWith(".")) continue;
+          fs.writeFileSync(path.join(dir, safe), Buffer.from(String(f.dataBase64 ?? ""), "base64"));
+          saved.push(safe);
+        }
+        return json(res, 200, { saved, dir });
+      } catch (err) { return json(res, 500, { error: String(err.message ?? err) }); }
     }
 
     if (url.pathname === "/api/projects") {

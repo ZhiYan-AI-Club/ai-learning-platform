@@ -66,6 +66,8 @@
       <p id="instHint">里面是一台属于你自己的电脑：能写代码、能跑命令，做出来的文件都在里面。</p>
     </div>
     <button class="btn big" id="openWs" style="display:none">▶ 打开我的工作台</button>
+    <button class="btn ghost" id="uploadWs" style="display:none">⬆ 上传文件到工作区</button>
+    <input type="file" id="wsFile" multiple style="display:none">
     <button class="btn ghost" id="stopWs" style="display:none">停止工作台</button>
     <span id="noInst" style="color:var(--dim);display:none"></span>
   </div>
@@ -140,6 +142,7 @@ async function renderInstance() {
   a.style.display = "";
   no.style.display = "none";
   $("#stopWs").style.display = running ? "" : "none";
+  $("#uploadWs").style.display = "";   // 上传到工作区，一直可用
   const tip = running && j.url ? "地址 " + esc(j.url.split("?")[0]) : "点一下就会给你开一台（第一次几秒到几十秒）";
   $("#instHint").innerHTML = "里面是一台属于你自己的电脑：能写代码、能跑命令，做出来的文件都在里面。" +
     "<br><span style=\"opacity:.75\">" + tip + " · 请一直用 " + esc(host) + " 打开本页</span>";
@@ -206,6 +209,32 @@ $("#openWs").onclick = async () => {
   } catch (e) { toast("打开失败：" + e.message); }
   finally { $("#openWs").disabled = false; }
 };
+// ── 上传文件到工作区（"把文件放到服务器上"）──
+function toBase64(file) {
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onload = () => resolve(String(fr.result).split(",")[1] ?? "");
+    fr.onerror = reject;
+    fr.readAsDataURL(file);
+  });
+}
+$("#uploadWs").onclick = () => $("#wsFile").click();
+$("#wsFile").onchange = async () => {
+  const list = Array.from($("#wsFile").files ?? []);
+  if (!list.length) return;
+  const big = list.find((f) => f.size > 20 * 1024 * 1024);
+  if (big) { toast("文件太大（>20MB）：" + big.name); return; }
+  toast("上传中…");
+  try {
+    const files = await Promise.all(list.map(async (f) => ({ name: f.name, dataBase64: await toBase64(f) })));
+    const r = await fetch("/api/workspace/upload", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ files }) });
+    const j = await r.json();
+    if (!r.ok) { toast("上传失败：" + (j.error || r.status)); return; }
+    toast("已上传 " + (j.saved?.length ?? 0) + " 个文件到工作区");
+    $("#wsFile").value = "";
+  } catch (e) { toast("上传失败：" + e.message); }
+};
+
 $("#wsBack").onclick = () => { $("#wsView").style.display = "none"; $("#wsFrame").src = "about:blank"; loadProjects(); renderInstance(); };
 $("#stopWs").onclick = async () => {
   await fetch("/api/instance/stop", { method: "POST" });
