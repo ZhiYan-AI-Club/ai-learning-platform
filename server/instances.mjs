@@ -42,6 +42,18 @@ export function seedConfig(dshHome) {
   fs.mkdirSync(dshHome, { recursive: true });
   const settings = path.join(src, "settings.yaml");
   if (fs.existsSync(settings)) fs.copyFileSync(settings, path.join(dshHome, "settings.yaml"));
+  // 统一风格：让 dsh 界面和平台一致（深色）
+  // 字段来自 dsh 源码：settings 命名空间 ui-theme，字段 preference / fontSize
+  //   （@deepseek-ai/dsh-client-ui-theme → THEME_SETTINGS_NAMESPACE / THEME_PREFERENCE_FIELD）
+  const settingsPath = path.join(dshHome, "settings.yaml");
+  if (fs.existsSync(settingsPath)) {
+    const txt = fs.readFileSync(settingsPath, "utf8");
+    if (!/^ui-theme:/m.test(txt)) {
+      fs.writeFileSync(settingsPath,
+        txt + (txt.endsWith("\n") ? "" : "\n") + "ui-theme:\n  preference: dark\n  fontSize: 15\n");
+    }
+  }
+
   const cred = path.join(src, ".credentials.yaml");
   if (fs.existsSync(cred)) {
     const txt = fs.readFileSync(cred, "utf8");
