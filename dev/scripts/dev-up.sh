@@ -6,8 +6,14 @@ cd "$ROOT"
 mkdir -p .runtime
 PORT="${PORT:-9000}"
 
-if lsof -nP -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1; then
-  echo "[dev-up] 端口 $PORT 已被占用，跳过后端启动"
+# 端口才是事实：hello.pid 可能是过期的（进程被换掉、或上次启动中途失败）。
+# 所以每次都用端口反查真实 pid 并回写 —— 保证 dev-down.sh 永远杀得掉。
+listen_pid() { lsof -nP -iTCP:"$PORT" -sTCP:LISTEN -t 2>/dev/null | head -1; }
+
+LIVE="$(listen_pid || true)"
+if [ -n "$LIVE" ]; then
+  echo "[dev-up] 端口 $PORT 已被 pid $LIVE 占用，跳过后端启动（已校准 pid 文件）"
+  echo "$LIVE" > .runtime/hello.pid
 else
   # 不能只用 nohup：在"调用结束就清理整个进程组"的环境里（工具调用 / CI），
   # 后台进程会被连带杀掉。setsid 新建会话让它真正脱离。
