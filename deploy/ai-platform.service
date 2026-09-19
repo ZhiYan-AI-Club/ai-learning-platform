@@ -1,0 +1,33 @@
+# systemd 单元：AI 学习平台后端（登录 / 按账号现场起 dsh 工作台实例）
+#
+# 和服务旧版的区别：旧版把 dsh 固定跑在 3080（单实例）。
+# 现在平台自己管实例 —— dsh 由 server/app.mjs 在 3100-3199 里动态挑端口起，
+# 所以这份 unit 只需要把**平台**拉起来。
+#
+#   sudo cp deploy/ai-platform.service /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now ai-platform
+[Unit]
+Description=AI 学习平台 (platform backend)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=aiplatform
+Group=aiplatform
+WorkingDirectory=/opt/ai-platform
+# 平台起实例时会从本用户的 ~/.dsh 拷模型配置，所以 HOME 必须指向真实家目录
+Environment=HOME=/home/aiplatform
+Environment=PORT=9000
+# 实例数据（每人的 dsh-home + workspace）。要换大盘就改这一行。
+Environment=AI_PLATFORM_INSTANCES_DIR=/opt/ai-platform/data/instances
+# 模型密钥从环境文件读，不要写进 unit（unit 会被看到、也容易进 git）
+EnvironmentFile=-/etc/ai-platform.env
+ExecStart=/usr/bin/env node /opt/ai-platform/server/app.mjs
+Restart=always
+RestartSec=3
+StandardOutput=append:/var/log/ai-platform.log
+StandardError=append:/var/log/ai-platform.log
+
+[Install]
+WantedBy=multi-user.target

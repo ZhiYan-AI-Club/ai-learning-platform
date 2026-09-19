@@ -1,13 +1,9 @@
-# 生产环境 nginx 模板（学校服务器用）
-# ⚠️ 未在真机上验证过 —— 本机没有 Linux 环境可跑。到服务器上按"先 nginx -t 再 reload"走。
+# 生产环境 nginx 模板（第二步：域名 + HTTPS 时用）
 #
-# 与 dev/nginx/nginx.dev.conf 的差别：
-#   1. 端口 80/443（开发用 8080/8081，避免 sudo）
-#   2. 用真证书（Let's Encrypt）
-#   3. 路径在 /opt 下，不依赖任何用户目录
-#   4. 不内联 mime 类型表（服务器有 /etc/nginx/mime.types）
+# 第一版请先用 deploy/nginx.http.conf（IP + HTTP 就能跑通）。
 #
-# 替换所有 {{...}} 占位符后再用。
+# 与 dev/nginx/nginx.dev.conf 的差别：80/443 端口、真证书、路径在 /opt 下、不内联 mime 表。
+# 用法：替换 {{DOMAIN}} 与路径后 → sudo nginx -t && sudo systemctl reload nginx
 
 # ── 80 全部跳 443 ──────────────────────────────────────────────
 server {
@@ -30,50 +26,39 @@ server {
     root  /opt/ai-platform/web;
     index index.html;
 
+    location ~* \.(html|js|css)$ {
+        add_header Cache-Control "no-store";
+        try_files $uri =404;
+    }
+
     location / {
-        # 同样记住这个坑：写 $uri/ 会在缺 index.html 时 403，必须写 $uri/index.html
+        # 不能写 $uri/ —— 缺 index.html 时会 403，落不到后端
         try_files $uri $uri/index.html @backend;
     }
 
     location @backend {
         proxy_pass http://127.0.0.1:9000;
+        proxy_http_version 1.1;
         proxy_set_header Host              $host;
         proxy_set_header X-Real-IP         $remote_addr;
         proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
     }
+
+    client_max_body_size 30m;
 }
 
-# ── dsh 入口 ───────────────────────────────────────────────────
-# 用独立子域，不要挂子路径：dsh 前端按根路径发资源，挂 /dsh/ 会 404。
-# 「一人一实例」时，这一节会变成一张路由表（每个用户转到他自己的端口）。
-server {
-    listen      443 ssl;
-    listen [::]:443 ssl;
-    http2 on;
-    server_name dsh.{{DOMAIN}};
-
-    ssl_certificate     /etc/letsencrypt/live/{{DOMAIN}}/fullchain.pem;
-    ssl_certificate_key /etc/letsencrypt/live/{{DOMAIN}}/privkey.pem;
-
-    auth_basic           "AI Learning Platform";
-    auth_basic_user_file /etc/nginx/.htpasswd-aiplatform;
-
-    location / {
-        proxy_pass http://127.0.0.1:3080;
-        proxy_http_version 1.1;
-
-        proxy_set_header Upgrade    $http_upgrade;
-        proxy_set_header Connection "upgrade";
-
-        # 必须固定 Host：dsh 的登录 cookie 按 authority 签名，Host 变了 cookie 就失效
-        proxy_set_header Host 127.0.0.1:3080;
-
-        proxy_set_header X-Real-IP         $remote_addr;
-        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;
-        proxy_set_header X-Forwarded-Proto $scheme;
-
-        proxy_read_timeout 3600s;
-        proxy_buffering    off;     # 流式输出不要攒批
-    }
-}
+# ── 工作台（dsh 实例）的对外暴露 ────────────────────────────────
+#
+# 这里是第二步的待办，不要照抄旧版本（旧版把 dsh 固定反代到 3080，那是单实例时代的做法，
+# 现在的实例端口是平台按账号动态分配的 3100-3199，nginx 静态配置跟不上）。
+#
+# 另外必须注意：**HTTPS 页面里不允许嵌 HTTP 的 iframe**（混合内容会被浏览器拦掉），
+# 所以一旦平台上了 HTTPS，实例也必须走 HTTPS —— 端口段直连（方案 A）就不够用了。
+#
+# 届时的两条路：
+#   方案 B（推荐）：u-<用户名>.{{DOMAIN}} 子域 + 泛域名证书，
+#                   平台把 /api/instance 返回的 URL 改成子域形式；
+#   方案 A 改进版：给 3100-3199 段也签证书，或用 stunnel 在本机终结 TLS。
+#
+# 具体决策见 doc/部署到香港服务器.md 第 3、4 节。

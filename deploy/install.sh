@@ -19,7 +19,14 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PREFIX="${PREFIX:-/opt/ai-platform}"
-DSH_HOME_DIR="$PREFIX/dsh-home"
+# 平台以这个用户跑；它起 dsh 实例时会从 "${SERVICE_HOME}/.dsh" 拷模型配置
+SERVICE_USER="${SERVICE_USER:-aiplatform}"
+SERVICE_HOME="${SERVICE_HOME:-/home/${SERVICE_USER}}"
+DSH_HOME_DIR="${SERVICE_HOME}/.dsh"
+INSTANCES_DIR="${INSTANCES_DIR:-${PREFIX}/data/instances}"
+# 平台必须有账号才能登录 —— 部署时顺手建一个管理员
+ADMIN_USER="${ADMIN_USER:-}"
+ADMIN_PASS="${ADMIN_PASS:-}"
 DOMAIN="${DOMAIN:-}"
 DSH_DOMAIN="${DSH_DOMAIN:-}"
 MODEL_API_KEY="${MODEL_API_KEY:-}"
@@ -60,15 +67,29 @@ else
   run "npm i -g @deepseek-ai/dsh --registry='$NPM_REGISTRY'"
 fi
 
-# ── 2. 目录骨架 ────────────────────────────────────────────────
-say "2/8 目录骨架"
-run "mkdir -p '$PREFIX/web' '$DSH_HOME_DIR/profiles' '$PREFIX/workspace'"
-ok "$PREFIX/{web,dsh-home,workspace}"
+# ── 2. 目录骨架 + 运行用户 ─────────────────────────────────────
+say "2/8 目录骨架与运行用户"
+# 平台以独立用户跑，不拿 root。它要能：读代码、写实例数据、写自己的 ~/.dsh
+if [ "$DRY_RUN" = 1 ]; then
+  echo "  [dry-run] 建用户: $SERVICE_USER 家目录: $SERVICE_HOME"
+else
+  id -u "$SERVICE_USER" >/dev/null 2>&1 || useradd -r -m -d "$SERVICE_HOME" -s /bin/bash "$SERVICE_USER"
+fi
+run "mkdir -p '$PREFIX/web' '$PREFIX/server' '$PREFIX/tools' '$PREFIX/packages' '$PREFIX/data' '$INSTANCES_DIR' '$PREFIX/workspace' '$DSH_HOME_DIR'"
+ok "$PREFIX/{web,server,tools,packages,data,workspace} + $DSH_HOME_DIR"
 
-# ── 3. 静态站 ──────────────────────────────────────────────────
-say "3/8 部署静态站"
+# ── 3. 放代码 ──────────────────────────────────────────────────
+say "3/8 放代码（静态站 + 平台后端 + 分析器 + 皮肤）"
 run "cp -R '$REPO_ROOT/web/.' '$PREFIX/web/'"
-ok "web/ → $PREFIX/web"
+# 平台后端 import 了 ../tools/*（会话解析、复盘、画像），
+# instances.mjs 还会引用 packages/platform-skin 作为 --patch —— 缺一不可
+run "mkdir -p '$PREFIX/server' '$PREFIX/tools' '$PREFIX/packages'"
+run "cp -R '$REPO_ROOT/server/.' '$PREFIX/server/'"
+run "cp -R '$REPO_ROOT/tools/.' '$PREFIX/tools/'"
+run "cp -R '$REPO_ROOT/packages/.' '$PREFIX/packages/'"
+ok "web/ server/ tools/ packages/ → $PREFIX"
+# 属主给运行用户，否则它读不了代码、写不了 data/
+run "chown -R $SERVICE_USER:$SERVICE_USER $PREFIX"
 
 # ── 4. 生成 dsh 配置（关键：生成，不是拷贝）─────────────────────
 say "4/8 生成 dsh 的模型配置"
@@ -95,26 +116,31 @@ YAML
 fi
 ok "settings.yaml + .credentials.yaml（密钥只在这台机器上，别提交、别外传）"
 
-# ── 5. 入口密码 ────────────────────────────────────────────────
-say "5/8 生成入口密码"
-if [ "$DRY_RUN" = 1 ]; then
-  echo "  [dry-run] 生成随机密码 → /etc/nginx/.htpasswd-aiplatform（用户名 ai）"
-else
-  PASS="$(openssl rand -hex 4)"
-  printf 'ai:%s\n' "$(openssl passwd -apr1 "$PASS")" > /etc/nginx/.htpasswd-aiplatform
-  chmod 640 /etc/nginx/.htpasswd-aiplatform
-  warn "入口密码（请立刻记下，只显示这一次）：$PASS"
-fi
+# ── 5. 登录这一层 ──────────────────────────────────────────────
+say "5/8 登录由平台自己管"
+# 平台自带账号体系（scrypt 存密码 + HMAC 签会话），页面上就是登录框。
+# 所以 nginx 上**不要**再叠 basic auth —— 叠了会把 /api/login 一起挡住，
+# 前端连登录都发不出去（浏览器会弹两次框，第二次必然失败）。
+#
+# 想再加一层「整个站要口令才能进」，就先在平台里建个账号、把注册入口关掉，
+# 而不是在 nginx 上加 basic auth。
+ok "登录由平台负责（无需 nginx basic auth）"
 
 # ── 6. 敏感环境文件 ────────────────────────────────────────────
 say "6/8 写 /etc/ai-platform.env"
 run "printf 'DEEPSEEK_API_KEY=%s\n' '$MODEL_API_KEY' > /etc/ai-platform.env && chmod 600 /etc/ai-platform.env"
 ok "systemd 从这里读密钥，不写进 unit 文件"
 
-# ── 7. systemd + nginx ─────────────────────────────────────────
-say "7/8 安装服务与站点"
-run "sed 's#/opt/ai-platform#$PREFIX#g' '$REPO_ROOT/deploy/dsh-web.service' > /etc/systemd/system/dsh-web.service"
-run "systemctl daemon-reload && systemctl enable --now dsh-web"
+# ── 7. 平台服务 + 管理员账号 ───────────────────────────────────
+say "7/8 安装平台服务并建管理员"
+run "sed -e 's#/opt/ai-platform#$PREFIX#g' -e 's#/home/aiplatform#$SERVICE_HOME#g' -e 's#User=aiplatform#User=$SERVICE_USER#' '$REPO_ROOT/deploy/ai-platform.service' > /etc/systemd/system/ai-platform.service"
+run "systemctl daemon-reload && systemctl enable --now ai-platform"
+if [ -n "$ADMIN_USER" ] && [ -n "$ADMIN_PASS" ] && [ "$DRY_RUN" = 0 ]; then
+  run "sudo -u $SERVICE_USER node '$PREFIX/server/init-user.mjs' '$ADMIN_USER' '$ADMIN_PASS' --role admin"
+  ok "管理员 $ADMIN_USER 已建"
+else
+  warn "没建账号。手动建：sudo -u $SERVICE_USER node $PREFIX/server/init-user.mjs <用户名> <密码> --role admin"
+fi
 if [ -n "$DOMAIN" ] && [ "$DRY_RUN" = 0 ]; then
   sed -e "s/{{DOMAIN}}/$DOMAIN/g" -e "s#/opt/ai-platform#$PREFIX#g" \
       "$REPO_ROOT/deploy/nginx.prod.conf.template" > /etc/nginx/conf.d/ai-platform.conf
@@ -128,10 +154,11 @@ say "8/8 自检"
 if [ "$DRY_RUN" = 0 ]; then
   sleep 2
   curl -s -o /dev/null -w "  后端 http://127.0.0.1:9000 → %{http_code}\n" http://127.0.0.1:9000/ || true
-  curl -s -o /dev/null -w "  dsh   http://127.0.0.1:3080 → %{http_code}（401 = 正常，它自己要求登录）\n" http://127.0.0.1:3080/ || true
-  systemctl is-active dsh-web && ok "dsh-web 在运行"
+  curl -s -o /dev/null -w "  平台 /api/me → %{http_code}（200 = 正常，未登录时返回 user:null）\n" http://127.0.0.1:9000/api/me || true
+  systemctl is-active ai-platform && ok "ai-platform 在运行"
+  echo "  日志： journalctl -u ai-platform -n 50  或  tail -f /var/log/ai-platform.log"
 else
-  echo "  [dry-run] 会检查 9000 / 3080 端口与 dsh-web 服务状态"
+  echo "  [dry-run] 会检查 9000 的 /api/me 与 ai-platform 服务状态"
 fi
 
 say "完成。手动收尾：① 把 DNS 的 A 记录指到本机 ② certbot 申请证书 ③ 跑一遍浏览器验证"
