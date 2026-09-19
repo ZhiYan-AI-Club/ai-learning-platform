@@ -30,7 +30,7 @@ rm -f "$ROOT/.runtime/$OUT" "$ROOT/.runtime/shot.log"
   "$URL" > "$ROOT/.runtime/shot.log" 2>&1 &
 PID=$!
 
-for _ in $(seq 1 40); do
+for _ in $(seq 1 120); do   # 之前是 40 秒 —— 加载带 iframe/WebSocket 的页面会超时（踩过）
   [ -s "$ROOT/.runtime/$OUT" ] && break
   sleep 1
 done

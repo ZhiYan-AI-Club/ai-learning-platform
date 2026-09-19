@@ -65,7 +65,7 @@
       <b>我的工作台 <span class="status" id="instStatus">检查中…</span></b>
       <p id="instHint">里面是一台属于你自己的电脑：能写代码、能跑命令，做出来的文件都在里面。</p>
     </div>
-    <a class="btn big" id="openWs" href="#" target="_blank" style="display:none">▶ 打开我的工作台</a>
+    <button class="btn big" id="openWs" style="display:none">▶ 打开我的工作台</button>
     <span id="noInst" style="color:var(--dim);display:none">这个账号还没分配工作台</span>
   </div>
   <div class="h2">第一次用？照着这句话说就行</div>
@@ -87,6 +87,16 @@
     <button class="btn" type="submit" id="loginBtn">登录</button>
     <div id="loginMsg" style="margin-top:14px;font-size:13px;min-height:18px"></div>
   </form>
+</div>
+<div id="wsView" style="display:none;position:fixed;inset:0;background:var(--bg);flex-direction:column;z-index:20">
+  <div style="display:flex;align-items:center;gap:14px;padding:11px 18px;border-bottom:1px solid var(--line)">
+    <button class="btn ghost" id="wsBack">← 返回</button>
+    <b style="font-size:14.5px">我的工作台</b>
+    <span style="color:var(--dim);font-size:12.5px" id="wsHint"></span>
+    <span style="flex:1"></span>
+    <a class="btn ghost" id="wsNewTab" target="_blank" style="display:none">在新标签打开</a>
+  </div>
+  <iframe id="wsFrame" style="flex:1;width:100%;border:0;background:#fff"></iframe>
 </div>
 <div class="toast" id="toast"></div>
 <script>
@@ -163,6 +173,20 @@ async function enter(user) {
   renderChips();
   loadProjects();
 }
+
+$("#openWs").onclick = async () => {
+  $("#openWs").disabled = true;
+  try {
+    const j = await (await fetch("/api/instance")).json();
+    if (!j.url) { toast("这个账号还没分配工作台"); return; }
+    $("#wsFrame").src = j.url;
+    $("#wsNewTab").href = j.url; $("#wsNewTab").style.display = "";
+    $("#wsHint").textContent = j.hasToken ? "" : "（这台实例是外部启动的，用的是你浏览器里已有的登录态）";
+    $("#wsView").style.display = "flex";
+  } catch (e) { toast("打开失败：" + e.message); }
+  finally { $("#openWs").disabled = false; }
+};
+$("#wsBack").onclick = () => { $("#wsView").style.display = "none"; $("#wsFrame").src = "about:blank"; loadProjects(); };
 
 $("#copyFirst").onclick = () => {
   const plain = $("#hello") ? document.querySelector(".say .q").childNodes[0].textContent.trim() : "";
