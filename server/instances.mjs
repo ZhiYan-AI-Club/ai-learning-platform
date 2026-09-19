@@ -18,7 +18,16 @@ import { fileURLToPath } from "node:url";
 
 /** 仓库根目录 */
 const REPO = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-export const INSTANCES_ROOT = path.join(REPO, "data", "instances");
+/**
+ * 所有实例的根目录（每个账号在下面一个子目录：dsh-home/ + workspace/）。
+ *
+ * **为什么做成可配置**：现在指向本机的 data/instances；等平台部署到学校服务器，
+ * 存储会很大（可能单独购置硬盘/挂载盘），那时只要换这一个环境变量：
+ *   AI_PLATFORM_INSTANCES_DIR=/mnt/data/ai-platform  → 重启平台即可，代码不用动。
+ */
+export const INSTANCES_ROOT = process.env.AI_PLATFORM_INSTANCES_DIR
+  ? path.resolve(process.env.AI_PLATFORM_INSTANCES_DIR)
+  : path.join(REPO, "data", "instances");
 
 /**
  * 给实例生成一份 --patch 覆盖：挂载"平台皮肤"插件。
