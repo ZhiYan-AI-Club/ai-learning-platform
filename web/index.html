@@ -93,9 +93,11 @@
 
 <div class="shell" id="app">
   <header>
-    <div class="brand">零基础 AI 学习平台 · <b>DeepSeek Harness</b></div>
+    <div class="brand">零基础 AI 学习平台 · <b>你的 AI 工作台</b></div>
     <div class="sp"></div>
-    <button class="lnk" id="navRecap">协作复盘</button>
+    <button class="lnk" id="navProfile">AI 个人能力</button>
+    <span class="sep">·</span>
+    <button class="lnk" id="navRecap">复盘报告</button>
     <span class="sep">·</span>
     <button class="lnk" id="navUser"></button>
     <span class="sep">·</span>
@@ -106,24 +108,24 @@
   <p class="lede" id="lede">正在读取你的工作台…</p>
 
   <div class="row">
-    <button class="btn" id="openWs">进入工作台</button>
+    <button class="btn" id="openWs">打开工作台</button>
     <button class="btn ghost" id="uploadWs">上传文件</button>
     <input type="file" id="wsFile" multiple class="hide">
-    <button class="btn ghost" id="stopWs" style="display:none">停止工作台</button>
+    <button class="btn ghost" id="stopWs" style="display:none">关掉工作台</button>
     <span class="pill"><span class="dot" id="stDot"></span><span id="stText">检查中</span></span>
   </div>
 
-  <div class="sec-t">概览</div>
+  <div class="sec-t">我的情况</div>
   <div class="stats">
-    <div class="stat"><div class="n" id="nFiles">—</div><div class="k">工作区文件</div></div>
-    <div class="stat"><div class="n" id="nReports">—</div><div class="k">协作复盘报告</div></div>
-    <div class="stat"><div class="n" id="nSessions">—</div><div class="k">历史会话</div></div>
+    <div class="stat"><div class="n" id="nFiles">—</div><div class="k">做出来的东西</div></div>
+    <div class="stat"><div class="n" id="nReports">—</div><div class="k">复盘报告</div></div>
+    <div class="stat"><div class="n" id="nSessions">—</div><div class="k">和 AI 聊过几次</div></div>
   </div>
 
   <div class="sec-t">想做点什么</div>
   <div class="cards" id="cards"></div>
 
-  <div class="sec-t">工作区文件</div>
+  <div class="sec-t">我做出来的东西</div>
   <div class="files" id="fileList"><div class="empty">读取中…</div></div>
 </div>
 
@@ -162,6 +164,8 @@ const IDEAS = [
   { t: "整理一份笔记", d: "把杂乱的材料理清楚" },
   { t: "做个小工具", d: "自动整理文件、批量改名" },
   { t: "随便聊聊", d: "想不清就从这里开始" },
+  { t: "看我的能力画像", d: "把做过的事放一起看，看出你的习惯", go: "/profile.html" },
+  { t: "看复盘报告", d: "每次和 AI 协作都发生了什么", go: "/workbench.html" },
 ];
 
 function toast(m) { const t = $("#toast"); t.textContent = m; t.classList.add("on"); setTimeout(() => t.classList.remove("on"), 1800); }
@@ -189,7 +193,7 @@ function renderCards() {
     const el = document.createElement("div");
     el.className = "card";
     el.innerHTML = "<div class=\"t\">" + esc(it.t) + "</div><div class=\"d\">" + esc(it.d) + "</div>";
-    el.onclick = () => { openWs(); };
+    el.onclick = () => { if (it.go) location.href = it.go; else openWs(); };
     box.appendChild(el);
   });
 }
@@ -198,10 +202,10 @@ async function loadInstance() {
   let j = {}; try { j = await (await fetch("/api/instance")).json(); } catch (e) {}
   const running = j.status === "running";
   $("#stDot").className = "dot" + (running ? " on" : "");
-  $("#stText").textContent = running ? "工作台运行中" : "工作台未启动";
+  $("#stText").textContent = running ? "工作台开着" : "工作台还没开";
   $("#stopWs").style.display = running ? "" : "none";
-  const dir = j.hasToken ? "" : "";
-  $("#lede").innerHTML = "你的工作台文件放在 <code>" + esc((ME && ME.instance && ME.instance.workspaceDir) || "默认目录") + "</code>，随时可以开始。";
+
+  $("#lede").innerHTML = "你做的每个东西都会存进自己的文件夹，随时能接着改。";
 }
 
 async function loadOverview() {
@@ -252,6 +256,7 @@ function toBase64(file) {
 $("#openWs").onclick = openWs;
 $("#wsBack").onclick = () => { $("#wsView").classList.add("hide"); $("#wsFrame").src = "about:blank"; loadInstance(); loadOverview(); loadFiles(); };
 $("#stopWs").onclick = async () => { await fetch("/api/instance/stop", { method: "POST" }); toast("工作台已停止"); loadInstance(); };
+$("#navProfile").onclick = () => location.href = "/profile.html";
 $("#navRecap").onclick = () => location.href = "/workbench.html";
 $("#uploadWs").onclick = () => $("#wsFile").click();
 $("#wsFile").onchange = async () => {

@@ -20,6 +20,7 @@ import { start as startInstance, stop as stopInstance, isAlive, reapOrphans, for
 // 正在运行的实例（内存表：账号 → {pid, port, token, url}）
 const running = new Map();
 import { groupTurns, render, buildPrompt } from "../tools/dsh-session-recap.mjs";
+import { buildProfilePrompt } from "../tools/dsh-profile.mjs";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const SESSIONS_ROOT = path.join(os.homedir(), ".dsh", "sessions");
@@ -128,14 +129,14 @@ function resolveSession(key) {
   return { file: path.join(dir, file), meta: hit };
 }
 
-async function callLLM(prompt) {
+async function callLLM(prompt, system) {
   const res = await fetch(LLM_URL, {
     method: "POST",
     headers: { "content-type": "application/json", authorization: "Bearer " + apiKey() },
     body: JSON.stringify({
       model: LLM_MODEL,
       messages: [
-        { role: "system", content: "你是一个严谨的协作过程复盘助手。只依据给定骨架，不编造。" },
+        { role: "system", content: system ?? "你是一个严谨的协作过程复盘助手。只依据给定骨架，不编造。" },
         { role: "user", content: prompt },
       ],
       temperature: 0.3,
@@ -169,6 +170,37 @@ async function runAnalyze(key) {
   job.report = report;
 }
 
+
+/** 跨多次协作，画一张 AI 协作能力画像（不打分不排名，只给特征 + 证据）*/
+async function runProfile(username, workspaceDir) {
+  const job = jobs.get("profile:" + username);
+  let list = listSessions().filter((s) => s.bytes > 50 * 1024);   // 太小的空会话不进画像
+  // 多账号时只看自己目录下的记录，避免串号；筛不出就退回全部（单机场景）
+  const scoped = workspaceDir ? list.filter((s) => s.cwd && s.cwd.startsWith(workspaceDir)) : [];
+  if (scoped.length) list = scoped;
+  const picked = list.slice(0, 8).reverse();   // 最近 8 次，按时间从早到晚
+  if (!picked.length) throw new Error("还没有可以分析的记录 —— 先去工作台做点东西");
+  job.progress = "读取 " + picked.length + " 次记录";
+  const items = [];
+  for (let i = 0; i < picked.length; i++) {
+    const s = picked[i];
+    const { file, meta } = resolveSession(s.id);
+    const raw = fs.readFileSync(file);
+    const { events } = parseEvents(decodeFrames(raw));
+    const { turns, stats } = groupTurns(events);
+    const ctx = render(turns, stats, 8000);   // 8 次合计控制在 6 万字符内
+    const d = new Date(s.mtime);
+    const title = String(stats.title || meta.project || "一次协作").slice(0, 30);
+    items.push({ label: (d.getMonth() + 1) + "月" + d.getDate() + "日 · " + title, context: ctx.text });
+    job.progress = "整理第 " + (i + 1) + "/" + picked.length + " 次";
+  }
+  job.progress = "AI 正在画画像（共 " + items.length + " 次记录）";
+  const md = await callLLM(buildProfilePrompt(items),
+    "你是一位善于观察学生的老师。只依据给定记录下结论，每条结论都要有证据；不打分、不排名、不评等级。");
+  fs.mkdirSync(RECAP_DIR, { recursive: true });
+  fs.writeFileSync(path.join(RECAP_DIR, "profile-" + username + ".md"), md);
+  job.status = "done"; job.progress = "完成"; job.report = md; job.at = Date.now();
+}
 function json(res, code, body) {
   const s = JSON.stringify(body);
   res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
@@ -312,6 +344,26 @@ const server = http.createServer(async (req, res) => {
         out.push({ name: n, files, counts: manifest?.counts ?? null, goal: manifest?.goal ?? null, packedAt: manifest?.packedAt ?? null });
       }
       return json(res, 200, out);
+    }
+
+    // ── AI 个人能力画像：综合多次协作 ──
+    if (url.pathname === "/api/profile") {
+      const key = "profile:" + me.username;
+      const job = jobs.get(key);
+      const f = path.join(RECAP_DIR, "profile-" + me.username + ".md");
+      if (req.method === "GET") {
+        const has = fs.existsSync(f);
+        return json(res, 200, {
+          report: has ? fs.readFileSync(f, "utf8") : null,
+          mtime: has ? fs.statSync(f).mtimeMs : null,
+          status: job?.status === "running" ? "running" : (job?.status === "error" ? "error" : "idle"),
+          progress: job?.progress ?? "", error: job?.error ?? null,
+        });
+      }
+      if (job?.status === "running") return json(res, 200, { status: "running", progress: job.progress });
+      jobs.set(key, { id: ++jobSeq, status: "running", progress: "排队中" });
+      runProfile(me.username, workspaceDirOf(me)).catch((e) => { const j = jobs.get(key); j.status = "error"; j.error = String(e.message ?? e); });
+      return json(res, 200, { status: "running", progress: "排队中" });
     }
 
     if (url.pathname === "/api/sessions") return json(res, 200, listSessions());

@@ -3,56 +3,44 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>零基础 AI 学习平台 · 协作复盘</title>
+<title>零基础 AI 学习平台 · 复盘报告</title>
 <style>
   :root{--bg:#0b0f17;--card:#141b26;--card2:#1b2433;--line:#243044;--ink:#e6edf7;--dim:#8b9bb4;--green:#3ddc97;--blue:#4d8dff;--amber:#ffb545;--red:#ff6b6b}
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;height:100vh;display:flex;flex-direction:column}
-  header{padding:13px 20px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:14px;flex:0 0 auto}
+  header{padding:13px 22px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:15px;flex:0 0 auto}
   header h1{font-size:16px;margin:0;font-weight:600}
   header .sub{color:var(--dim);font-size:12.5px}
   header .spacer{flex:1}
+  .back{color:var(--dim);text-decoration:none;font-size:13.5px}
+  .back:hover{color:var(--ink)}
   .who{font-size:13px;color:var(--dim)}
   .who b{color:var(--ink)}
-  .btn{background:var(--blue);color:#fff;border:0;border-radius:9px;padding:8px 15px;font-size:13.5px;cursor:pointer}
+  .btn{background:var(--blue);color:#fff;border:0;border-radius:9px;padding:8px 15px;font-size:13.5px;cursor:pointer;font-family:inherit}
   .btn.ghost{background:transparent;border:1px solid var(--line);color:var(--dim)}
   .btn:disabled{opacity:.5;cursor:default}
   main{flex:1;display:flex;min-height:0}
-  aside{width:330px;flex:0 0 330px;border-right:1px solid var(--line);overflow:auto;padding:10px}
-  .proj{color:var(--dim);font-size:11.5px;margin:12px 6px 6px;letter-spacing:.4px}
+  aside{width:314px;flex:0 0 314px;border-right:1px solid var(--line);overflow:auto;padding:10px}
+  .proj{color:var(--dim);font-size:11.5px;margin:13px 6px 6px;letter-spacing:.4px}
   .sess{padding:10px 12px;border-radius:10px;cursor:pointer;border:1px solid transparent;margin-bottom:4px}
   .sess:hover{background:var(--card)}
   .sess.on{background:var(--card2);border-color:var(--blue)}
   .sess .t{font-size:13px;word-break:break-all}
   .sess .m{color:var(--dim);font-size:11.5px;margin-top:3px}
   .dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--green);margin-right:6px}
-  section{flex:1;overflow:auto;padding:26px 34px}
-  .empty{color:var(--dim);margin-top:70px;text-align:center;line-height:2}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px 22px;max-width:720px}
-  .kvs{display:grid;grid-template-columns:auto 1fr;gap:9px 20px;font-size:14.5px;margin-top:6px}
-  .kvs div:nth-child(odd){color:var(--dim)}
-  .prog{margin-top:40px;text-align:center}
-  .bar{height:6px;background:var(--card2);border-radius:99px;overflow:hidden;max-width:420px;margin:14px auto}
+  section{flex:1;overflow:auto;padding:30px 36px}
+  .empty{color:var(--dim);margin-top:80px;text-align:center;line-height:2.1;font-size:14.5px}
+  .prog{margin-top:70px;text-align:center}
+  .bar{height:6px;background:var(--card2);border-radius:99px;overflow:hidden;max-width:420px;margin:16px auto}
   .bar i{display:block;height:100%;width:35%;background:linear-gradient(90deg,var(--blue),var(--green));animation:run 1.3s linear infinite}
   @keyframes run{0%{margin-left:-35%}100%{margin-left:100%}}
-  .md{max-width:820px;line-height:1.85}
-  .md h1{font-size:25px;border-bottom:1px solid var(--line);padding-bottom:10px}
-  .md h2{font-size:19px;margin-top:30px}
-  .md h3{font-size:16px;margin-top:20px;color:var(--blue)}
-  .md code{background:#0f1723;border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:13px;color:#a9c7ff}
-  .md pre{background:#0f1723;border:1px solid var(--line);border-radius:10px;padding:12px 14px;overflow:auto}
-  .md pre code{border:0;background:none}
-  .md blockquote{border-left:3px solid var(--amber);margin:14px 0;padding:8px 16px;background:rgba(255,181,69,.07);border-radius:0 10px 10px 0;color:#f0dcb8}
-  .md table{border-collapse:collapse;margin:12px 0;font-size:14px}
-  .md th,.md td{border:1px solid var(--line);padding:7px 11px;text-align:left}
-  .md ul{padding-left:22px}
-  .err{color:#ff8a8a;background:rgba(255,107,107,.08);border:1px solid rgba(255,107,107,.3);padding:12px 16px;border-radius:10px}
+  .err{color:#ff8a8a;background:rgba(255,107,107,.08);border:1px solid rgba(255,107,107,.3);padding:14px 18px;border-radius:10px}
   .overlay{position:fixed;inset:0;background:radial-gradient(900px 500px at 50% 0%,#16243a 0%,var(--bg) 65%);display:flex;align-items:center;justify-content:center;z-index:10}
   .login{width:360px;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:30px 28px}
   .login h2{margin:0 0 4px;font-size:21px}
   .login p{margin:0 0 22px;color:var(--dim);font-size:13.5px}
   .login label{display:block;font-size:12.5px;color:var(--dim);margin:14px 0 6px}
-  .login input{width:100%;background:#0f1723;border:1px solid var(--line);border-radius:9px;padding:10px 12px;color:var(--ink);font-size:14px}
+  .login input{width:100%;background:#0f1723;border:1px solid var(--line);border-radius:9px;padding:10px 12px;color:var(--ink);font-size:14px;font-family:inherit}
   .login input:focus{outline:none;border-color:var(--blue)}
   .login .btn{width:100%;margin-top:22px;padding:11px}
   .login .msg{margin-top:14px;font-size:13px;min-height:18px}
@@ -60,22 +48,22 @@
 </head>
 <body>
 <header>
-  <h1>零基础 AI 学习平台</h1>
-  <span class="sub">协作复盘 · 项目 · 实例</span>
+  <a class="back" href="/">← 回主页</a>
+  <h1>这次做得怎么样</h1>
+  <span class="sub">挑一件做过的事，让 AI 帮你复盘</span>
   <span class="spacer"></span>
   <span class="who" id="who"></span>
-  <button class="btn ghost" id="myInstance" style="display:none">▶ 我的实例</button>
   <button class="btn ghost" id="logout" style="display:none">退出</button>
 </header>
 <main>
-  <aside id="list"></aside>
-  <section id="view"><div class="empty">← 左边选一个会话</div></section>
+  <aside id="list"><div class="empty" style="margin-top:24px">读取中…</div></aside>
+  <section id="view"><div class="empty">← 左边挑一件做过的事</div></section>
 </main>
 
 <div class="overlay" id="loginBox">
   <form class="login" id="loginForm">
     <h2>登录</h2>
-    <p>账号决定了你会连到哪台实例（工作区是独立的）</p>
+    <p>登录后才能看你的复盘报告</p>
     <label>用户名</label>
     <input id="u" autocomplete="username" autofocus>
     <label>密码</label>
@@ -85,87 +73,56 @@
   </form>
 </div>
 
+<script src="/report.js"></script>
 <script>
 const $ = (s) => document.querySelector(s);
 let ME = null;
-const esc = (s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+document.head.insertAdjacentHTML("beforeend", "<style>" + ReportKit.css + "</style>");
 
-// ── 所有请求的公共出口：401 就退回登录页 ──
-async function api(path, opts = {}) {
+async function api(path, opts) {
   const r = await fetch(path, opts);
   if (r.status === 401) { showLogin("登录已过期，请重新登录"); throw new Error("unauthenticated"); }
   return r;
 }
-
 function showLogin(msg) {
   ME = null;
   $("#loginBox").style.display = "flex";
-  $("#myInstance").style.display = "none";
   $("#logout").style.display = "none";
   $("#who").textContent = "";
   $("#list").innerHTML = "";
-  $("#view").innerHTML = "<div class=\"empty\">← 左边选一个会话</div>";
+  $("#view").innerHTML = "<div class=\"empty\">← 左边挑一件做过的事</div>";
   if (msg) $("#loginMsg").innerHTML = "<span style=\"color:var(--red)\">" + esc(msg) + "</span>";
 }
-
 async function enter(user) {
   ME = user;
   $("#loginBox").style.display = "none";
-  $("#who").innerHTML = "<b>" + esc(user.displayName) + "</b> · " + esc(user.username) +
-    (user.role === "admin" ? " · 管理员" : "");
-  $("#myInstance").style.display = "";
+  $("#who").innerHTML = "<b>" + esc(user.displayName || user.username) + "</b>";
   $("#logout").style.display = "";
   await loadList();
 }
 
-$("#loginForm").onsubmit = async (e) => {
-  e.preventDefault();
-  const btn = $("#loginBtn"); btn.disabled = true; $("#loginMsg").textContent = "登录中…";
-  try {
-    const r = await fetch("/api/login", { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ username: $("#u").value.trim(), password: $("#p").value }) });
-    const j = await r.json();
-    if (!r.ok) { $("#loginMsg").innerHTML = "<span style=\"color:var(--red)\">" + esc(j.error || "登录失败") + "</span>"; return; }
-    $("#p").value = "";
-    await enter(j.user);
-  } catch (err) { $("#loginMsg").innerHTML = "<span style=\"color:var(--red)\">" + esc(String(err)) + "</span>"; }
-  finally { btn.disabled = false; }
-};
-
-$("#logout").onclick = async () => { await fetch("/api/logout", { method: "POST" }); showLogin("已退出"); };
-
-// ── 我的实例 ──
-$("#myInstance").onclick = () => {
-  const inst = ME?.instance ?? {};
-  // 用当前页面的 host 拼实例地址：cookie 按 host 共享，换 host 就进不去
-  const host = location.hostname;
-  const url = inst.port ? "http://" + host + ":" + inst.port + "/" : null;
-  $("#view").innerHTML = "<div class=\"card\"><h2 style=\"margin:0 0 12px\">我的实例</h2>" +
-    "<div class=\"kvs\">" +
-    "<div>状态</div><div>" + (inst.status === "running" ? "<span style=\"color:var(--green)\">运行中</span>" : esc(inst.status || "无")) + "</div>" +
-    "<div>端口</div><div>" + (inst.port ?? "—") + "</div>" +
-    "<div>工作区</div><div><code>" + esc(inst.cwd || "—") + "</code></div>" +
-    "<div>类型</div><div>" + (inst.kind === "external" ? "外部实例（手动启动）" : esc(inst.kind || "—")) + "</div>" +
-    "<div>说明</div><div>" + esc(inst.label || "") + "</div>" +
-    "</div>" +
-    (url ? "<p style=\"margin:20px 0 0\"><a class=\"btn\" style=\"text-decoration:none\" href=\"" + url + "\" target=\"_blank\">▶ 打开我的实例</a>" +
-      "<span style=\"color:var(--dim);font-size:12.5px;margin-left:12px\">新标签打开；请保持用 " + host + " 访问本页，换 localhost/域名会因 cookie 不共享而进不去</span></p>"
-      : "<p style=\"color:var(--dim);margin-top:18px\">这个账号还没分配实例。</p>") +
-    "</div>";
-};
-
-// ── 会话列表 / 报告（原功能）──
-function prettyProject(p) { return p; }
+function friendlyName(s) {
+  const p = String(s.project || "");
+  return p.length > 22 ? p.slice(0, 21) + "…" : p;
+}
 async function loadList() {
   const list = await (await api("/api/sessions")).json();
   const box = $("#list"); box.innerHTML = "";
+  if (!list.length) { box.innerHTML = "<div class=\"empty\" style=\"margin-top:24px\">还没有做过的事情</div>"; return; }
   let lastProj = null;
   for (const s of list.slice(0, 60)) {
-    if (s.project !== lastProj) { lastProj = s.project; const d = document.createElement("div"); d.className = "proj"; d.textContent = prettyProject(s.project).slice(-46); box.appendChild(d); }
+    if (s.project !== lastProj) {
+      lastProj = s.project;
+      const d = document.createElement("div");
+      d.className = "proj"; d.textContent = friendlyName(s);
+      box.appendChild(d);
+    }
     const el = document.createElement("div");
     el.className = "sess"; el.dataset.id = s.id;
-    el.innerHTML = "<div class=\"t\">" + (s.report ? "<span class=\"dot\"></span>" : "") + s.session.slice(0, 26) + "</div>" +
-      "<div class=\"m\">" + (s.bytes / 1024 / 1024).toFixed(1) + "MB · " + new Date(s.mtime).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) + "</div>";
+    el.innerHTML = "<div class=\"t\">" + (s.report ? "<span class=\"dot\"></span>" : "") +
+      new Date(s.mtime).toLocaleString("zh-CN", { month: "long", day: "numeric", hour: "2-digit", minute: "2-digit" }) + "</div>" +
+      "<div class=\"m\">" + (s.report ? "已经有报告" : "还没看过") + "</div>";
     el.onclick = () => open(s.id);
     box.appendChild(el);
   }
@@ -176,55 +133,41 @@ async function open(id) {
   highlight(id);
   const r = await api("/api/report?id=" + encodeURIComponent(id));
   if (r.ok) { const j = await r.json(); return show(j.report); }
-  $("#view").innerHTML = "<div class=\"empty\">这个会话还没有报告<br><br><button class=\"btn\" id=\"go\">让 AI 分析它</button><br><br><span style=\"font-size:12.5px\">（会把这个会话的压缩骨架发给模型）</span></div>";
+  $("#view").innerHTML = "<div class=\"empty\">这件事还没有报告<br><br>" +
+    "<button class=\"btn\" id=\"go\">让 AI 讲讲这次做了什么</button><br><br>" +
+    "<span style=\"font-size:12.5px\">大概要等十几秒</span></div>";
   $("#go").onclick = () => analyze(id);
 }
 
 async function analyze(id) {
-  $("#view").innerHTML = "<div class=\"prog\"><div id=\"p\">提交中…</div><div class=\"bar\"><i></i></div></div>";
+  $("#view").innerHTML = "<div class=\"prog\"><div id=\"p\">正在准备…</div><div class=\"bar\"><i></i></div></div>";
   await api("/api/analyze", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id }) });
   for (let i = 0; i < 200; i++) {
     await new Promise((s) => setTimeout(s, 1500));
     const j = await (await api("/api/jobs/" + encodeURIComponent(id))).json();
     const p = $("#p"); if (p) p.textContent = j.progress || j.status;
     if (j.status === "done") { loadList(); return show(j.report); }
-    if (j.status === "error") { $("#view").innerHTML = "<div class=\"err\">分析失败：" + esc(j.error || "") + "</div>"; return; }
+    if (j.status === "error") { $("#view").innerHTML = "<div class=\"err\">没能生成报告：" + esc(j.error || "") + "</div>"; return; }
   }
 }
-function show(text) { $("#view").innerHTML = "<div class=\"md\">" + md(text) + "</div>"; }
+function show(text) { $("#view").innerHTML = ReportKit.render(text); }
 
-// ── 极简 Markdown（零外部依赖）──
-function inline(s) {
-  return esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-}
-function md(src) {
-  const lines = String(src).split("\n");
-  let out = "", inCode = false, inUl = false, inTable = false;
-  const closeAll = () => { if (inUl) { out += "</ul>"; inUl = false; } if (inTable) { out += "</table>"; inTable = false; } };
-  for (const l of lines) {
-    if (l.startsWith("```")) { closeAll(); if (inCode) { out += "</code></pre>"; inCode = false; } else { out += "<pre><code>"; inCode = true; } continue; }
-    if (inCode) { out += esc(l) + "\n"; continue; }
-    if (/^\|/.test(l)) {
-      const cells = l.split("|").slice(1, -1).map((c) => c.trim());
-      if (/^\|[\s:-]+\|/.test(l)) continue;
-      if (!inTable) { out += "<table><tr>" + cells.map((c) => "<th>" + inline(c) + "</th>").join("") + "</tr>"; inTable = true; }
-      else out += "<tr>" + cells.map((c) => "<td>" + inline(c) + "</td>").join("") + "</tr>";
-      continue;
-    } else if (inTable) { out += "</table>"; inTable = false; }
-    const h = l.match(/^(#{1,4})\s+(.*)$/);
-    if (h) { closeAll(); out += "<h" + h[1].length + ">" + inline(h[2]) + "</h" + h[1].length + ">"; continue; }
-    if (/^\s*[-*]\s+/.test(l)) { if (!inUl) { out += "<ul>"; inUl = true; } out += "<li>" + inline(l.replace(/^\s*[-*]\s+/, "")) + "</li>"; continue; }
-    if (inUl) { out += "</ul>"; inUl = false; }
-    if (/^>\s?/.test(l)) { closeAll(); out += "<blockquote>" + inline(l.replace(/^>\s?/, "")) + "</blockquote>"; continue; }
-    if (!l.trim()) { closeAll(); continue; }
-    closeAll(); out += "<p>" + inline(l) + "</p>";
-  }
-  closeAll(); if (inCode) out += "</code></pre>";
-  return out;
-}
+$("#logout").onclick = async () => { await fetch("/api/logout", { method: "POST" }); showLogin("已退出"); };
+$("#loginForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const btn = $("#loginBtn"); btn.disabled = true; $("#loginMsg").textContent = "登录中…";
+  try {
+    const r = await fetch("/api/login", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ username: $("#u").value.trim(), password: $("#p").value }) });
+    const j = await r.json();
+    if (!r.ok) { $("#loginMsg").innerHTML = "<span style=\"color:var(--red)\">" + esc(j.error || "登录失败") + "</span>"; return; }
+    $("#p").value = ""; await enter(j.user);
+  } catch (err) { $("#loginMsg").innerHTML = "<span style=\"color:var(--red)\">" + esc(String(err)) + "</span>"; }
+  finally { btn.disabled = false; }
+};
 
 (async () => {
-  try { const r = await fetch("/api/me"); const j = await r.json(); if (j.user) return enter(j.user); } catch {}
+  try { const r = await fetch("/api/me"); const j = await r.json(); if (j.user) return enter(j.user); } catch (e) {}
   showLogin("");
 })();
 </script>

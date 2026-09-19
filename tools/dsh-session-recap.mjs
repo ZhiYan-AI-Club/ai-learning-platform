@@ -55,7 +55,23 @@ function classifyInner(args) {
   for (const [re, name] of pats) if (re.test(args)) return name;
   return "其他";
 }
-const cut = (s, n) => (!s ? "" : s.length <= n ? s : s.slice(0, n) + " …[+" + (s.length - n) + "字]");
+/** 安全截断：绝不在 emoji 的代理对中间切开 —— 切开会产生非法字符，
+ *  上游 JSON 解析会直接报 unexpected end of hex escape（已踩过） */
+function safeCut(s, n) {
+  const str = String(s ?? "");
+  if (str.length <= n) return str;
+  let head = str.slice(0, n);
+  const last = head.charCodeAt(head.length - 1);
+  if (last >= 0xd800 && last <= 0xdbff) head = head.slice(0, -1);   // 末尾是半个 emoji，丢掉
+  return head;
+}
+const cut = (s, n) => (!s ? "" : s.length <= n ? s : safeCut(s, n) + " …[+" + (s.length - n) + "字]");
+/** 时间点：骨架里用它分段，避免出现「第几轮」这种机械编号 */
+function clock(ms) {
+  const d = new Date(ms);
+  if (Number.isNaN(d.getTime())) return "（时间不明）";
+  return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+}
 const oneLine = (s, n) => cut(String(s).replace(/\s+/g, " ").trim(), n);
 
 /** 把事件流整理成"轮 → 条目"的结构 */
@@ -135,11 +151,12 @@ export function render(turns, stats, budget) {
   for (let li = 0; li < levels.length; li++) {
     const [uMax, aMax, keepResult] = levels[li];
     const body = turns.map((tn) => {
-      const lines = ["### 轮 " + tn.turn];
+      const lines = ["### " + clock(tn.time)];
       for (const it of tn.items) {
         if (it.k === "user") lines.push("**用户**：" + oneLine(it.text, uMax));
-        else if (it.k === "ai") lines.push("**AI**：" + oneLine(it.text, aMax));
+        else if (it.k === "ai") { if (aMax > 0) lines.push("**AI**：" + oneLine(it.text, aMax)); }
         else if (it.k === "tool") {
+          if (aMax === 0) continue;   // 最后一档只留用户说了什么
           const r = it.result;
           const rTxt = r ? (r.err ? "❌" : "✅") + (keepResult ? " " + r.head : " (" + r.len + "字)") : "";
           lines.push("  - " + oneLine(it.args, 110) + " " + rTxt);
@@ -148,8 +165,10 @@ export function render(turns, stats, budget) {
       return lines.join("\n");
     }).join("\n\n");
     const out = head + body;
-    if (out.length <= budget || li === levels.length - 1) {
-      return { text: out, level: li, chars: out.length };
+    if (out.length <= budget) return { text: out, level: li, chars: out.length };
+    if (li === levels.length - 1) {   // 降到底还超预算 → 硬截断（否则会把上游请求撑爆）
+      const t = safeCut(out, budget) + "\n\n（这次记录太长，后面省略了）";
+      return { text: t, level: 99, chars: t.length, truncated: true };
     }
   }
   return { text: head, level: 99, chars: head.length };
@@ -165,17 +184,28 @@ export function buildPrompt(context, stats) {
     "",
     "## 硬性要求",
     "1. **不要编造**骨架里没有的内容；不确定的地方明说「骨架里看不出」。",
-    "2. 聚焦**协作过程本身**（怎么问、怎么推进、卡在哪、怎么解决），不是复述技术细节。",
-    "3. **不打分、不排名、不给 KPI**（这是明确约定：分析不做量化）。",
-    "4. 用 Markdown，中文，大白话优先。",
+    "2. **绝对不要出现技术词**：不写 token、工具调用、会话、压缩、骨架、轮次、模型、prompt 这类词。",
+    "   该说「你问了几句话」「花了几分钟」「做出来了什么」。",
+    "3. **不打分、不排名、不评等级**（这是明确约定）。",
+    "4. **多用符号和表格**：让人扫一眼就抓到重点。鼓励用 🎯 📊 🪜 ⚠️ 💡 🚀 ✅ 📁 ⏱️ 这些符号。",
+    "5. 中文，短句，Markdown。像坐在同学旁边、指着屏幕跟他讲一遍。",
     "",
-    "## 输出结构",
-    "1. **一句话**：这次协作解决了什么",
-    "2. **过程分段**：按阶段拆（每个阶段：目标 / 怎么推进 / 卡在哪 / 怎么解决）",
-    "3. **协作模式观察**：提问质量、返工与绕路、关键决策点、哪些地方 AI 明显帮上了 / 明显没帮上",
-    "4. **可复用的做法**：3~5 条，写成人能照着做的动作",
-    "5. **下次可以改进的地方**：2~3 条，要具体到「下次遇到 X 就 Y」",
-    "6. **数据附录**：轮次/工具调用/交付物等客观数字",
+    "## 输出结构（标题照抄，符号不要改）",
+    "### 🎯 这次做了什么",
+    "一句话说清（不超过 40 字）。",
+    "### 📊 整体情况",
+    "一个表格，四列：花了多久 / 说了几句话 / 中间卡了几次 / 做出了什么。",
+    "最后一栏列出做出来的东西的名字（用 📁 标出来）。",
+    "### 🪜 一步步是怎么走的",
+    "按先后写 3~6 步。每步用状态符号开头：🟢 顺利 / 🟡 绕了一下 / 🔴 卡住过。",
+    "每步三小段：**想做什么** → **怎么做的** → **结果**（每段一句话）。",
+    "### ⚠️ 卡住的地方",
+    "只写真的卡过的；一次都没卡就写「这次很顺，没卡住」。",
+    "每条写清：卡在哪 → 后来怎么绕过去的。",
+    "### 💡 做得好的地方",
+    "3 条，每条一句话，能从记录里找到依据（比如「一开始就把要求说清楚了」）。",
+    "### 🚀 下次可以试试",
+    "2 条，写成「下次遇到 X 就 Y」这样的句子。",
     "",
     "---",
     "",
