@@ -31,6 +31,37 @@ function writeSkinPatch(dir) {
   return patchFile;
 }
 
+/** 已启动实例的运行表（平台重启后靠它回收孤儿进程）*/
+const RUNNING_FILE = path.join(INSTANCES_ROOT, "running.json");
+function loadRunning() {
+  try { return JSON.parse(fs.readFileSync(RUNNING_FILE, "utf8")); } catch { return []; }
+}
+function saveRunning(list) {
+  fs.mkdirSync(INSTANCES_ROOT, { recursive: true });
+  fs.writeFileSync(RUNNING_FILE, JSON.stringify(list, null, 2) + "\n");
+}
+function rememberInstance(rec) {
+  saveRunning(loadRunning().filter((r) => r.username !== rec.username).concat([rec]));
+}
+export function forgetInstance(username) {
+  saveRunning(loadRunning().filter((r) => r.username !== username));
+}
+
+/**
+ * 平台启动时调用：把上一次遗留的实例进程清掉。
+ * 为什么要这个：平台进程重启后内存表就空了，但它启动的 dsh 实例还在跑（detached），
+ * 没人管也没人杀 —— 攒几次就是一堆占内存的孤儿（实测踩过：again 的实例平台显示已停、进程还在）。
+ */
+export function reapOrphans() {
+  const killed = [];
+  for (const rec of loadRunning()) {
+    try { process.kill(-rec.pid, "SIGTERM"); killed.push(rec.username + ":" + rec.port); }
+    catch { try { process.kill(rec.pid, "SIGTERM"); killed.push(rec.username + ":" + rec.port); } catch {} }
+  }
+  saveRunning([]);
+  return killed;
+}
+
 export function paths(username) {
   const dir = path.join(INSTANCES_ROOT, username);
   return { dir, dshHome: path.join(dir, "dsh-home"), workspace: path.join(dir, "workspace") };
@@ -109,6 +140,7 @@ export function start(username) {
       const m = buf.match(/token=([A-Za-z0-9_-]+)/);
       if (m) {
         clearTimeout(timer);
+        rememberInstance({ username, pid: child.pid, port, startedAt: Date.now() });
         resolve({ pid: child.pid, port, token: m[1], url: "http://127.0.0.1:" + port + "/?token=" + m[1], fresh });
       }
     };

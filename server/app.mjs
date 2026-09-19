@@ -9,7 +9,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { decodeFrames, parseEvents } from "../tools/dsh-session-export.mjs";
 import { ensureSecret, loadUsers, saveUsers, findUser, verifyPassword, signSession, verifySession, publicUser } from "./auth.mjs";
-import { start as startInstance, stop as stopInstance, isAlive } from "./instances.mjs";
+import { start as startInstance, stop as stopInstance, isAlive, reapOrphans, forgetInstance } from "./instances.mjs";
+
+// 平台启动时先回收上一次遗留的实例进程（否则会攒孤儿）
+{
+  const killed = reapOrphans();
+  if (killed.length) console.log("[instances] 已回收上次遗留的实例:", killed.join(", "));
+}
 
 // 正在运行的实例（内存表：账号 → {pid, port, token, url}）
 const running = new Map();
@@ -214,6 +220,7 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === "/api/instance/stop" && req.method === "POST") {
       const cur = running.get(me.username);
       if (cur) { stopInstance(cur.pid); running.delete(me.username); }
+      forgetInstance(me.username);
       return json(res, 200, { status: "stopped" });
     }
 
