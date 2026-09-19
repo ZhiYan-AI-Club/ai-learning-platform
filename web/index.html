@@ -181,7 +181,10 @@ $("#openWs").onclick = async () => {
     if (!j.url) { toast("这个账号还没分配工作台"); return; }
     $("#wsFrame").src = j.url;
     $("#wsNewTab").href = j.url; $("#wsNewTab").style.display = "";
-    $("#wsHint").textContent = j.hasToken ? "" : "（这台实例是外部启动的，用的是你浏览器里已有的登录态）";
+    const warn = location.hostname !== "127.0.0.1"
+      ? " ⚠️ 你是用 " + location.hostname + " 打开的，工作台可能进不去 - 请改用 http://127.0.0.1:" + location.port
+      : "";
+    $("#wsHint").textContent = (j.hasToken ? "" : "（外部实例，用的是你浏览器里已有的登录态）") + warn;
     $("#wsView").style.display = "flex";
   } catch (e) { toast("打开失败：" + e.message); }
   finally { $("#openWs").disabled = false; }
