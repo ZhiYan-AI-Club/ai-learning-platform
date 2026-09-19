@@ -177,8 +177,16 @@ async function enter(user) {
 $("#openWs").onclick = async () => {
   $("#openWs").disabled = true;
   try {
-    const j = await (await fetch("/api/instance")).json();
-    if (!j.url) { toast("这个账号还没分配工作台"); return; }
+    let j = await (await fetch("/api/instance")).json();
+    if (!j.url) {
+      // 账号还没有正在跑的工作台 → 让平台现场启动一台
+      $("#wsView").style.display = "flex";
+      $("#wsFrame").src = "about:blank";
+      $("#wsHint").textContent = "正在给你启动一台工作台…（第一次要几十秒）";
+      const r = await fetch("/api/instance/start", { method: "POST" });
+      j = await r.json();
+      if (!j.url) throw new Error(j.error || "启动失败");
+    }
     $("#wsFrame").src = j.url;
     $("#wsNewTab").href = j.url; $("#wsNewTab").style.display = "";
     const warn = location.hostname !== "127.0.0.1"

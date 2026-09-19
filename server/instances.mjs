@@ -1,0 +1,97 @@
+// 实例管理器：为每个账号启动 / 停止一台**平台自己的** dsh 工作台。
+//
+// 与之前那版的区别（之前理解偏了）：
+//   之前 = iframe 指向用户手动启的 3080（那是"你自己的 dsh"）
+//   现在 = 平台按账号现场启动一台（端口 / DSH_HOME / 工作区 全部由平台分配）
+//
+// 每台实例 = 一个独立目录：
+//   data/instances/<账号>/
+//     dsh-home/     该实例的配置与会话（DSH_HOME）
+//     workspace/    该实例的"硬盘"（学生做的东西都在这）
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import net from "node:net";
+import os from "node:os";
+import path from "node:path";
+
+const DATA = path.join(path.dirname(path.dirname(new URL(import.meta.url).pathname)), "data", "instances");
+export const INSTANCES_ROOT = decodeURIComponent(DATA);
+
+export function paths(username) {
+  const dir = path.join(INSTANCES_ROOT, username);
+  return { dir, dshHome: path.join(dir, "dsh-home"), workspace: path.join(dir, "workspace") };
+}
+
+function portFree(port) {
+  return new Promise((res) => {
+    const s = net.createServer();
+    s.once("error", () => res(false));
+    s.once("listening", () => s.close(() => res(true)));
+    s.listen(port, "127.0.0.1");
+  });
+}
+
+export async function pickPort(from = 3100, to = 3199) {
+  for (let p = from; p <= to; p++) if (await portFree(p)) return p;
+  throw new Error("没有空闲端口了（3100-3199 都被占）");
+}
+
+/** 给新实例准备模型配置：只带 refs（模型 key），不带 records（那是本机 web 会话密钥）*/
+export function seedConfig(dshHome) {
+  const src = path.join(os.homedir(), ".dsh");
+  fs.mkdirSync(dshHome, { recursive: true });
+  const settings = path.join(src, "settings.yaml");
+  if (fs.existsSync(settings)) fs.copyFileSync(settings, path.join(dshHome, "settings.yaml"));
+  const cred = path.join(src, ".credentials.yaml");
+  if (fs.existsSync(cred)) {
+    const txt = fs.readFileSync(cred, "utf8");
+    const m = txt.match(/refs:\n([\s\S]*?)(?:\nrecords:|$)/);
+    if (m) fs.writeFileSync(path.join(dshHome, ".credentials.yaml"), "version: 1\nrefs:\n" + m[1], { mode: 0o600 });
+  }
+}
+
+/** 启动一台实例；返回 { pid, port, token, url } */
+export function start(username) {
+  return new Promise(async (resolve, reject) => {
+    const { dshHome, workspace } = paths(username);
+    fs.mkdirSync(workspace, { recursive: true });
+    seedConfig(dshHome);
+    const port = await pickPort();
+    const fresh = !fs.existsSync(path.join(dshHome, "profiles", username, "package.json"));
+    const args = ["--profile", username];
+    if (fresh) args.push("--from-default-profile", "web");
+    args.push("--no-open", "--port", String(port));
+
+    const child = spawn("dsh", args, {
+      env: { ...process.env, DSH_HOME: dshHome },
+      cwd: workspace,
+      detached: true,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+
+    let buf = "";
+    const timer = setTimeout(() => { try { process.kill(-child.pid, "SIGKILL"); } catch {} reject(new Error("实例 90 秒没起来，日志尾部：\n" + buf.slice(-500))); }, 90000);
+
+    const onData = (d) => {
+      buf += d.toString();
+      const m = buf.match(/token=([A-Za-z0-9_-]+)/);
+      if (m) {
+        clearTimeout(timer);
+        resolve({ pid: child.pid, port, token: m[1], url: "http://127.0.0.1:" + port + "/?token=" + m[1], fresh });
+      }
+    };
+    child.stdout.on("data", onData);
+    child.stderr.on("data", onData);
+    child.on("exit", (code) => { clearTimeout(timer); reject(new Error("实例进程退出（code " + code + "）：\n" + buf.slice(-500))); });
+  });
+}
+
+export function stop(pid) {
+  try { process.kill(-pid, "SIGTERM"); return true; } catch {
+    try { process.kill(pid, "SIGTERM"); return true; } catch { return false; }
+  }
+}
+
+export function isAlive(pid) {
+  try { process.kill(pid, 0); return true; } catch { return false; }
+}

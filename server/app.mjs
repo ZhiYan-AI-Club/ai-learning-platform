@@ -9,6 +9,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { decodeFrames, parseEvents } from "../tools/dsh-session-export.mjs";
 import { ensureSecret, loadUsers, saveUsers, findUser, verifyPassword, signSession, verifySession, publicUser } from "./auth.mjs";
+import { start as startInstance, stop as stopInstance, isAlive } from "./instances.mjs";
+
+// 正在运行的实例（内存表：账号 → {pid, port, token, url}）
+const running = new Map();
 import { groupTurns, render, buildPrompt } from "../tools/dsh-session-recap.mjs";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -175,18 +179,42 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, loadUsers(USERS_FILE).users.map(publicUser));
     }
 
+    // ── 工作台实例：由平台按账号现场启动，不依赖任何手动起的进程 ──
     if (url.pathname === "/api/instance") {
-      const inst = me.instance ?? {};
-      if (!inst.port) return json(res, 200, { url: null });
-      // 用请求的 host 拼实例地址：cookie 按 host 共享，换 host 就进不去
       const host = (req.headers.host ?? "127.0.0.1").split(":")[0];
-      const q = inst.token ? "?token=" + inst.token : "";
-      return json(res, 200, {
-        url: "http://" + host + ":" + inst.port + "/" + q,
-        port: inst.port,
-        status: inst.status,
-        hasToken: Boolean(inst.token),
-      });
+      const cur = running.get(me.username);
+      if (cur && isAlive(cur.pid)) {
+        return json(res, 200, {
+          managed: true, status: "running", port: cur.port,
+          // 用请求的 host 拼（同 host 才共享 cookie）；带 token 是为了第一次能自动登录
+          url: "http://" + host + ":" + cur.port + "/?token=" + cur.token,
+          hasToken: true,
+        });
+      }
+      const cfg = me.instance ?? {};
+      if (cfg.kind === "external" && cfg.port) {
+        return json(res, 200, { managed: false, status: "running", port: cfg.port,
+          url: "http://" + host + ":" + cfg.port + "/", hasToken: false, label: cfg.label });
+      }
+      return json(res, 200, { managed: true, status: "stopped", url: null });
+    }
+
+    if (url.pathname === "/api/instance/start" && req.method === "POST") {
+      const cur = running.get(me.username);
+      if (cur && isAlive(cur.pid)) return json(res, 200, { status: "running", port: cur.port, url: cur.url, already: true });
+      try {
+        const inst = await startInstance(me.username);
+        running.set(me.username, inst);
+        return json(res, 200, { status: "running", port: inst.port, url: inst.url, fresh: inst.fresh, took: inst.took });
+      } catch (e) {
+        return json(res, 500, { error: String(e.message ?? e) });
+      }
+    }
+
+    if (url.pathname === "/api/instance/stop" && req.method === "POST") {
+      const cur = running.get(me.username);
+      if (cur) { stopInstance(cur.pid); running.delete(me.username); }
+      return json(res, 200, { status: "stopped" });
     }
 
     if (url.pathname === "/api/projects") {
