@@ -81,7 +81,7 @@ export function reapOrphans() {
  *   global.workspaceIds = [id]      ← 显示顺序
  *   id 由 randomUUID() 生成
  */
-function seedWorkspace(dshHome, workspaceDir) {
+function seedWorkspace(dshHome, workspaceDir, writeWelcome) {
   const storeDir = path.join(dshHome, "storages");
   const file = path.join(storeDir, "workspace.json");
   try {
@@ -94,9 +94,9 @@ function seedWorkspace(dshHome, workspaceDir) {
       if (first && first.path === canonical) return;
     }
 
-    // 放一个欢迎文件：既是说明，也是"网页里的工作区 = 电脑上这个文件夹"的证据
+    // 欢迎文件只在"平台默认目录"里放；用户自己指定的文件夹一概不碰
     const welcome = path.join(canonical, "欢迎.md");
-    if (!fs.existsSync(welcome)) {
+    if (writeWelcome && !fs.existsSync(welcome)) {
       fs.writeFileSync(welcome, [
         "# 我的工作区",
         "",
@@ -186,7 +186,7 @@ export function start(username, opts = {}) {
     const { dshHome, workspace } = paths(username, opts.workspaceDir);
     fs.mkdirSync(workspace, { recursive: true });
     seedConfig(dshHome);
-    seedWorkspace(dshHome, workspace);   // 预置"我的工作区"，省得用户自己选目录
+    seedWorkspace(dshHome, workspace, !opts.workspaceDir);   // 预置工作区登记（用户指定的目录里不放任何东西）
     const port = await pickPort();
     const fresh = !fs.existsSync(path.join(dshHome, "profiles", username, "package.json"));
     const args = ["--profile", username];
