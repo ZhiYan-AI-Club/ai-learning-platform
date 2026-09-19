@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI 学习平台 · 设想流程</title>
+<style>
+  :root{--bg:#0b0f17;--card:#141b26;--card2:#1b2433;--line:#243044;--ink:#e6edf7;--dim:#8b9bb4;--green:#3ddc97;--blue:#4d8dff;--amber:#ffb545;--red:#ff6b6b;--purple:#c07bff}
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1100px 560px at 50% -10%,#16243a 0%,var(--bg) 62%);color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;line-height:1.75;padding:44px 22px 90px}
+  .wrap{max-width:960px;margin:0 auto}
+  h1{font-size:32px;margin:0 0 8px;letter-spacing:-.5px}
+  h1 .em{background:linear-gradient(90deg,var(--green),var(--blue));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .sub{color:var(--dim);font-size:15px;margin:0 0 14px}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--dim);margin:18px 0 34px}
+  .legend b{color:var(--ink)}
+  h2{font-size:20px;margin:52px 0 4px;display:flex;align-items:center;gap:10px}
+  h2 .n{display:inline-flex;width:26px;height:26px;border-radius:8px;background:var(--card2);color:var(--blue);
+    font-size:13px;align-items:center;justify-content:center;border:1px solid var(--line)}
+  .hint{color:var(--dim);font-size:14px;margin:0 0 20px}
+  /* 流程时间线 */
+  .flow{position:relative;padding-left:34px}
+  .flow:before{content:"";position:absolute;left:11px;top:12px;bottom:12px;width:2px;background:linear-gradient(var(--green),var(--blue),var(--purple))}
+  .step{position:relative;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 20px;margin-bottom:16px}
+  .step:before{content:"";position:absolute;left:-29px;top:22px;width:12px;height:12px;border-radius:50%;background:var(--bg);border:2px solid var(--blue)}
+  .step.done:before{border-color:var(--green)}
+  .step.part:before{border-color:var(--amber)}
+  .step.todo:before{border-color:var(--dim)}
+  .step .top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .step .no{font-size:12px;color:var(--dim);border:1px solid var(--line);border-radius:6px;padding:1px 7px}
+  .step .t{font-size:16.5px;font-weight:600}
+  .step .d{color:var(--dim);font-size:14.5px;margin-top:6px}
+  .badge{margin-left:auto;font-size:12.5px;padding:3px 11px;border-radius:99px;border:1px solid var(--line);white-space:nowrap}
+  .b-done{color:var(--green);border-color:rgba(61,220,151,.4);background:rgba(61,220,151,.08)}
+  .b-part{color:var(--amber);border-color:rgba(255,181,69,.4);background:rgba(255,181,69,.08)}
+  .b-todo{color:var(--dim)}
+  .tech{font-size:13px;color:#8fa6c9;margin-top:8px}
+  .tech code{background:#0f1723;border:1px solid var(--line);border-radius:5px;padding:1px 6px;font-size:12.5px;color:#a9c7ff}
+  /* 数据流图 */
+  .diagram{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px;margin:18px 0;overflow:auto}
+  .row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:10px 0}
+  .box{background:var(--card2);border:1px solid var(--line);border-radius:11px;padding:10px 15px;font-size:14px;white-space:nowrap}
+  .box small{display:block;color:var(--dim);font-size:11.5px;margin-top:2px}
+  .box.g{border-color:rgba(61,220,151,.45)}
+  .box.b{border-color:rgba(77,141,255,.45)}
+  .box.a{border-color:rgba(255,181,69,.45)}
+  .box.p{border-color:rgba(192,123,255,.45)}
+  .arw{color:#33465f;font-size:19px}
+  .note{color:var(--dim);font-size:13px;margin-top:10px}
+  table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14.5px}
+  th,td{border-bottom:1px solid var(--line);padding:10px 12px;text-align:left}
+  th{color:var(--dim);font-size:13px;font-weight:600}
+  td:first-child{color:var(--dim)}
+  footer{margin-top:64px;padding-top:22px;border-top:1px solid var(--line);color:var(--dim);font-size:13.5px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>平台的<span class="em">设想流程</span>，以及现在做到哪了</h1>
+  <p class="sub">2026-09-19 · 每一步都标了真实状态（不是规划图，是进度图）</p>
+  <div class="legend">
+    <span><b>✅ 已做</b> 能跑</span>
+    <span><b>⚠️ 部分</b> 写了但没验证完</span>
+    <span><b>⬜ 未做</b> 等条件</span>
+  </div>
+
+  <h2><span class="n">1</span>学生看到的那条线</h2>
+  <p class="hint">从"打开网页"到"作品能带走"，一共七步。</p>
+  <div class="flow">
+    <div class="step done">
+      <div class="top"><span class="no">01</span><span class="t">打开平台 → 登录</span><span class="badge b-done">✅ 已做</span></div>
+      <div class="d">一个账号 = 一台属于你的工作台。密码用 scrypt 哈希存，会话是签名 cookie，密钥文件只有本人能读。</div>
+      <div class="tech">对应：<code>server/auth.mjs</code> · <code>data/platform/users.json</code></div>
+    </div>
+    <div class="step done">
+      <div class="top"><span class="no">02</span><span class="t">主页问一句：你今天想做什么？</span><span class="badge b-done">✅ 已做</span></div>
+      <div class="d">零基础最大的障碍不是不会点按钮，是打开 AI 不知道该说什么。所以主页直接摆一句能照抄的话，点一下复制；另配五个示例（做网页 / 讲题 / 小游戏 / 整理笔记 / 做工具）。</div>
+      <div class="tech">对应：<code>web/index.html</code></div>
+    </div>
+    <div class="step part">
+      <div class="top"><span class="no">03</span><span class="t">点「打开我的工作台」→ 网页里直接出现电脑</span><span class="badge b-part">⚠️ 待真机确认</span></div>
+      <div class="d">不跳新标签，就在当前页面里内嵌打开。同一套页面切过去，上面留一条「← 返回」。<br>卡点：dsh 的登录 cookie 是 <b>SameSite=Strict</b>，跨站的 iframe 里不发送 —— 所以必须用 <b>127.0.0.1</b> 打开平台（同 host 才算同站）。</div>
+      <div class="tech">对应：<code>GET /api/instance</code> + <code>web/index.html</code> 里的 iframe</div>
+    </div>
+    <div class="step done">
+      <div class="top"><span class="no">04</span><span class="t">用大白话跟 AI 说话</span><span class="badge b-done">✅ dsh 自带</span></div>
+      <div class="d">AI 在你这台工作台里写文件、跑命令、做网页。右侧栏本来就有工作区文件树，点开能预览。</div>
+      <div class="tech">对应：<code>dsh web</code>（每账号一个独立实例）</div>
+    </div>
+    <div class="step done">
+      <div class="top"><span class="no">05</span><span class="t">做出来的东西自动成为「项目」</span><span class="badge b-done">✅ 已做</span></div>
+      <div class="d"><b>一个项目 = 一个文件夹</b>：<code>manifest.json</code>（谁/何时/目标）+ <code>chat/</code>（原始对话）+ <code>workspace/</code>（作品）+ <code>events.jsonl</code>（可重建的事件）。<br>实测打包本项目：1 次对话 / 32 个文件 / 301 条事件 / 37 个"卡过但解决了"的点。</div>
+      <div class="tech">对应：<code>tools/project-pack.mjs</code> · <code>data/projects/</code></div>
+    </div>
+    <div class="step done">
+      <div class="top"><span class="no">06</span><span class="t">平台记录你的协作过程，并让 AI 复盘</span><span class="badge b-done">✅ 已做</span></div>
+      <div class="d">原始事件流有几 MB，压成几十 KB 的骨架再交给 AI —— 保留"卡在哪、怎么绕过去"，丢掉调度噪声。<br>实测：3.66MB / 1316 事件 → <b>46KB（1.24%）</b>，15 轮和 19 个交付物一个不丢。</div>
+      <div class="tech">对应：<code>tools/dsh-session-recap.mjs</code> · <code>web/workbench.html</code> · 还打包成了 dsh 插件 <code>packages/dsh-recap</code></div>
+    </div>
+    <div class="step part">
+      <div class="top"><span class="no">07</span><span class="t">项目能带走：预览 / 下载 / 展示</span><span class="badge b-part">⚠️ 打包已做，页面未做</span></div>
+      <div class="d">文件夹已经是可携带的物件，能拷进 U 盘带走。还差"在网页里点开项目、看文件树、预览内容"这一层。</div>
+      <div class="tech">对应：<code>GET /api/projects</code>（列表已通）· 详情页待做</div>
+    </div>
+  </div>
+
+  <h2><span class="n">2</span>底下跑的是什么</h2>
+  <p class="hint">一张图看懂请求怎么走、数据存在哪。</p>
+  <div class="diagram">
+    <div class="row">
+      <div class="box b">浏览器<small>平台页面</small></div>
+      <span class="arw">→</span>
+      <div class="box b">nginx :8080<small>静态页 + 转发</small></div>
+      <span class="arw">→</span>
+      <div class="box b">平台后端 :9000<small>登录 / 项目 / 复盘</small></div>
+    </div>
+    <div class="row" style="margin-left:22px">
+      <span class="arw">↳</span>
+      <div class="box g">dsh 实例 :3080<small>每个账号一个</small></div>
+      <span class="arw">→</span>
+      <div class="box g">工作区（文件夹）<small>作品 + 对话原始记录</small></div>
+    </div>
+    <div class="row" style="margin-left:22px">
+      <span class="arw">↳</span>
+      <div class="box a">复盘器<small>压缩 &lt; 2%</small></div>
+      <span class="arw">→</span>
+      <div class="box a">DeepSeek<small>生成结构化复盘</small></div>
+      <span class="arw">→</span>
+      <div class="box a">报告渲染<small>回到浏览器</small></div>
+    </div>
+    <div class="note">所有账号、密钥、签名都落在 <code>data/</code>（不进 git）；工作区是普通文件夹，随时能拷走。</div>
+  </div>
+
+  <h2><span class="n">3</span>大白话 ↔ 术语</h2>
+  <table>
+    <tr><th>大白话</th><th>术语 / 实现</th></tr>
+    <tr><td>工作台（一台属于你的电脑）</td><td>dsh 实例（独立 DSH_HOME + 端口）</td></tr>
+    <tr><td>账号决定你连到哪台</td><td>账号 → 实例映射（<code>users.json</code>）</td></tr>
+    <tr><td>网页里直接内置</td><td>iframe 内嵌 + 同站 cookie</td></tr>
+    <tr><td>做出来的东西</td><td>项目文件夹（manifest / chat / workspace / events）</td></tr>
+    <tr><td>把啰嗦的过程变短</td><td>上下文压缩（多 frame zstd → 骨架，保留率约 1%）</td></tr>
+    <tr><td>AI 复盘</td><td>LLM 读骨架写结构化报告</td></tr>
+    <tr><td>卡过但解决了的地方</td><td>转折点（方案里说：文件夹里最值钱的就是这个）</td></tr>
+  </table>
+
+  <h2><span class="n">4</span>还没做的（以及为什么现在做不了）</h2>
+  <div class="flow">
+    <div class="step todo">
+      <div class="top"><span class="no">08</span><span class="t">新账号自动分到一台新工作台</span><span class="badge b-todo">⬜ 未做</span></div>
+      <div class="d">现在"分配"还是手工指定端口。自动版要做：分配端口 → 建 DSH_HOME → 起进程 → 抓启动 token → 记进账号。</div>
+      <div class="tech">技术已实测可行：独立 DSH_HOME 能长出完整实例，几秒到几十秒起来</div>
+    </div>
+    <div class="step todo">
+      <div class="top"><span class="no">09</span><span class="t">真正的隔离：一人一个容器</span><span class="badge b-todo">⬜ 等服务器</span></div>
+      <div class="d">现在所有实例都在同一个 macOS 用户下，是<b>软隔离</b>（防手滑、不防人）。真隔离要 Docker，而这台 8GB 的 Mac 跑不动 —— 学校 Linux 服务器才是它的位置。</div>
+      <div class="tech">对应：<code>doc/前端与多实例-方案.md</code> · <code>deploy/</code> 里的部署骨架（未在 Linux 验证过）</div>
+    </div>
+    <div class="step todo">
+      <div class="top"><span class="no">10</span><span class="t">配额与归因（学校要管钱）</span><span class="badge b-todo">⬜ 未做</span></div>
+      <div class="d">方案里定的：按人记账、用钱计额、三层防爆、BYOK。这是"学校敢批服务器"的关键之一。</div>
+      <div class="tech">对应：方案底稿 §6</div>
+    </div>
+  </div>
+
+  <footer>
+    这份图对应的工作区：<code>~/Desktop/ai学习平台开发</code>（全部代码已进 git）<br>
+    想看更细的技术记录 → <code>doc/</code> 目录下每一份都是当轮的真实结论。
+  </footer>
+</div>
+</body>
+</html>
