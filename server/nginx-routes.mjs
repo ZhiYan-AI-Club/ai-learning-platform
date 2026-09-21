@@ -54,7 +54,7 @@ export function renderRoutes(entries) {
   // 关键：Host 保持访问者用的真实子域名。dsh 的登录 cookie 按 authority 签名，
   // 且 /api 有 Host/Origin 栅栏 —— 原样透传才能让 cookie 与 Origin 校验同时成立。
   // （实例启动时用 --trusted-host 把这个子域名加进信任列表。）
-  lines.push("        proxy_set_header Host              $host;");
+  lines.push("        proxy_set_header Host              $http_host;");
   lines.push("        proxy_set_header X-Real-IP         $remote_addr;");
   lines.push("        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;");
   lines.push("        proxy_set_header X-Forwarded-Proto $scheme;");
