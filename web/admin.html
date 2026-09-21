@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>管理 · 零基础 AI 学习平台</title>
+<style>
+  :root{
+    --bg:#0a0c11; --panel:#11141b; --panel-2:#151922; --line:#1c222d; --line-2:#252c39;
+    --ink:#e8ecf3; --ink-2:#a8b3c4; --ink-3:#7a869a; --ink-4:#5b6577;
+    --accent:#6b93ff; --ok:#4fd1a5; --warn:#e8b263; --bad:#e08b8b;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);line-height:1.7;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  .shell{max-width:940px;margin:0 auto;padding:0 26px 96px}
+  header{display:flex;align-items:center;gap:16px;padding:22px 0;border-bottom:1px solid var(--line);margin-bottom:40px}
+  .brand{font-size:14.5px;letter-spacing:.12em;color:var(--ink-2);text-transform:uppercase}
+  .brand b{color:var(--ink);font-weight:500}
+  header .sp{flex:1}
+  .lnk{font-size:13.5px;color:var(--ink-3);cursor:pointer;background:none;border:0;padding:5px 0;text-decoration:none}
+  .lnk:hover{color:var(--ink)}
+  .btn{background:var(--accent);color:#0a0c11;border:0;border-radius:9px;padding:9px 16px;font-size:13.5px;font-weight:500;cursor:pointer;font-family:inherit}
+  .btn:hover{opacity:.88}
+  .btn.ghost{background:transparent;border:1px solid var(--line-2);color:var(--ink-2)}
+  .btn.tiny{padding:5px 12px;font-size:12.5px;border-radius:8px}
+  .sec-t{font-size:12.5px;letter-spacing:.14em;color:var(--ink-4);text-transform:uppercase;margin:40px 0 14px}
+  .cap{color:var(--ink-3);font-size:13.5px;margin:0 0 14px}
+  .cap b{color:var(--ink)}
+  table{width:100%;border-collapse:collapse;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  th,td{text-align:left;padding:11px 13px;border-bottom:1px solid var(--line);font-size:13.5px}
+  th{background:var(--panel);color:var(--ink-4);font-weight:500;font-size:12px;letter-spacing:.06em;text-transform:uppercase}
+  tr:last-child td{border-bottom:0}
+  td.num{font-variant-numeric:tabular-nums;color:var(--ink-2)}
+  .tag{display:inline-block;border-radius:99px;padding:2px 10px;font-size:12px;border:1px solid var(--line-2);color:var(--ink-3)}
+  .tag.on{border-color:rgba(79,209,165,.4);color:var(--ok)}
+  .tag.off{color:var(--ink-4)}
+  form{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;align-items:end;border:1px solid var(--line);border-radius:12px;padding:16px}
+  form label{display:block;font-size:11.5px;letter-spacing:.06em;color:var(--ink-4);text-transform:uppercase;margin-bottom:5px}
+  form input,form select{width:100%;background:#0d1016;border:1px solid var(--line-2);border-radius:9px;padding:9px 11px;color:var(--ink);font-size:13.5px;font-family:inherit}
+  .msg{color:var(--ink-3);font-size:13px;margin-top:10px;min-height:18px}
+  @media (max-width:720px){
+    .shell{padding:0 15px 72px}
+    header{flex-wrap:wrap;gap:8px 12px}
+    form{grid-template-columns:1fr;gap:12px}
+    table{display:block;overflow-x:auto;white-space:nowrap}
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header>
+    <div class="brand">零基础 AI 学习平台 · <b>管理</b></div>
+    <div class="sp"></div>
+    <a class="lnk" href="/">返回首页</a>
+    <button class="lnk" id="refresh">刷新</button>
+  </header>
+
+  <p class="cap" id="cap">读取中…</p>
+  <div id="list"><div class="cap">读取中…</div></div>
+
+  <div class="sec-t">加一个同学</div>
+  <form id="addForm">
+    <div><label>用户名</label><input id="nu" placeholder="字母/数字/下划线"></div>
+    <div><label>密码</label><input id="np" type="password" placeholder="至少 6 位"></div>
+    <div><label>显示名</label><input id="nn" placeholder="可留空"></div>
+    <div><label>角色</label><select id="nr"><option value="student">学生</option><option value="admin">管理员</option></select></div>
+    <div style="grid-column:1/-1"><button class="btn" type="submit">创建账号</button></div>
+  </form>
+  <div class="msg" id="msg"></div>
+</div>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+function fmtTokens(n) { n = Number(n || 0); if (n >= 1e6) return (n / 1e6).toFixed(1) + "M"; if (n >= 1e3) return (n / 1e3).toFixed(1) + "k"; return String(n); }
+function fmtTime(ms) { if (!ms) return "—"; const d = new Date(ms); return d.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" }); }
+
+async function load() {
+  const box = $("#list");
+  try {
+    const r = await fetch("/api/admin/overview");
+    const j = await r.json();
+    if (!r.ok) { box.innerHTML = '<div class="cap">' + esc(j.error || "读取失败") + '</div>'; return; }
+    $("#cap").innerHTML = "运行中 <b>" + j.runningCount + " / " + j.max + "</b> ｜ 闲置 <b>" + j.idleMinutes + "</b> 分钟自动回收" +
+      (j.subdomain ? " ｜ 工作台地址 <b>" + esc(j.subdomain) + "</b>（子域名模式）" : "");
+    const rows = j.users.map((u) =>
+      "<tr>" +
+      "<td>" + esc(u.displayName || u.username) + "<br><span class=\"tag\">" + esc(u.username) + "</span></td>" +
+      "<td>" + esc(u.role === "admin" ? "管理员" : "学生") + "</td>" +
+      "<td>" + (u.running ? '<span class="tag on">运行中 :' + u.port + "</span>" : '<span class="tag off">已停</span>') + "</td>" +
+      "<td class=\"num\">" + (u.running ? fmtTime(u.startedAt) : "—") + "</td>" +
+      "<td class=\"num\">" + (u.idleMinutes === null ? "—" : u.idleMinutes + " 分钟") + "</td>" +
+      "<td class=\"num\">" + fmtTokens(u.usage && u.usage.total) + "</td>" +
+      "<td>" + (u.running ? '<button class="btn ghost tiny" data-stop="' + esc(u.username) + '">停掉</button>' : "") + "</td>" +
+      "</tr>").join("");
+    box.innerHTML = "<table><thead><tr><th>账号</th><th>角色</th><th>状态</th><th>开始于</th><th>空闲</th><th>Token</th><th></th></tr></thead><tbody>" + rows + "</tbody></table>";
+    box.querySelectorAll("[data-stop]").forEach((b) => {
+      b.onclick = async () => {
+        b.disabled = true;
+        await fetch("/api/admin/stop", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username: b.dataset.stop }) });
+        load();
+      };
+    });
+  } catch (e) { box.innerHTML = '<div class="cap">读取失败：' + esc(e.message) + '</div>'; }
+}
+
+$("#refresh").onclick = load;
+$("#addForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const body = { username: $("#nu").value.trim(), password: $("#np").value, displayName: $("#nn").value.trim() || undefined, role: $("#nr").value };
+  const r = await fetch("/api/admin/user", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json();
+  $("#msg").textContent = r.ok ? "已创建：" + body.username : ("失败：" + (j.error || r.status));
+  if (r.ok) { $("#nu").value = ""; $("#np").value = ""; $("#nn").value = ""; load(); }
+};
+load();
+</script>
+</body>
+</html>

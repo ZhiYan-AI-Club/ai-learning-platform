@@ -5,6 +5,9 @@
 # 与 dev/nginx/nginx.dev.conf 的差别：80/443 端口、真证书、路径在 /opt 下、不内联 mime 表。
 # 用法：替换 {{DOMAIN}} 与路径后 → sudo nginx -t && sudo systemctl reload nginx
 
+# 工作台实例的「子域名 → 端口」路由表（平台自动生成，80 端口按子域名转发）。
+include /opt/ai-platform/nginx/instances.d/*.conf;
+
 # ── 80 全部跳 443 ──────────────────────────────────────────────
 server {
     listen      80;

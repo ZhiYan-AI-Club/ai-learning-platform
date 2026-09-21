@@ -1,0 +1,104 @@
+// 生成 nginx 的「子域名 → 某个实例端口」路由表，并让 nginx 重载。
+//
+// 为什么需要它（这是"手机打开工作台白屏"的正解）：
+//   dsh 实例的端口是动态的（3100-3199），nginx 静态配置跟不上；
+//   而暴露一整段非标端口又要求「云安全组 + 服务器 DNAT」两处都配对，
+//   且**有些手机网络会拦非 80/443 端口** —— 于是部分手机必然白屏。
+//
+// 做法：平台起/停实例后，把当前「账号子域 → 端口」写成一个 map + 一个 server 块，
+//       用 80 端口按子域名转发到 127.0.0.1:<port>。这样对外只开一个标准端口。
+//
+// 环境变量：
+//   PLATFORM_SUBDOMAIN_SUFFIX   子域后缀（如 43.128.43.12.sslip.io）；不设 = 不启用，退回旧的 IP:端口
+//   NGINX_ROUTES_FILE           生成的路由表文件路径（被 nginx include）
+//   NGINX_RELOAD_CMD            重载命令（如 "sudo /usr/sbin/nginx -s reload"）
+//   NGINX_INSTANCE_LISTEN       路由 server 块监听的端口（生产 80，本地开发 8080）
+import fs from "node:fs";
+import path from "node:path";
+import { exec } from "node:child_process";
+
+const SUFFIX = (process.env.PLATFORM_SUBDOMAIN_SUFFIX ?? "").trim().replace(/^\.+/, "");
+const ROUTES_FILE = process.env.NGINX_ROUTES_FILE ?? "";
+const RELOAD_CMD = process.env.NGINX_RELOAD_CMD ?? "";
+const LISTEN_PORT = process.env.NGINX_INSTANCE_LISTEN ?? "80";
+
+/** 是否启用了"子域名 + 单端口"模式 */
+export const subdomainEnabled = Boolean(SUFFIX);
+
+/** 某账号的工作台子域名（统一小写 —— nginx 的 $host 是小写的）*/
+export function subdomainOf(username) {
+  return String(username).toLowerCase() + "." + SUFFIX;
+}
+
+/** 把域名里的点转义，供 nginx 的正则 server_name 使用 */
+function escDots(s) { return s.replace(/\./g, "\\."); }
+
+/** 渲染路由表文件内容（纯函数，方便单测）*/
+export function renderRoutes(entries) {
+  const lines = [
+    "# 由平台自动生成（server/nginx-routes.mjs）—— 手改会被下一次起实例覆盖",
+    "map $http_upgrade $connection_upgrade { default upgrade; '' close; }",
+    "map $host $instance_port {",
+    "    default 0;",
+  ];
+  for (const [username, port] of entries) lines.push('    "' + subdomainOf(username) + '" ' + port + ";");
+  lines.push("}", "");
+  lines.push("server {");
+  lines.push("    listen " + LISTEN_PORT + ";");
+  lines.push("    listen [::]:" + LISTEN_PORT + ";");
+  lines.push("    server_name ~^(?<iuser>[a-z0-9_]+)\\." + escDots(SUFFIX) + "$;");
+  lines.push("    if ($instance_port = 0) { return 404; }");   // 该账号没在跑 → 明确 404
+  lines.push("    location / {");
+  lines.push("        proxy_pass http://127.0.0.1:$instance_port;");
+  lines.push("        proxy_http_version 1.1;");
+  // 关键：Host 保持访问者用的真实子域名。dsh 的登录 cookie 按 authority 签名，
+  // 且 /api 有 Host/Origin 栅栏 —— 原样透传才能让 cookie 与 Origin 校验同时成立。
+  // （实例启动时用 --trusted-host 把这个子域名加进信任列表。）
+  lines.push("        proxy_set_header Host              $host;");
+  lines.push("        proxy_set_header X-Real-IP         $remote_addr;");
+  lines.push("        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;");
+  lines.push("        proxy_set_header X-Forwarded-Proto $scheme;");
+  lines.push("        proxy_set_header Upgrade           $http_upgrade;");
+  lines.push("        proxy_set_header Connection        $connection_upgrade;");
+  lines.push("        proxy_read_timeout 3600s;");   // 长任务 / WebSocket 别被掐
+  lines.push("        proxy_buffering off;");        // 流式输出不攒批
+  lines.push("    }");
+  lines.push("}");
+  lines.push("");
+  return lines.join("\n");
+}
+
+/** 重载 nginx（失败只记日志，不影响平台本身）*/
+function reloadNginx() {
+  if (!RELOAD_CMD) return;
+  exec(RELOAD_CMD, (err, _stdout, stderr) => {
+    if (err) console.error("[routes] nginx 重载失败:", (stderr || err.message).trim());
+    else console.log("[routes] nginx 已重载");
+  });
+}
+
+/**
+ * 把当前在跑的实例同步进路由表。
+ * @param {Map<string,{port:number}>|Array<[string,number]>} running
+ * @returns {{ok:boolean, changed?:boolean, error?:string, reason?:string}}
+ */
+export function syncRoutes(running) {
+  if (!subdomainEnabled || !ROUTES_FILE) return { ok: false, reason: "未启用子域名路由" };
+  const entries = running instanceof Map ? [...running].map(([u, i]) => [u, i.port]) : running;
+  try {
+    const next = renderRoutes(entries);
+    let cur = "";
+    try { cur = fs.readFileSync(ROUTES_FILE, "utf8"); } catch {}
+    if (cur === next) return { ok: true, changed: false };   // 没变就别重载
+    fs.mkdirSync(path.dirname(ROUTES_FILE), { recursive: true });
+    // 先写临时文件再改名：避免 nginx 在重载瞬间读到写了一半的文件
+    const tmp = ROUTES_FILE + ".tmp";
+    fs.writeFileSync(tmp, next);
+    fs.renameSync(tmp, ROUTES_FILE);
+    reloadNginx();
+    return { ok: true, changed: true };
+  } catch (e) {
+    console.error("[routes] 生成路由表失败:", e.message);
+    return { ok: false, error: e.message };
+  }
+}

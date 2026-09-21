@@ -48,7 +48,7 @@
   .sec-t{font-size:12.5px;letter-spacing:.14em;color:var(--ink-4);text-transform:uppercase;margin:52px 0 16px}
 
   /* 统计 */
-  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden}
   .stat{background:var(--panel);padding:20px 22px}
   .stat .n{font-size:26px;font-weight:300;letter-spacing:.01em;font-variant-numeric:tabular-nums}
   .stat .k{font-size:13px;color:var(--ink-3);margin-top:2px}
@@ -67,6 +67,8 @@
   .file .nm{flex:1;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;color:var(--ink-2)}
   .file .nm.dir{color:var(--accent)}
   .file .mt{color:var(--ink-4);font-size:12.5px;font-variant-numeric:tabular-nums}
+  .file.can{cursor:pointer;transition:background .15s}
+  .file.can:hover{background:var(--panel-2)}
   .empty{padding:34px 18px;text-align:center;color:var(--ink-4);font-size:13.5px}
 
   /* 工作台内嵌 */
@@ -87,6 +89,26 @@
     opacity:0;transition:.25s;pointer-events:none}
   .toast.on{opacity:1}
   .hide{display:none!important}
+
+  /* ── 手机端（这是"每个手机都能用"的一半：布局别溢出）── */
+  @media (max-width:640px){
+    .shell{padding:0 15px 72px}
+    header{flex-wrap:wrap;gap:8px 14px;padding:16px 0;margin-bottom:32px}
+    .brand{font-size:12.5px;letter-spacing:.1em}
+    .hello{font-size:23px}
+    .lede{margin-bottom:26px;font-size:13.5px}
+    .sec-t{margin:38px 0 13px}
+    .stats{grid-template-columns:repeat(2,1fr)}
+    .stat{padding:15px 14px}
+    .stat .n{font-size:20px}
+    .stat .k{font-size:12px}
+    .cards{grid-template-columns:1fr}
+    .file{gap:9px;padding:11px 13px}
+    .file .mt.hide-sm{display:none}
+    .login{width:auto;margin:0 15px;padding:26px 20px}
+    .wsbar{gap:9px;padding:10px 12px;flex-wrap:wrap}
+    .row .btn{padding:10px 16px;font-size:14px}
+  }
 </style>
 </head>
 <body>
@@ -99,6 +121,8 @@
     <span class="sep">·</span>
     <button class="lnk" id="navRecap">复盘报告</button>
     <span class="sep">·</span>
+    <button class="lnk hide" id="navAdmin">管理</button>
+    <span class="sep hide" id="sepAdmin">·</span>
     <button class="lnk" id="navUser"></button>
     <span class="sep">·</span>
     <button class="lnk" id="logout">退出</button>
@@ -120,6 +144,7 @@
     <div class="stat"><div class="n" id="nFiles">—</div><div class="k">做出来的东西</div></div>
     <div class="stat"><div class="n" id="nReports">—</div><div class="k">复盘报告</div></div>
     <div class="stat"><div class="n" id="nSessions">—</div><div class="k">和 AI 聊过几次</div></div>
+    <div class="stat"><div class="n" id="nTokens">—</div><div class="k">用掉的 token</div></div>
   </div>
 
   <div class="sec-t">想做点什么</div>
@@ -145,7 +170,7 @@
   <div class="wsbar">
     <button class="btn ghost" id="wsBack">返回</button>
     <b style="font-size:14px;font-weight:500">我的工作台</b>
-    <span style="color:var(--ink-4);font-size:12.5px" id="wsHint"></span>
+    <span style="color:var(--ink-4);font-size:12.5px;line-height:1.5" id="wsHint"></span>
     <span style="flex:1"></span>
     <a class="lnk" id="wsNewTab" target="_blank" style="display:none">在新标签打开</a>
   </div>
@@ -172,6 +197,20 @@ const IDEAS = [
 function toast(m) { const t = $("#toast"); t.textContent = m; t.classList.add("on"); setTimeout(() => t.classList.remove("on"), 1800); }
 function fmtSize(b) { if (!b) return "0 B"; const u = ["B","KB","MB","GB"]; let i = 0; while (b >= 1024 && i < 3) { b /= 1024; i++; } return (i ? b.toFixed(1) : b) + " " + u[i]; }
 function fmtTime(ms) { const d = new Date(ms); const n = new Date(); return d.toDateString() === n.toDateString() ? d.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString("zh-CN", { month: "numeric", day: "numeric" }); }
+function fmtTokens(n) { n = Number(n || 0); if (n >= 1e6) return (n / 1e6).toFixed(1) + "M"; if (n >= 1e3) return (n / 1e3).toFixed(1) + "k"; return String(n); }
+async function loadUsage() {
+  try { const j = await (await fetch("/api/usage")).json(); $("#nTokens").textContent = fmtTokens(j.total); } catch (e) {}
+}
+/** 探一下这台网络能不能到达工作台（连不上就别给一块白屏）*/
+function probe(url) {
+  return new Promise((res) => {
+    let done = false;
+    const t = setTimeout(() => { if (!done) { done = true; res(false); } }, 6000);
+    fetch(url, { mode: "no-cors", cache: "no-store" })
+      .then(() => { if (!done) { done = true; clearTimeout(t); res(true); } })
+      .catch(() => { if (!done) { done = true; clearTimeout(t); res(false); } });
+  });
+}
 function greet() { const h = new Date().getHours(); return h < 6 ? "凌晨好" : h < 12 ? "早上好" : h < 14 ? "中午好" : h < 18 ? "下午好" : "晚上好"; }
 
 function showLogin(msg) {
@@ -185,7 +224,8 @@ async function enter(user) {
   $("#navUser").textContent = user.displayName || user.username;
   $("#hello").innerHTML = greet() + "，<b>" + esc(user.displayName || user.username) + "</b>";
   renderCards();
-  await Promise.all([loadInstance(), loadOverview(), loadFiles()]);
+  if (user.role === "admin") { $("#navAdmin").classList.remove("hide"); $("#sepAdmin").classList.remove("hide"); }
+  await Promise.all([loadInstance(), loadOverview(), loadFiles(), loadUsage()]);
 }
 
 function renderCards() {
@@ -225,9 +265,14 @@ async function loadFiles() {
     const files = j.files ?? [];
     if (!files.length) { box.innerHTML = "<div class=\"empty\">还没有文件 —— 在工作台里让 AI 做出点东西，这里就会出现。</div>"; return; }
     box.innerHTML = files.slice(0, 40).map((f) =>
-      "<div class=\"file\"><span class=\"nm" + (f.dir ? " dir" : "") + "\">" + esc(f.name) + "</span>" +
+      "<div class=\"file" + (f.dir ? "" : " can") + "\"" + (f.dir ? "" : " data-path=\"" + encodeURIComponent(f.name) + "\"") + ">" +
+      "<span class=\"nm" + (f.dir ? " dir" : "") + "\">" + esc(f.name) + "</span>" +
       "<span class=\"mt\">" + (f.dir ? "" : fmtSize(f.size)) + "</span>" +
       "<span class=\"mt\">" + fmtTime(f.mtime) + "</span></div>").join("");
+    // 点文件 → 打开查看页（只读；目录不可点）
+    box.querySelectorAll(".file.can").forEach((el) => {
+      el.onclick = () => { location.href = "/view.html?path=" + el.dataset.path; };
+    });
   } catch (e) { box.innerHTML = "<div class=\"empty\">读取失败</div>"; }
 }
 
@@ -242,10 +287,17 @@ async function openWs() {
       j = await r.json();
       if (!j.url) { toast(j.error || "启动失败"); $("#wsView").classList.add("hide"); return; }
     }
+    const origin = String(j.url).split("/?token=")[0];
+    $("#wsHint").textContent = "正在连接工作台…";
+    $("#wsView").classList.remove("hide"); $("#wsView").style.display = "flex";
+    const reachable = await probe(origin);
+    if (!reachable) {
+      $("#wsHint").innerHTML = '<span style="color:#e8b263">这台网络连不上工作台</span> —— 换一个网络（比如手机流量）再试，或点右上角「在新标签打开」。';
+    } else {
+      $("#wsHint").textContent = j.hasToken ? "" : "（用的是浏览器里已有的登录态）";
+    }
     $("#wsFrame").src = j.url;
     $("#wsNewTab").href = j.url; $("#wsNewTab").style.display = "";
-    $("#wsHint").textContent = j.hasToken ? "" : "（用的是浏览器里已有的登录态）";
-    $("#wsView").classList.remove("hide"); $("#wsView").style.display = "flex";
   } catch (e) { toast("打开失败：" + e.message); }
   finally { btn.disabled = false; }
 }
@@ -258,6 +310,7 @@ $("#openWs").onclick = openWs;
 $("#wsBack").onclick = () => { $("#wsView").classList.add("hide"); $("#wsFrame").src = "about:blank"; loadInstance(); loadOverview(); loadFiles(); };
 $("#stopWs").onclick = async () => { await fetch("/api/instance/stop", { method: "POST" }); toast("工作台已停止"); loadInstance(); };
 $("#navProfile").onclick = () => location.href = "/profile.html";
+$("#navAdmin").onclick = () => location.href = "/admin.html";
 $("#navRecap").onclick = () => location.href = "/workbench.html";
 $("#uploadWs").onclick = () => $("#wsFile").click();
 $("#wsFile").onchange = async () => {

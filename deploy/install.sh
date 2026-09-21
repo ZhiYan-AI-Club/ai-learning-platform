@@ -34,6 +34,13 @@ DSH_DOMAIN="${DSH_DOMAIN:-}"
 MODEL_API_KEY="${MODEL_API_KEY:-}"
 MODEL_PROVIDER="${MODEL_PROVIDER:-deepseek-official}"
 MODEL_NAME="${MODEL_NAME:-deepseek-flash}"
+# 公网 IP 与「子域名 + 单端口」对外方式：默认用 sslip.io 免费通配解析，
+# 于是每人的工作台走 <账号>.<公网IP>.sslip.io（80 端口），手机不再依赖 3100-3199。
+PUBLIC_IP="${PUBLIC_IP:-$(curl -s -m 5 https://api.ipify.org 2>/dev/null || true)}"
+SUBDOMAIN_SUFFIX="${SUBDOMAIN_SUFFIX:-${PUBLIC_IP:+$PUBLIC_IP.sslip.io}}"
+MAX_INSTANCES="${MAX_INSTANCES:-4}"
+IDLE_MINUTES="${IDLE_MINUTES:-20}"
+NGINX_BIN="$(command -v nginx || echo /usr/sbin/nginx)"
 # 学校大概率没有梯子，所以默认走国内镜像（实测 registry.npmmirror.com 可直连）
 NPM_REGISTRY="${NPM_REGISTRY:-https://registry.npmmirror.com}"
 DRY_RUN=0
@@ -77,8 +84,8 @@ if [ "$DRY_RUN" = 1 ]; then
 else
   id -u "$SERVICE_USER" >/dev/null 2>&1 || useradd -r -m -d "$SERVICE_HOME" -s /bin/bash "$SERVICE_USER"
 fi
-run "mkdir -p '$PREFIX/web' '$PREFIX/server' '$PREFIX/tools' '$PREFIX/packages' '$PREFIX/data' '$INSTANCES_DIR' '$PREFIX/workspace' '$DSH_HOME_DIR'"
-ok "$PREFIX/{web,server,tools,packages,data,workspace} + $DSH_HOME_DIR"
+run "mkdir -p '$PREFIX/web' '$PREFIX/server' '$PREFIX/tools' '$PREFIX/packages' '$PREFIX/data' '$INSTANCES_DIR' '$PREFIX/workspace' '$PREFIX/nginx/instances.d' '$DSH_HOME_DIR'"
+ok "$PREFIX/{web,server,tools,packages,data,workspace,nginx/instances.d} + $DSH_HOME_DIR"
 
 # ── 3. 放代码 ──────────────────────────────────────────────────
 say "3/8 放代码（静态站 + 平台后端 + 分析器 + 皮肤）"
@@ -95,6 +102,8 @@ run "chown -R $SERVICE_USER:$SERVICE_USER $PREFIX"
 # nginx 以 www-data 跑：静态文件必须对其他用户可读。
 # 从 macOS 拷过来的文件常是 600，不修就是主页 403（真踩过）。
 run "chmod -R a+rX '$PREFIX/web'"
+# 路由表目录归运行用户：平台起/停实例时要在这里写 nginx 配置片段
+run "chown -R $SERVICE_USER:$SERVICE_USER '$PREFIX/nginx'"
 
 # ── 4. 生成 dsh 配置（关键：生成，不是拷贝）─────────────────────
 say "4/8 生成 dsh 的模型配置"
@@ -144,7 +153,13 @@ ok "systemd 从这里读密钥，不写进 unit 文件"
 
 # ── 7. 平台服务 + 管理员账号 ───────────────────────────────────
 say "7/8 安装平台服务并建管理员"
-run "sed -e 's#/opt/ai-platform#$PREFIX#g' -e 's#/home/aiplatform#$SERVICE_HOME#g' -e 's#User=aiplatform#User=$SERVICE_USER#' '$REPO_ROOT/deploy/ai-platform.service' > /etc/systemd/system/ai-platform.service"
+run "sed -e 's#/opt/ai-platform#$PREFIX#g' -e 's#/home/aiplatform#$SERVICE_HOME#g' -e 's#User=aiplatform#User=$SERVICE_USER#' -e 's#__SUFFIX__#$SUBDOMAIN_SUFFIX#g' -e 's#__PUBLIC_IP__#$PUBLIC_IP#g' -e 's#__NGINX_BIN__#$NGINX_BIN#g' '$REPO_ROOT/deploy/ai-platform.service' > /etc/systemd/system/ai-platform.service"
+# 平台需要用 sudo 让 nginx 重载路由表（只放这一条命令，别给通配）
+if [ "$DRY_RUN" = 0 ]; then
+  echo "$SERVICE_USER ALL=(root) NOPASSWD: $NGINX_BIN -s reload" > /etc/sudoers.d/ai-platform
+  chmod 440 /etc/sudoers.d/ai-platform
+  visudo -c >/dev/null 2>&1 && ok "sudoers 已配置（仅允许 nginx -s reload）" || warn "sudoers 校验有告警，请手动检查 /etc/sudoers.d/ai-platform"
+fi
 run "systemctl daemon-reload && systemctl enable --now ai-platform"
 if [ -n "$ADMIN_USER" ] && [ -n "$ADMIN_PASS" ] && [ "$DRY_RUN" = 0 ]; then
   run "sudo -u $SERVICE_USER node '$PREFIX/server/init-user.mjs' '$ADMIN_USER' '$ADMIN_PASS' --role admin"
@@ -152,12 +167,18 @@ if [ -n "$ADMIN_USER" ] && [ -n "$ADMIN_PASS" ] && [ "$DRY_RUN" = 0 ]; then
 else
   warn "没建账号。手动建：sudo -u $SERVICE_USER node $PREFIX/server/init-user.mjs <用户名> <密码> --role admin"
 fi
-if [ -n "$DOMAIN" ] && [ "$DRY_RUN" = 0 ]; then
-  sed -e "s/{{DOMAIN}}/$DOMAIN/g" -e "s#/opt/ai-platform#$PREFIX#g" \
-      "$REPO_ROOT/deploy/nginx.prod.conf.template" > /etc/nginx/conf.d/ai-platform.conf
+if [ "$DRY_RUN" = 0 ]; then
+  if [ -n "$DOMAIN" ]; then
+    sed -e "s/{{DOMAIN}}/$DOMAIN/g" -e "s#/opt/ai-platform#$PREFIX#g" \
+        "$REPO_ROOT/deploy/nginx.prod.conf.template" > /etc/nginx/conf.d/ai-platform.conf
+  else
+    # 没有域名时用 IP + HTTP 版；平台会按 sslip.io 子域名对外提供工作台
+    sed -e "s#/opt/ai-platform#$PREFIX#g" \
+        "$REPO_ROOT/deploy/nginx.http.conf" > /etc/nginx/conf.d/ai-platform.conf
+  fi
   nginx -t && systemctl reload nginx && ok "nginx 配置已装载"
 else
-  echo "  [dry-run] 渲染 nginx 模板 → /etc/nginx/conf.d/ai-platform.conf（需先有 DOMAIN 与证书）"
+  echo "  [dry-run] 渲染 nginx 配置 → /etc/nginx/conf.d/ai-platform.conf"
 fi
 
 # ── 8. 自检 ────────────────────────────────────────────────────
@@ -172,4 +193,8 @@ else
   echo "  [dry-run] 会检查 9000 的 /api/me 与 ai-platform 服务状态"
 fi
 
-say "完成。手动收尾：① 把 DNS 的 A 记录指到本机 ② certbot 申请证书 ③ 跑一遍浏览器验证"
+if [ -n "$SUBDOMAIN_SUFFIX" ]; then
+  ok "工作台对外地址：http://<账号>.$SUBDOMAIN_SUFFIX/（80 端口；平台主页也用 http://$SUBDOMAIN_SUFFIX/ 打开，同一个站点，登录态才通）"
+  warn "平台主页请优先用 http://$SUBDOMAIN_SUFFIX/ 访问；用裸 IP 访问时会退回旧的 IP:端口 方式（需放行 3100-3199）"
+fi
+say "完成。手动收尾：① 把 DNS 的 A 记录指到本机（用了域名时）② certbot 申请证书 ③ 跑一遍浏览器验证"

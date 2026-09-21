@@ -10,7 +10,8 @@ import { fileURLToPath } from "node:url";
 import { decodeFrames, parseEvents } from "../tools/dsh-session-export.mjs";
 import { ensureSecret, loadUsers, saveUsers, findUser, verifyPassword, signSession, verifySession, publicUser, hashPassword } from "./auth.mjs";
 import { consumeInvite } from "./invites.mjs";
-import { start as startInstance, stop as stopInstance, isAlive, reapOrphans, forgetInstance, INSTANCES_ROOT } from "./instances.mjs";
+import { start as startInstance, stop as stopInstance, isAlive, reapOrphans, forgetInstance, INSTANCES_ROOT, paths as instancePaths } from "./instances.mjs";
+import { syncRoutes, subdomainEnabled, subdomainOf } from "./nginx-routes.mjs";
 
 // 平台启动时先回收上一次遗留的实例进程（否则会攒孤儿）
 {
@@ -20,6 +21,7 @@ import { start as startInstance, stop as stopInstance, isAlive, reapOrphans, for
 
 // 正在运行的实例（内存表：账号 → {pid, port, token, url}）
 const running = new Map();
+syncRoutes(running);   // 启动即生成一份 nginx 路由表（非子域模式是 no-op）
 import { groupTurns, render, buildPrompt } from "../tools/dsh-session-recap.mjs";
 import { buildProfilePrompt } from "../tools/dsh-profile.mjs";
 
@@ -32,6 +34,131 @@ const INVITES_FILE = path.join(ROOT, "data", "platform", "invites.json");
 const SECRET = ensureSecret(path.join(ROOT, "data", "platform", "secret.key"));
 const SESSION_COOKIE = "platform_session";
 const SESSION_MS = 7 * 24 * 3600 * 1000;
+
+// ── 配额与对外地址（2026-09-19 新增）──────────────────────────────
+// 内存是唯一的硬约束：4GB ≈ 4 个实例。满了就明确拒绝，绝不让机器 OOM 把所有人拖挂。
+const MAX_INSTANCES = Number(process.env.MAX_INSTANCES ?? 4);
+// 闲置多久回收实例（分钟）。按"文件最后被改动的时间"判定 —— 实例流量走 nginx
+// 子域名直连，不经过平台，所以不能用平台 API 心跳来判活跃。
+const IDLE_MINUTES = Number(process.env.IDLE_MINUTES ?? 20);
+// 公网 IP：dsh 的 /api 信任栅栏需要（旧模式 IP:端口 仍要能访问）
+const PUBLIC_IP = process.env.PLATFORM_PUBLIC_IP ?? "";
+const SUBDOMAIN_SUFFIX = process.env.PLATFORM_SUBDOMAIN_SUFFIX ?? "";
+
+/** 清掉内存表里已经死掉的实例，返回活着的表 */
+function aliveRunning() {
+  for (const [u, inst] of [...running]) {
+    if (!isAlive(inst.pid)) { running.delete(u); forgetInstance(u); }
+  }
+  return running;
+}
+
+/** 从请求 Host 拆出 host / port */
+function hostPort(req) {
+  const raw = String(req.headers.host ?? "127.0.0.1");
+  const i = raw.lastIndexOf(":");
+  if (i > 0 && /^\d+$/.test(raw.slice(i + 1))) return { host: raw.slice(0, i), port: raw.slice(i + 1) };
+  return { host: raw, port: "" };
+}
+
+/**
+ * 实例对外的基址（不含路径）。
+ * 子域模式：访问者用的是 <suffix>（如 43.128.43.12.sslip.io）→ 返回 <账号>.<suffix>
+ * 旧模式：访问者用的是裸 IP → 返回 <该IP>:<实例端口>（保持原行为，作兜底）
+ */
+function instanceOrigin(req, username, port) {
+  const { host, port: reqPort } = hostPort(req);
+  if (SUBDOMAIN_SUFFIX && (host === SUBDOMAIN_SUFFIX || host.endsWith("." + SUBDOMAIN_SUFFIX))) {
+    const p = reqPort && reqPort !== "80" ? ":" + reqPort : "";
+    return "http://" + subdomainOf(username) + p;
+  }
+  return "http://" + host + ":" + port;
+}
+
+/** 启动实例时要交给 dsh 的信任主机（Host/Origin 栅栏）*/
+function trustedHostsFor(req, username) {
+  const out = [];
+  if (SUBDOMAIN_SUFFIX) out.push(subdomainOf(username));
+  if (PUBLIC_IP) out.push(PUBLIC_IP);
+  const { host } = hostPort(req);
+  if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) out.push(host);
+  return [...new Set(out)];
+}
+
+/** 某账号工作区/会话里最后一次文件改动时间（判闲置）*/
+function lastActivityAt(username) {
+  const { dshHome, workspace } = instancePaths(username);
+  let newest = 0;
+  const visit = (dir, depth) => {
+    if (depth < 0) return;
+    let ents; try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of ents) {
+      const full = path.join(dir, e.name);
+      let st; try { st = fs.statSync(full); } catch { continue; }
+      if (st.mtimeMs > newest) newest = st.mtimeMs;
+      if (e.isDirectory()) visit(full, depth - 1);
+    }
+  };
+  visit(path.join(dshHome, "sessions"), 3);
+  visit(workspace, 2);
+  return newest;
+}
+
+/** 每分钟扫一遍：闲置太久就回收（工作区文件保留，下次点开约 5 秒回来）*/
+function sweepIdle() {
+  const now = Date.now();
+  let changed = false;
+  for (const [u, inst] of [...running]) {
+    if (!isAlive(inst.pid)) { running.delete(u); forgetInstance(u); changed = true; continue; }
+    const last = Math.max(inst.startedAt ?? 0, lastActivityAt(u));
+    if (now - last > IDLE_MINUTES * 60000) {
+      stopInstance(inst.pid); running.delete(u); forgetInstance(u); changed = true;
+      console.log("[instances] 闲置回收:", u, "(空闲约 " + Math.round((now - last) / 60000) + " 分钟)");
+    }
+  }
+  if (changed) syncRoutes(running);
+}
+setInterval(sweepIdle, 60000).unref();
+
+/** 会话文件里累计的 token 用量（按 mtime 缓存，只重解析变过的文件）*/
+const usageCache = new Map();
+function sessionUsage(file) {
+  let st; try { st = fs.statSync(file); } catch { return null; }
+  const hit = usageCache.get(file);
+  if (hit && hit.mtimeMs === st.mtimeMs) return hit;
+  let inTok = 0, outTok = 0;
+  try {
+    const { events } = parseEvents(decodeFrames(fs.readFileSync(file)));
+    for (const e of events) {
+      if (e.type !== "assistant/message") continue;
+      const u = e.data?.usage;
+      if (u) { inTok += u.inputTokens ?? 0; outTok += u.outputTokens ?? 0; }
+    }
+  } catch { return null; }
+  const rec = { mtimeMs: st.mtimeMs, in: inTok, out: outTok };
+  usageCache.set(file, rec);
+  return rec;
+}
+
+/** 某账号一共用了多少 token（给本人看，不打分不排名）*/
+function usageOf(username) {
+  const { dshHome } = instancePaths(username);
+  let inTok = 0, outTok = 0, sessions = 0;
+  const walk = (dir, depth) => {
+    if (depth < 0) return;
+    let ents; try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+    for (const e of ents) {
+      const full = path.join(dir, e.name);
+      if (e.isDirectory()) { walk(full, depth - 1); continue; }
+      if (!e.name.endsWith(".jsonl.zstd")) continue;
+      const u = sessionUsage(full);
+      if (u) { inTok += u.in; outTok += u.out; sessions++; }
+    }
+  };
+  walk(path.join(dshHome, "sessions"), 4);
+  return { in: inTok, out: outTok, total: inTok + outTok, sessions };
+}
+
 
 /** 从 cookie 解析当前登录用户（返回内部对象，含 passwordHash，别直接发出去）*/
 function currentUser(req) {
@@ -209,6 +336,47 @@ function json(res, code, body) {
   res.end(s);
 }
 
+/** 把 URL 里的相对路径钉回某账号的工作区内 —— 越界、隐藏文件一律拒绝（与 listFiles 的规矩一致）*/
+function safeWorkspacePath(user, rel) {
+  const base = workspaceDirOf(user);
+  const segs = String(rel ?? "").replace(/\\/g, "/").split("/");
+  if (!segs.length || segs.some((s) => !s || s.startsWith("."))) return null;
+  const full = path.resolve(base, segs.join("/"));
+  const back = path.relative(base, full);
+  if (!back || back.startsWith("..") || path.isAbsolute(back)) return null;
+  // 软链接要再查一次：工作区里放个指向外部的链接，就能把别人的文件读出来
+  let real, realBase;
+  try { realBase = fs.realpathSync(base); } catch { return full; }
+  try { real = fs.realpathSync(full); } catch { return full; }   // 不存在就原样返回，交给 stat 报 404
+  const rback = path.relative(realBase, real);
+  if (rback && (rback.startsWith("..") || path.isAbsolute(rback))) return null;
+  return real;
+}
+
+const IMAGE_EXT = new Set(["png", "jpg", "jpeg", "gif", "webp", "ico", "bmp", "avif", "svg"]);
+const MAX_TEXT = 1024 * 1024;   // 超过 1MB 不往浏览器塞，只给下载
+
+/** 按扩展名 + NUL 字节嗅探决定前端怎么渲染 */
+function kindOfFile(full) {
+  const ext = path.extname(full).slice(1).toLowerCase();
+  if (ext === "md" || ext === "markdown") return "markdown";
+  if (ext === "html" || ext === "htm") return "html";
+  if (IMAGE_EXT.has(ext)) return "image";
+  let head = Buffer.alloc(0);
+  try {
+    const fd = fs.openSync(full, "r");
+    const buf = Buffer.alloc(8192);
+    head = buf.subarray(0, fs.readSync(fd, buf, 0, 8192, 0));
+    fs.closeSync(fd);
+  } catch {}
+  if (head.includes(0)) return "binary";
+  return head.toString("utf8").includes("\uFFFD") ? "binary" : "text";
+}
+
+const MIME = { html: "text/html; charset=utf-8", htm: "text/html; charset=utf-8", md: "text/markdown; charset=utf-8",
+  svg: "image/svg+xml", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif",
+  webp: "image/webp", ico: "image/x-icon", bmp: "image/bmp", avif: "image/avif" };
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   try {
@@ -268,16 +436,67 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, loadUsers(USERS_FILE).users.map(publicUser));
     }
 
+    // ── 用量（自己的，不打分不排名）──
+    if (url.pathname === "/api/usage") {
+      return json(res, 200, { ...usageOf(me.username), idleMinutes: IDLE_MINUTES, max: MAX_INSTANCES });
+    }
+
+    // ── 管理端：看谁在跑、停实例、建账号 ──
+    if (url.pathname === "/api/admin/overview") {
+      if (me.role !== "admin") return json(res, 403, { error: "只有管理员能看" });
+      aliveRunning();
+      const users = loadUsers(USERS_FILE).users.map((u) => {
+        const inst = running.get(u.username);
+        const on = Boolean(inst && isAlive(inst.pid));
+        return {
+          username: u.username, displayName: u.displayName, role: u.role,
+          running: on, port: inst?.port ?? null, startedAt: inst?.startedAt ?? null,
+          idleMinutes: on ? Math.round((Date.now() - Math.max(inst.startedAt ?? 0, lastActivityAt(u.username))) / 60000) : null,
+          usage: usageOf(u.username),
+        };
+      });
+      return json(res, 200, { max: MAX_INSTANCES, idleMinutes: IDLE_MINUTES,
+        subdomain: SUBDOMAIN_SUFFIX || null, runningCount: running.size, users });
+    }
+
+    if (url.pathname === "/api/admin/stop" && req.method === "POST") {
+      if (me.role !== "admin") return json(res, 403, { error: "只有管理员能操作" });
+      const target = String(JSON.parse((await readBody(req)) || "{}").username ?? "");
+      const inst = running.get(target);
+      if (inst) { stopInstance(inst.pid); running.delete(target); forgetInstance(target); syncRoutes(running); }
+      return json(res, 200, { ok: true });
+    }
+
+    if (url.pathname === "/api/admin/user" && req.method === "POST") {
+      if (me.role !== "admin") return json(res, 403, { error: "只有管理员能建账号" });
+      const body = JSON.parse((await readBody(req)) || "{}");
+      const nu = String(body.username ?? "").trim();
+      const np = String(body.password ?? "");
+      const role = body.role === "admin" ? "admin" : "student";
+      if (!/^[a-zA-Z0-9_]{2,20}$/.test(nu)) return json(res, 400, { error: "用户名要 2~20 位，只能用字母、数字、下划线" });
+      if (np.length < 6) return json(res, 400, { error: "密码至少 6 位" });
+      const data = loadUsers(USERS_FILE);
+      if (findUser(data, nu)) return json(res, 409, { error: "这个用户名已经有人用了" });
+      data.users.push({
+        username: nu, displayName: String(body.displayName ?? nu), role,
+        passwordHash: hashPassword(np), createdAt: new Date().toISOString(),
+        instance: { kind: "managed", label: "未分配实例", status: "none" },
+      });
+      saveUsers(USERS_FILE, data);
+      return json(res, 200, { ok: true, user: { username: nu, role } });
+    }
+
     // ── 工作台实例：由平台按账号现场启动，不依赖任何手动起的进程 ──
     if (url.pathname === "/api/instance") {
-      const host = (req.headers.host ?? "127.0.0.1").split(":")[0];
+      const { host } = hostPort(req);
+      aliveRunning();
       const cur = running.get(me.username);
       if (cur && isAlive(cur.pid)) {
         return json(res, 200, {
-          managed: true, status: "running", port: cur.port,
-          // 用请求的 host 拼（同 host 才共享 cookie）；带 token 是为了第一次能自动登录
-          url: "http://" + host + ":" + cur.port + "/?token=" + cur.token,
-          hasToken: true,
+          managed: true, status: "running", port: cur.port, startedAt: cur.startedAt ?? null,
+          // 子域模式返回 <账号>.<suffix>；裸 IP 访问则退回旧的 IP:端口
+          url: instanceOrigin(req, me.username, cur.port) + "/?token=" + cur.token,
+          hasToken: true, max: MAX_INSTANCES, runningCount: running.size, idleMinutes: IDLE_MINUTES,
         });
       }
       const cfg = me.instance ?? {};
@@ -285,21 +504,30 @@ const server = http.createServer(async (req, res) => {
         return json(res, 200, { managed: false, status: "running", port: cfg.port,
           url: "http://" + host + ":" + cfg.port + "/", hasToken: false, label: cfg.label });
       }
-      return json(res, 200, { managed: true, status: "stopped", url: null });
+      return json(res, 200, { managed: true, status: "stopped", url: null,
+        max: MAX_INSTANCES, runningCount: running.size, idleMinutes: IDLE_MINUTES });
     }
 
     if (url.pathname === "/api/instance/start" && req.method === "POST") {
-      // 地址必须按「访问者用的 Host」拼，不能用实例自己报的 127.0.0.1 ——
-      // 否则手机/别的电脑上点「打开工作台」，iframe 会指向访问者自己的机器（真踩过）。
-      const host = (req.headers.host ?? "127.0.0.1").split(":")[0];
+      // 地址按「访问者用的 Host」拼：子域模式给 <账号>.<suffix>（同一个标准端口，
+      // 手机不再依赖 3100-3199 是否放行）；裸 IP 访问则退回旧的 IP:端口。
+      aliveRunning();
       const cur = running.get(me.username);
-      if (cur && isAlive(cur.pid)) return json(res, 200, { status: "running", port: cur.port,
-        url: "http://" + host + ":" + cur.port + "/?token=" + cur.token, hasToken: true, managed: true, already: true });
+      const mine = cur && isAlive(cur.pid);
+      if (!mine && running.size >= MAX_INSTANCES) {
+        return json(res, 429, { error: "现在满员了（最多 " + MAX_INSTANCES + " 个工作台同时在线）。请稍后再开，或让先开的同学点「关掉工作台」。" });
+      }
+      if (mine) return json(res, 200, { status: "running", port: cur.port,
+        url: instanceOrigin(req, me.username, cur.port) + "/?token=" + cur.token, hasToken: true, managed: true, already: true });
       try {
-        const inst = await startInstance(me.username, { workspaceDir: me.instance?.workspaceDir });
+        const inst = await startInstance(me.username, {
+          workspaceDir: me.instance?.workspaceDir,
+          trustedHosts: trustedHostsFor(req, me.username),
+        });
         running.set(me.username, inst);
+        syncRoutes(running);   // 刷新 nginx 路由表（非子域模式是 no-op）
         return json(res, 200, { status: "running", port: inst.port,
-          url: "http://" + host + ":" + inst.port + "/?token=" + inst.token, hasToken: true, managed: true, fresh: inst.fresh });
+          url: instanceOrigin(req, me.username, inst.port) + "/?token=" + inst.token, hasToken: true, managed: true, fresh: inst.fresh });
       } catch (e) {
         return json(res, 500, { error: String(e.message ?? e) });
       }
@@ -309,7 +537,39 @@ const server = http.createServer(async (req, res) => {
       const cur = running.get(me.username);
       if (cur) { stopInstance(cur.pid); running.delete(me.username); }
       forgetInstance(me.username);
+      syncRoutes(running);
       return json(res, 200, { status: "stopped" });
+    }
+
+    // ── 看工作区里某个文件的内容（只读）──
+    if (url.pathname === "/api/workspace/file") {
+      const full = safeWorkspacePath(me, url.searchParams.get("path"));
+      if (!full) return json(res, 400, { error: "路径不合法" });
+      let st; try { st = fs.statSync(full); } catch { return json(res, 404, { error: "文件不存在" }); }
+      if (st.isDirectory()) return json(res, 400, { error: "这是一个文件夹" });
+      const kind = kindOfFile(full);
+      const head = { name: path.basename(full), size: st.size, mtime: st.mtimeMs, kind };
+      if (kind !== "markdown" && kind !== "html" && kind !== "text") return json(res, 200, { ...head, tooBig: false, text: null });
+      if (st.size > MAX_TEXT) return json(res, 200, { ...head, tooBig: true, text: null });
+      try { return json(res, 200, { ...head, tooBig: false, text: fs.readFileSync(full, "utf8") }); }
+      catch (e) { return json(res, 500, { error: String(e.message ?? e) }); }
+    }
+
+    // ── 原始字节：给 HTML 的 iframe 和图片的 img 用 ──
+    if (url.pathname === "/api/workspace/raw") {
+      const full = safeWorkspacePath(me, url.searchParams.get("path"));
+      if (!full) return json(res, 400, { error: "路径不合法" });
+      let st; try { st = fs.statSync(full); } catch { return json(res, 404, { error: "文件不存在" }); }
+      if (st.isDirectory()) return json(res, 400, { error: "这是一个文件夹" });
+      const ext = path.extname(full).slice(1).toLowerCase();
+      res.writeHead(200, {
+        "content-type": MIME[ext] ?? "application/octet-stream",
+        "content-length": st.size,
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff",
+        "content-security-policy": "sandbox allow-scripts",   // 双保险：HTML/SVG 即便被直接打开也进不了平台上下文
+      });
+      return res.end(fs.readFileSync(full));
     }
 
     // ── 往工作区上传文件（"把文件放到服务器上"）──

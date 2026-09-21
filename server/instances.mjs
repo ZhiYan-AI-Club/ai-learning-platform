@@ -180,18 +180,26 @@ export function seedConfig(dshHome) {
   }
 }
 
-/** 启动一台实例；返回 { pid, port, token, url } */
+/**
+ * 启动一台实例；返回 { pid, port, token, url }。
+ *
+ * opts.port         指定端口（被占则自动改挑）
+ * opts.trustedHosts 额外信任的 authority（dsh 的 /api 有 Host/Origin 栅栏，
+ *                   经 nginx 子域名转发时必须把该子域名加进来，否则 403）
+ */
 export function start(username, opts = {}) {
   return new Promise(async (resolve, reject) => {
     const { dshHome, workspace } = paths(username, opts.workspaceDir);
     fs.mkdirSync(workspace, { recursive: true });
     seedConfig(dshHome);
     seedWorkspace(dshHome, workspace, !opts.workspaceDir);   // 预置工作区登记（用户指定的目录里不放任何东西）
-    const port = await pickPort();
+    const port = opts.port && await portFree(opts.port) ? opts.port : await pickPort();
     const fresh = !fs.existsSync(path.join(dshHome, "profiles", username, "package.json"));
     const args = ["--profile", username];
     if (fresh) args.push("--from-default-profile", "web");
     args.push("--patch", writeSkinPatch(paths(username).dir));   // 平台皮肤
+    // 每个信任项单独给一个 --trusted-host（该 flag 是可变参数；这样写不会被后面的选项吃掉）
+    for (const h of opts.trustedHosts ?? []) args.push("--trusted-host", String(h));
     args.push("--no-open", "--port", String(port));
 
     const child = spawn("dsh", args, {
@@ -209,8 +217,9 @@ export function start(username, opts = {}) {
       const m = buf.match(/token=([A-Za-z0-9_-]+)/);
       if (m) {
         clearTimeout(timer);
-        rememberInstance({ username, pid: child.pid, port, startedAt: Date.now() });
-        resolve({ pid: child.pid, port, token: m[1], url: "http://127.0.0.1:" + port + "/?token=" + m[1], fresh });
+        const startedAt = Date.now();
+        rememberInstance({ username, pid: child.pid, port, startedAt });
+        resolve({ pid: child.pid, port, token: m[1], url: "http://127.0.0.1:" + port + "/?token=" + m[1], fresh, startedAt });
       }
     };
     child.stdout.on("data", onData);

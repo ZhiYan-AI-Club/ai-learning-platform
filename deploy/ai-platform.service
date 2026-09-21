@@ -21,6 +21,18 @@ Environment=HOME=/home/aiplatform
 Environment=PORT=9000
 # 实例数据（每人的 dsh-home + workspace）。要换大盘就改这一行。
 Environment=AI_PLATFORM_INSTANCES_DIR=/opt/ai-platform/data/instances
+# ── 配额：内存是唯一的硬约束（4GB ≈ 同时 4 个实例）──
+Environment=MAX_INSTANCES=4
+# 闲置回收：这么久没有文件活动就自动关掉实例（工作区文件保留，再点开约 5 秒回来）
+Environment=IDLE_MINUTES=20
+# ── 工作台对外方式：<账号>.子域 + 标准端口（手机不再依赖 3100-3199）──
+# 子域后缀由 install.sh 按公网 IP 生成（sslip.io 免费通配解析）
+Environment=PLATFORM_SUBDOMAIN_SUFFIX=__SUFFIX__
+Environment=PLATFORM_PUBLIC_IP=__PUBLIC_IP__
+Environment=NGINX_ROUTES_FILE=/opt/ai-platform/nginx/instances.d/instances.conf
+# 平台用 sudo 触发 nginx 重载（sudoers 里只放这一条命令）
+Environment=NGINX_RELOAD_CMD=sudo __NGINX_BIN__ -s reload
+Environment=NGINX_INSTANCE_LISTEN=80
 # 模型密钥从环境文件读，不要写进 unit（unit 会被看到、也容易进 git）
 EnvironmentFile=-/etc/ai-platform.env
 ExecStart=/usr/bin/env node /opt/ai-platform/server/app.mjs
