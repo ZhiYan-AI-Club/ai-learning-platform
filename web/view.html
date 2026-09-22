@@ -109,10 +109,10 @@
       return;
     }
     if (j.kind === "markdown") {
-      box.innerHTML = "<div class=\"md\">" + DOMPurify.sanitize(marked.parse(String(j.text ?? ""))) + "</div>";
+      box.innerHTML = "<div class=\"md\">" + DOMPurify.sanitize(marked.parse(String(j.text || ""))) + "</div>";
       return;
     }
-    let t = String(j.text ?? "");
+    let t = String(j.text || "");
     if (/\.json$/i.test(j.name)) { try { t = JSON.stringify(JSON.parse(t), null, 2); } catch (e) {} }
     box.innerHTML = "<pre class=\"code\">" + esc(t) + "</pre>";
   }
