@@ -31,7 +31,8 @@ Environment=PLATFORM_SUBDOMAIN_SUFFIX=__SUFFIX__
 Environment=PLATFORM_PUBLIC_IP=__PUBLIC_IP__
 Environment=NGINX_ROUTES_FILE=/opt/ai-platform/nginx/instances.d/instances.conf
 # 平台用 sudo 触发 nginx 重载（sudoers 里只放这一条命令）
-Environment=NGINX_RELOAD_CMD=sudo __NGINX_BIN__ -s reload
+# 注意：带空格的值必须加引号，否则 systemd 按空格拆成多个赋值，值会被截成 "sudo"（真踩过）
+Environment="NGINX_RELOAD_CMD=sudo __NGINX_BIN__ -s reload"
 Environment=NGINX_INSTANCE_LISTEN=80
 # 模型密钥从环境文件读，不要写进 unit（unit 会被看到、也容易进 git）
 EnvironmentFile=-/etc/ai-platform.env
