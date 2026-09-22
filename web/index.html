@@ -75,7 +75,7 @@
   .wsbar{display:flex;align-items:center;gap:14px;padding:12px 18px;border-bottom:1px solid var(--line)}
 
   /* 登录 */
-  .overlay{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;z-index:10}
+  .overlay{position:fixed;top:0;left:0;right:0;bottom:0;background:var(--bg);display:flex;align-items:center;justify-content:center;z-index:30}
   .login{width:352px;background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:34px 30px}
   .login h1{font-size:19px;font-weight:500;margin:0 0 6px;letter-spacing:.02em}
   .login p{margin:0 0 26px;color:var(--ink-4);font-size:13.5px}
@@ -112,8 +112,9 @@
 </style>
 </head>
 <body>
+<noscript><div style="position:fixed;top:0;left:0;right:0;bottom:0;background:#0a0c11;color:#e8ecf3;display:flex;align-items:center;justify-content:center;z-index:99;padding:24px;text-align:center;font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">这个页面需要开启 JavaScript 才能登录。<br>如果你是在微信里打开的，请点右上角「…」→「在浏览器打开」再试一次。</div></noscript>
 
-<div class="shell" id="app">
+<div class="shell hide" id="app">
   <header>
     <div class="brand">零基础 AI 学习平台 · <b>你的 AI 工作台</b></div>
     <div class="sp"></div>
@@ -166,7 +167,7 @@
   </form>
 </div>
 
-<div id="wsView" class="hide" style="position:fixed;inset:0;background:var(--bg);z-index:20;display:flex;flex-direction:column">
+<div id="wsView" class="hide" style="position:fixed;top:0;left:0;right:0;bottom:0;background:var(--bg);z-index:20;display:flex;flex-direction:column">
   <div class="wsbar">
     <button class="btn ghost" id="wsBack">返回</button>
     <b style="font-size:14px;font-weight:500">我的工作台</b>
@@ -252,9 +253,9 @@ async function loadInstance() {
 async function loadOverview() {
   try {
     const o = await (await fetch("/api/overview")).json();
-    $("#nFiles").textContent = o.workspace?.files ?? 0;
-    $("#nReports").textContent = o.reports ?? 0;
-    $("#nSessions").textContent = o.sessions ?? 0;
+    $("#nFiles").textContent = (o.workspace && o.workspace.files) || 0;
+    $("#nReports").textContent = o.reports || 0;
+    $("#nSessions").textContent = o.sessions || 0;
   } catch (e) {}
 }
 
@@ -262,7 +263,7 @@ async function loadFiles() {
   const box = $("#fileList");
   try {
     const j = await (await fetch("/api/workspace/files")).json();
-    const files = j.files ?? [];
+    const files = j.files || [];
     if (!files.length) { box.innerHTML = "<div class=\"empty\">还没有文件 —— 在工作台里让 AI 做出点东西，这里就会出现。</div>"; return; }
     box.innerHTML = files.slice(0, 40).map((f) =>
       "<div class=\"file" + (f.dir ? "" : " can") + "\"" + (f.dir ? "" : " data-path=\"" + encodeURIComponent(f.name) + "\"") + ">" +
@@ -359,9 +360,16 @@ $("#loginForm").onsubmit = async (e) => {
 };
 
 (async () => {
-  try { const j = await (await fetch("/api/me")).json(); if (j.user) return enter(j.user); } catch (e) {}
+  // 兜底：网络或服务异常时，绝不能停在"看着像主页、其实什么都点不动"的状态
+  const t = setTimeout(() => showLogin("网络有点慢，请刷新页面再试一次"), 15000);
+  try {
+    const j = await (await fetch("/api/me")).json();
+    if (j.user) { clearTimeout(t); return enter(j.user); }
+  } catch (e) {}
+  clearTimeout(t);
   showLogin("");
-})();
+})().catch(() => showLogin("页面出错了，请刷新重试"));
+
 </script>
 </body>
 </html>
