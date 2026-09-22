@@ -38,6 +38,15 @@ function cleanUserText(s) {
 /** 工具参数里装的是整段代码；只提取"要干什么"，不搬代码 */
 function toolIntent(args) {
   let o; try { o = JSON.parse(args); } catch { return oneLine(args, 70); }
+  const base = (v) => path.basename(String(v ?? ""));
+  // 常见工具：按参数形状认出来，直接说人话（别把原始 JSON 塞进记录里）
+  if (Array.isArray(o.todos)) return "记下待办 " + o.todos.length + " 条";
+  if (o.file_path && typeof o.content === "string" && o.new_string === undefined && o.old_string === undefined) {
+    return "写文件 " + base(o.file_path) + "（" + o.content.length + " 字）";
+  }
+  if (o.file_path && (o.old_string !== undefined || o.new_string !== undefined)) return "改文件 " + base(o.file_path);
+  if (o.pattern !== undefined) return "搜索「" + oneLine(o.pattern, 30) + "」";
+  if (o.file_path && !o.content) return "读文件 " + base(o.file_path);
   const code = o.code ?? o.command ?? "";
   if (!code) return oneLine(args, 70);
   const m = code.match(/tools\.(\w+)\(\s*\{?\s*([^\n]{0,90})/);
@@ -130,38 +139,54 @@ export function groupTurns(events) {
 /** 按预算渲染；超预算就逐级降级 */
 export function render(turns, stats, budget) {
   const head = [
-    "# 会话骨架",
+    "# 这次协作的经过（线索是「你说的话」）",
     "",
-    "- 标题：" + (stats.title || "(无)"),
-    "- 轮次：" + turns.length + " ｜ 用户消息 " + stats.userMsgs + " ｜ AI 消息 " + stats.aiMsgs,
-    "- 内部动作：" + Object.entries(stats.inner).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + "×" + v).join(" / "),
-    "- 工具调用：" + stats.toolCalls + " 次 —— " +
-      Object.entries(stats.tools).sort((a, b) => b[1] - a[1]).map(([k, v]) => k + "×" + v).join(" / "),
-    "- Token：输入 " + stats.usage.in.toLocaleString() + " ｜ 输出 " + stats.usage.out.toLocaleString(),
-    "- 工具报错：" + stats.toolErrors + " 次",
-    "- 交付物 " + stats.deliverables.length + " 个：" + stats.deliverables.map((p) => path.basename(p)).join("、"),
+    "- 一共 " + turns.length + " 段 ｜ 你开口 " + stats.userMsgs + " 次 ｜ AI 自己动手 " + stats.toolCalls + " 步",
+    "- 做出东西：" + (stats.deliverables.length ? stats.deliverables.map((p) => path.basename(p)).join("、") : "（没有落成文件）"),
+    (stats.first && stats.last ? "- 时间：从 " + clock(stats.first) + " 到 " + clock(stats.last) : "- 时间：记录里看不出"),
     "",
-    "## 时间线",
+    "> 下面**以你说的话为线索**：每说一句，就跟一段「AI 照着做了什么」。",
     "",
   ].join("\n");
 
   // 降级档位：[用户消息上限, AI 消息上限, 是否保留工具结果详情]
   const levels = [[800, 700, true], [600, 400, true], [400, 250, false], [250, 120, false], [120, 60, false]];
+  let spoke = 0;   // 数"你第几次开口"
 
   for (let li = 0; li < levels.length; li++) {
     const [uMax, aMax, keepResult] = levels[li];
     const body = turns.map((tn) => {
-      const lines = ["### " + clock(tn.time)];
-      for (const it of tn.items) {
-        if (it.k === "user") lines.push("**用户**：" + oneLine(it.text, uMax));
-        else if (it.k === "ai") { if (aMax > 0) lines.push("**AI**：" + oneLine(it.text, aMax)); }
-        else if (it.k === "tool") {
-          if (aMax === 0) continue;   // 最后一档只留用户说了什么
-          const r = it.result;
-          const rTxt = r ? (r.err ? "❌" : "✅") + (keepResult ? " " + r.head : " (" + r.len + "字)") : "";
-          lines.push("  - " + oneLine(it.args, 110) + " " + rTxt);
-        } else if (it.k === "deliver") lines.push("  - 交付 " + it.path + (it.desc ? "（" + it.desc + "）" : ""));
+      const lines = [];
+      const users = tn.items.filter((it) => it.k === "user");
+      if (users.length) {
+        spoke++;
+        lines.push("### 第 " + spoke + " 次开口 ｜ " + clock(tn.time));
+        for (const u of users) lines.push("**你说**：" + oneLine(u.text, uMax));
+      } else {
+        lines.push("### " + clock(tn.time) + " ｜ 这一段你没说话，AI 自己继续");
       }
+      const steps = [];
+      let aiSaid = "";
+      for (const it of tn.items) {
+        if (it.k === "ai") { if (aMax > 0 && String(it.text || "").trim()) aiSaid = oneLine(it.text, aMax); }
+        else if (it.k === "tool") {
+          if (aMax === 0) continue;   // 最后一档只留你说了什么
+          const r = it.result;
+          // 写文件/改文件/记待办/读文件/搜索 这类，结果是英文样板（"The file … updated"），
+          // 对复盘没用；只有"跑命令"的输出才保留（里面常有真正的证据，如"升级次数: 0"）
+          const noisy = /^(写文件|改文件|记下待办|读文件|搜索)/.test(String(it.args));
+          const detail = r && keepResult && !noisy ? " " + r.head : "";
+          const rTxt = r ? (r.err ? "❌ 失败" : "✅") + detail : "";
+          steps.push(oneLine(it.args, 100) + " " + rTxt);
+        } else if (it.k === "deliver") steps.push("交付 " + it.path + (it.desc ? "（" + it.desc + "）" : ""));
+      }
+      if (steps.length) {
+        lines.push("**AI 接着做了 " + steps.length + " 步**：");
+        steps.forEach((s, i) => lines.push("  " + (i + 1) + ". " + s));
+      } else {
+        lines.push("**AI 只回话，没动手。**");
+      }
+      if (aiSaid) lines.push("**AI 说**：" + aiSaid);
       return lines.join("\n");
     }).join("\n\n");
     const out = head + body;
@@ -195,44 +220,46 @@ export function render(turns, stats, budget) {
 /** 把压缩上下文包成一份可直接投喂的复盘任务书 */
 export function buildPrompt(context, stats) {
   return [
-    "# 任务：复盘一次「与 AI 协作」的过程",
+    "# 任务：给这位学生写一份「这次和 AI 协作」的复盘",
     "",
-    "你看到的是一份**压缩后的会话骨架**（原文约 3.5MB 的事件流，已压到几十 KB）。",
-    "请基于它产出一份结构化复盘。",
+    "读的人是**这位学生本人**。唯一目的：让他下次和 AI 配合时更省事、更有掌控感。",
+    "所以整篇的主语必须是「**你**」——AI 做了什么，只是「你的指令产生了什么结果」的证据。",
     "",
     "## 硬性要求",
-    "1. **不要编造**骨架里没有的内容；不确定的地方明说「骨架里看不出」。",
-    "2. **绝对不要出现技术词**：不写 token、工具调用、会话、压缩、骨架、轮次、模型、prompt 这类词。",
-    "   该说「你问了几句话」「花了几分钟」「做出来了什么」。",
-    "3. **不打分、不排名、不评等级**（这是明确约定）。",
-    "4. **多用符号和表格**：让人扫一眼就抓到重点。鼓励用 🎯 📊 🪜 ⚠️ 💡 🚀 ✅ 📁 ⏱️ 这些符号。",
-    "5. 中文，短句，Markdown。像坐在同学旁边、指着屏幕跟他讲一遍。",
-    "6. **骨架是按时间顺序排的，结尾就是最近刚发生的事** —— 必须把它写进「一步步是怎么走的」最后一步、",
-    "   「整体情况」和「一路走来的轨迹」里。**只讲开头、把最近的漏掉，是最严重的错误。**",
+    "1. **不要编造**；记录里看不出来的，就说「记录里看不出」。",
+    "2. **绝对不要出现技术词**：不写 token、工具调用、会话、骨架、轮次、模型、prompt、脚本语言名。",
+    "   该说「你说了一句话」「AI 动手改了 3 次」「花了约 3 分钟」。",
+    "3. **不打分、不排名、不评等级**。",
+    "4. **多用符号和表格**，让人扫一眼就抓到重点。",
+    "5. 中文、短句、Markdown。像坐在同学旁边，指着屏幕跟他讲一遍。",
+    "6. **归功要分清**：AI 自己完成的事，不能写成你的功劳；反过来，你说得清楚、或及时纠偏，一定要点出来。",
+    "7. **如果你几乎没参与**（只给了一句方向就放手），不要硬夸。如实写「这次你只在开头说了一句，后面都是 AI 自己跑的」，",
+    "   然后给「下次怎么参与」的具体动作。**如实 > 好听。**",
+    "8. 记录按时间顺序排；结尾就是最近发生的事，漏掉它是最严重的错误。",
     "",
     "## 输出结构（标题照抄，符号不要改）",
-    "### 🎯 这次做了什么",
-    "一句话说清（不超过 40 字）。",
-    "### 📊 整体情况",
-    "一个表格，四列：花了多久 / 说了几句话 / 中间卡了几次 / 做出了什么。",
-    "最后一栏列出做出来的东西的名字（用 📁 标出来）。",
-    "### 🪜 一步步是怎么走的",
-    "按先后写 3~6 步。每步用状态符号开头：🟢 顺利 / 🟡 绕了一下 / 🔴 卡住过。",
-    "每步三小段：**想做什么** → **怎么做的** → **结果**（每段一句话）。",
-    "### ⚠️ 卡住的地方",
-    "只写真的卡过的；一次都没卡就写「这次很顺，没卡住」。",
-    "每条写清：卡在哪 → 后来怎么绕过去的。",
-    "### 💡 做得好的地方",
-    "3 条，每条一句话，能从记录里找到依据（比如「一开始就把要求说清楚了」）。",
-    "### 🚀 下次可以试试",
-    "2 条，写成「下次遇到 X 就 Y」这样的句子。",
+    "### 🎯 这次你做成了什么",
+    "一句话，不超过 40 字，主语是「你」。",
+    "### 🧭 你和 AI 是怎么配合的",
+    "按时间写，每一步三小段：**你说了什么**（引用你的原话）→ **AI 做了什么**（压成一句）→ **结果**。",
+    "3~6 步。每步用状态符号开头：🟢 顺利 / 🟡 绕了一下 / 🔴 卡住过。",
+    "### 🔀 你拍板的地方",
+    "你定方向、喊停、纠偏、加要求的地方，逐条列。",
+    "如果你全程没介入，就写：「这次你只在开头给了一句方向，后面都是 AI 自己跑完的」——并说清这带来的好处和代价。",
+    "### 🧱 卡住的地方",
+    "卡在哪 → **是谁、怎么把它拉回来的**（你出手了，还是 AI 自己解决的）。",
+    "一次都没卡就写「这次很顺，没卡住」。",
+    "### 💡 你做得好的协作动作",
+    "2~3 条，每条必须能**引用你的原话或你的动作**作依据（例如「你说清了要给谁玩」）。",
+    "如果找不到依据，不要硬凑；直接写「这次你的话太少，还看不出你的判断」，再给一条下次马上能用的动作。",
+    "### 🚀 下次换个说法",
+    "2 条，写成「下次别只说 X，试着说 Y」。X 用你这次的原话，Y 给一句可以直接照抄的话。",
     "",
     "---",
     "",
-    "<会话骨架>",
+    "<这次协作的记录>",
     context,
-    "</会话骨架>",
-  ].join("\n");
+ ].join("\n");
 }
 // ── CLI ──────────────────────────────────────────────────────
 if (path.resolve(process.argv[1] ?? "") === (await import("node:url")).fileURLToPath(import.meta.url)) {

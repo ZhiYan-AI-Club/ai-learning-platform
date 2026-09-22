@@ -308,7 +308,8 @@ async function runAnalyze(key, root) {
   const { turns, stats } = groupTurns(events);
   const ctx = render(turns, stats, 60000);
   job.progress = "AI 分析中（骨架 " + (ctx.chars / 1024).toFixed(0) + "KB）";
-  const report = await callLLM(buildPrompt(ctx.text, stats));
+  const report = await callLLM(buildPrompt(ctx.text, stats),
+    "你是一位带零基础学生入门 AI 的教练。整篇复盘的主语是「这位学生」，AI 的动作只作为「学生的指令产生了什么结果」的证据。只依据给定记录下结论，不编造、不打分。");
   fs.mkdirSync(RECAP_DIR, { recursive: true });
   fs.writeFileSync(path.join(RECAP_DIR, meta.session + ".recap.md"), report);
   job.status = "done";
