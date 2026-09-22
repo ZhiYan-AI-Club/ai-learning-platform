@@ -26,7 +26,15 @@ import { groupTurns, render, buildPrompt } from "../tools/dsh-session-recap.mjs"
 import { buildProfilePrompt } from "../tools/dsh-profile.mjs";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const SESSIONS_ROOT = path.join(os.homedir(), ".dsh", "sessions");
+const SESSIONS_ROOT = path.join(os.homedir(), ".dsh", "sessions");   // 仅兜底/兼容
+/**
+ * 某账号的会话目录 = 它自己那台实例的 dsh-home 里。
+ * 不能用平台自己家的 ~/.dsh/sessions —— 多账号下那会串号，而且服务器上它是 root 权限读不到。
+ */
+function sessionsRootOf(user) {
+  const name = typeof user === "string" ? user : user?.username;
+  return name ? path.join(INSTANCES_ROOT, name, "dsh-home", "sessions") : SESSIONS_ROOT;
+}
 const RECAP_DIR = path.join(ROOT, "data", "derived");
 const PORT = Number(process.env.PORT ?? 9000);
 const USERS_FILE = path.join(ROOT, "data", "platform", "users.json");
@@ -202,6 +210,8 @@ const LLM_MODEL = process.env.LLM_MODEL ?? "deepseek-chat";
 
 /** 从 dsh 凭据文件里取 key（只在内存里用，不落盘、不打日志）*/
 function apiKey() {
+  // 优先环境变量（systemd 的 /etc/ai-platform.env 里就有）；读不到再退回凭据文件
+  if (process.env.DEEPSEEK_API_KEY) return String(process.env.DEEPSEEK_API_KEY).trim();
   const f = path.join(os.homedir(), ".dsh", ".credentials.yaml");
   const m = fs.readFileSync(f, "utf8").match(/DEEPSEEK_API_KEY:\s*(\S+)/);
   if (!m) throw new Error("找不到 DEEPSEEK_API_KEY");
@@ -220,16 +230,23 @@ function readHead(file) {
   } catch { return null; }
 }
 
-/** 列出所有项目与会话 */
-function listSessions() {
+/** 列出某个会话目录下的所有会话（目录读不了 = 当作没有，不要 500）*/
+function listSessions(root) {
   const out = [];
-  for (const proj of fs.readdirSync(SESSIONS_ROOT)) {
-    const projDir = path.join(SESSIONS_ROOT, proj);
-    if (!fs.statSync(projDir).isDirectory()) continue;
-    for (const sess of fs.readdirSync(projDir)) {
+  let projects = [];
+  try { projects = fs.readdirSync(root); } catch { return out; }
+  for (const proj of projects) {
+    const projDir = path.join(root, proj);
+    let isDir = false; try { isDir = fs.statSync(projDir).isDirectory(); } catch {}
+    if (!isDir) continue;
+    let sessions = [];
+    try { sessions = fs.readdirSync(projDir); } catch { continue; }
+    for (const sess of sessions) {
       const sessDir = path.join(projDir, sess);
-      if (!fs.statSync(sessDir).isDirectory()) continue;
-      const file = fs.readdirSync(sessDir).find((f) => f.endsWith(".jsonl.zstd"));
+      let sIsDir = false; try { sIsDir = fs.statSync(sessDir).isDirectory(); } catch {}
+      if (!sIsDir) continue;
+      let file = null;
+      try { file = fs.readdirSync(sessDir).find((f) => f.endsWith(".jsonl.zstd")); } catch { continue; }
       if (!file) continue;
       const full = path.join(sessDir, file);
       const st = fs.statSync(full);
@@ -249,11 +266,11 @@ function listSessions() {
   return out.sort((a, b) => b.mtime - a.mtime);
 }
 
-function resolveSession(key) {
+function resolveSession(key, root) {
   // 防路径穿越：只允许出现在 listSessions 结果里的 key
-  const hit = listSessions().find((s) => s.id === key);
+  const hit = listSessions(root).find((s) => s.id === key);
   if (!hit) throw new Error("未知会话: " + key);
-  const dir = path.join(SESSIONS_ROOT, key);
+  const dir = path.join(root, key);
   const file = fs.readdirSync(dir).find((f) => f.endsWith(".jsonl.zstd"));
   return { file: path.join(dir, file), meta: hit };
 }
@@ -281,8 +298,8 @@ async function callLLM(prompt, system) {
 const jobs = new Map();
 let jobSeq = 0;
 
-async function runAnalyze(key) {
-  const { file, meta } = resolveSession(key);
+async function runAnalyze(key, root) {
+  const { file, meta } = resolveSession(key, root);
   const job = jobs.get(key);
   const raw = fs.readFileSync(file);
   job.progress = "解压会话（" + (raw.length / 1024 / 1024).toFixed(1) + "MB）";
@@ -303,7 +320,8 @@ async function runAnalyze(key) {
 /** 跨多次协作，画一张 AI 协作能力画像（不打分不排名，只给特征 + 证据）*/
 async function runProfile(username, workspaceDir) {
   const job = jobs.get("profile:" + username);
-  let list = listSessions().filter((s) => s.bytes > 50 * 1024);   // 太小的空会话不进画像
+  const root = sessionsRootOf(username);
+  let list = listSessions(root).filter((s) => s.bytes > 50 * 1024);   // 太小的空会话不进画像
   // 多账号时只看自己目录下的记录，避免串号；筛不出就退回全部（单机场景）
   const scoped = workspaceDir ? list.filter((s) => s.cwd && s.cwd.startsWith(workspaceDir)) : [];
   if (scoped.length) list = scoped;
@@ -313,7 +331,7 @@ async function runProfile(username, workspaceDir) {
   const items = [];
   for (let i = 0; i < picked.length; i++) {
     const s = picked[i];
-    const { file, meta } = resolveSession(s.id);
+    const { file, meta } = resolveSession(s.id, root);
     const raw = fs.readFileSync(file);
     const { events } = parseEvents(decodeFrames(raw));
     const { turns, stats } = groupTurns(events);
@@ -603,9 +621,8 @@ const server = http.createServer(async (req, res) => {
       const dir = workspaceDirOf(me);
       const files = listFiles(dir, 3);
       const real = files.filter((f) => !f.dir);
-      const sessions = listSessions();
-      let reports = 0;
-      try { reports = fs.readdirSync(RECAP_DIR).filter((f) => f.endsWith(".recap.md")).length; } catch {}
+      const sessions = listSessions(sessionsRootOf(me));
+      const reports = sessions.filter((s) => s.report).length;
       return json(res, 200, {
         workspace: { dir, files: real.length, bytes: real.reduce((s, f) => s + f.size, 0) },
         sessions: sessions.length,
@@ -658,11 +675,11 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { status: "running", progress: "排队中" });
     }
 
-    if (url.pathname === "/api/sessions") return json(res, 200, listSessions());
+    if (url.pathname === "/api/sessions") return json(res, 200, listSessions(sessionsRootOf(me)));
 
     if (url.pathname === "/api/report") {
       const key = url.searchParams.get("id") ?? "";
-      const { meta } = resolveSession(key);
+      const { meta } = resolveSession(key, sessionsRootOf(me));
       const f = path.join(RECAP_DIR, meta.session + ".recap.md");
       if (!fs.existsSync(f)) return json(res, 404, { error: "还没有报告" });
       return json(res, 200, { report: fs.readFileSync(f, "utf8") });
@@ -673,7 +690,7 @@ const server = http.createServer(async (req, res) => {
       if (!key) return json(res, 400, { error: "缺少 id" });
       if (jobs.get(key)?.status === "running") return json(res, 200, { status: "running", progress: jobs.get(key).progress });
       jobs.set(key, { id: ++jobSeq, status: "running", progress: "排队中" });
-      runAnalyze(key).catch((e) => { const j = jobs.get(key); j.status = "error"; j.error = String(e.message ?? e); });
+      runAnalyze(key, sessionsRootOf(me)).catch((e) => { const j = jobs.get(key); j.status = "error"; j.error = String(e.message ?? e); });
       return json(res, 200, { status: "running", progress: "排队中" });
     }
 

@@ -132,6 +132,8 @@ version: 1
 refs:
   DEEPSEEK_API_KEY: $MODEL_API_KEY
 YAML
+  # 属主必须是服务用户：脚本是 root 跑的，不 chown 的话 aiplatform 读不到自己的配置（真踩过）
+  chown -R "$SERVICE_USER:$SERVICE_USER" "$DSH_HOME_DIR"
   chmod 700 "$DSH_HOME_DIR"; chmod 600 "$DSH_HOME_DIR/.credentials.yaml"
 fi
 ok "settings.yaml + .credentials.yaml（密钥只在这台机器上，别提交、别外传）"
