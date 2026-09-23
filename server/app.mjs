@@ -411,6 +411,13 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === "/api/me") {
       const u = currentUser(req);
+      if (u) {
+        // 顺手把登录态补成"平台子域共用"的：老用户手里只有单主机 cookie，
+        // 不补的话他打开工作台子域会被要求重新登录一次。
+        const t = signSession({ u: u.username, exp: Date.now() + SESSION_MS }, SECRET);
+        res.setHeader("set-cookie", SESSION_COOKIE + "=" + encodeURIComponent(t) +
+          "; Path=/; HttpOnly; SameSite=Lax; Max-Age=" + Math.floor(SESSION_MS / 1000) + COOKIE_DOMAIN);
+      }
       return json(res, 200, { user: publicUser(u) });
     }
     if (url.pathname === "/api/login" && req.method === "POST") {
