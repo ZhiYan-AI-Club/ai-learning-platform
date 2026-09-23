@@ -37,7 +37,42 @@ export const INSTANCES_ROOT = process.env.AI_PLATFORM_INSTANCES_DIR
 function writeSkinPatch(dir) {
   const patchFile = path.join(dir, "skin.patch.yml");
   const skin = "file://" + encodeURI(path.join(REPO, "packages", "platform-skin", "plugins", "skin.mjs"));
-  fs.writeFileSync(patchFile, "- insert:\n    - id: platform-skin\n      name: '" + skin + "'\n");
+  const lines = [
+    "- insert:",
+    "    - id: platform-skin",
+    "      name: '" + skin + "'",
+  ];
+  // ② 浏览器工具（MCP）：服务器上装一份 Chromium，这里以 MCP 形式挂进工作台，
+  //    AI 就多出 mcp__browser__* 这组原生工具（开网页/点击/抓内容/截图），
+  //    抓到的东西落在自己的工作区里。每个实例用独立 profile → cookie 一人一份不串。
+  //    没装（比如本机开发）就不挂，不报错。
+  const mcpCli = process.env.PLATFORM_MCP_BROWSER_CLI || "/usr/lib/node_modules/@playwright/mcp/cli.js";
+  if (fs.existsSync(mcpCli)) {
+    const profile = path.join(dir, "browser-profile");
+    const outDir = path.join(dir, "browser-out");
+    fs.mkdirSync(profile, { recursive: true });
+    fs.mkdirSync(outDir, { recursive: true });
+    lines.push(
+      "    - id: mcp-browser",
+      "      name: '@deepseek-ai/dsh-mcp-client'",
+      "      config:",
+      "        serverName: browser",
+      "        transport: stdio",
+      "        command: node",
+      "        args:",
+      "          - '" + mcpCli + "'",
+      "          - '--headless'",
+      "          - '--browser'",
+      "          - 'chromium'",
+      "          - '--user-data-dir'",
+      "          - '" + profile + "'",
+      "          - '--output-dir'",
+      "          - '" + outDir + "'",
+      "          - '--idle-timeout'",
+      "          - '300000'",
+    );
+  }
+  fs.writeFileSync(patchFile, lines.join("\n") + "\n");
   return patchFile;
 }
 
