@@ -36,6 +36,8 @@ server {
 
     location / {
         # 不能写 $uri/ —— 缺 index.html 时会 403，落不到后端
+        # 首页也必须 no-store：否则设备（尤其老安卓浏览器）会一直跑缓存的旧前端
+        add_header Cache-Control "no-store";
         try_files $uri $uri/index.html @backend;
     }
 
