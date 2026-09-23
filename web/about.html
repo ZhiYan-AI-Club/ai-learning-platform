@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="build" content="2026-09-22g">
+<meta name="build" content="2026-09-22h">
 <title>平台构造 · 零基础 AI 学习平台</title>
 <style>
   :root{
@@ -108,6 +108,24 @@
     border-radius:14px;padding:15px 18px;font-size:14px;margin-bottom:14px}
   .vs b{color:#fff}
   @media (max-width:820px){ .adv{grid-template-columns:1fr} }
+  .cmp td.y2{color:var(--ok)}
+  .story{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+  .story .col{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:15px 16px}
+  .story .ch{font-size:13px;font-weight:600;margin-bottom:9px}
+  .bub{background:linear-gradient(135deg,rgba(91,140,255,.16),rgba(124,91,255,.12));border:1px solid var(--line-2);
+    border-radius:12px 12px 12px 4px;padding:9px 12px;font-size:13px;margin-bottom:7px}
+  .story .note{font-size:12px;color:var(--ink-4);margin-top:8px}
+  .story ul{margin:0;padding-left:18px;font-size:13px;color:var(--ink-2)}
+  .story ul li{margin:6px 0}
+  .shot{width:100%;border-radius:10px;border:1px solid var(--line-2);display:block}
+  .lesson{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:15px 18px;margin-top:12px}
+  .lesson .lt{font-size:13px;font-weight:600;margin-bottom:9px}
+  .lesson blockquote{margin:8px 0;padding:8px 13px;border-left:3px solid var(--accent);background:rgba(91,140,255,.06);
+    border-radius:0 10px 10px 0;font-size:13px;color:var(--ink-2)}
+  .takeaway{margin-top:12px;background:linear-gradient(135deg,rgba(61,220,151,.1),rgba(91,140,255,.08));
+    border:1px solid var(--line-2);border-radius:14px;padding:15px 18px;font-size:13.5px;color:var(--ink-2)}
+  .takeaway b{color:var(--ink)}
+  @media (max-width:820px){ .story{grid-template-columns:1fr} }
   /* ── 大白话流程 ── */
   .steps{display:flex;flex-direction:column;gap:10px}
   .step{display:flex;gap:14px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
@@ -163,6 +181,58 @@
       <div class="ad">每一步都落成真文件：能打开、能改、能拿给同学和老师看。</div></div>
     <div class="a"><div class="ai">🏫</div><div class="an">不用先置办设备</div>
       <div class="ad">老师暂时不批电脑也没关系——教室里的 seewo、同学自己的手机，都能当入口。</div></div>
+  </div>
+
+  <div class="sec-t">和普通 AI 聊天工具比</div>
+  <table class="mini cmp">
+    <thead><tr><th></th><th>普通 AI 聊天工具</th><th>这个平台</th></tr></thead>
+    <tbody>
+      <tr><td>给你的东西</td><td>一段文字 / 一张图</td><td class="y2">真文件，而且真能跑起来</td></tr>
+      <tr><td>能不能动手</td><td>只能聊</td><td class="y2">能装东西、能跑、能自己开网页帮你查</td></tr>
+      <tr><td>环境问题</td><td>你得自己搞定（新手最容易卡死）</td><td class="y2">服务器上的 AI 自己处理</td></tr>
+      <tr><td>用完就忘</td><td>下次得重新讲一遍</td><td class="y2">房间和书桌还在，接着干</td></tr>
+      <tr><td>有没有人教你怎么用</td><td>没有</td><td class="y2">每次给一份复盘：哪句说清了、哪句换个说法</td></tr>
+      <tr><td>能拿给同学看吗</td><td>复制一段文字</td><td class="y2">一个能打开的网页 / 作品</td></tr>
+      <tr><td>几个人一起用</td><td>各聊各的</td><td class="y2">一人一间房，互不干扰</td></tr>
+    </tbody>
+  </table>
+
+  <div class="sec-t">真实例子：3 句话 → 一个贪吃蛇 → 一份复盘</div>
+  <div class="story">
+    <div class="col">
+      <div class="ch">① 这位同学一共说了 3 句</div>
+      <div class="bub">写一个贪吃蛇</div>
+      <div class="bub">改成网页自己就可以操控，然后现在开始游戏点了没反应</div>
+      <div class="bub">继续</div>
+      <div class="note">就这些。没说玩法、没说画面、没说要给谁玩。</div>
+    </div>
+    <div class="col">
+      <div class="ch">② AI 自己做了什么</div>
+      <ul>
+        <li>一口气动了 <b>20 步</b>：写文件、反复改、还自己写测试跑通 <b>25 项</b></li>
+        <li>看到「点了没反应」→ 先复现，发现页面一加载就崩，重写后测试扩到 <b>117 项</b></li>
+        <li>看到「继续」→ <b>它没接住</b>，不知道要继续什么，停住了</li>
+      </ul>
+    </div>
+    <div class="col">
+      <div class="ch">③ 做出来的东西</div>
+      <img class="shot" src="/demo/snake.png" alt="贪吃蛇" loading="lazy">
+      <div class="note">snake.html · 543 行 · 手机上用手指也能玩</div>
+    </div>
+  </div>
+
+  <div class="lesson">
+    <div class="lt">④ 平台自动给出的复盘（下面是原文摘录）</div>
+    <blockquote>🎯 你用三句话，让 AI 做出了一个能玩的贪吃蛇网页，还修好了点不动的问题。</blockquote>
+    <blockquote>💡 你报了具体现象：说「点了没反应」，而不是「坏了」。这让 AI 能直接去查，省了一大圈。</blockquote>
+    <blockquote>🚀 下次别只说「继续」，试着说：「把刚才说的自动寻路加上，蛇自己会找食物。」</blockquote>
+  </div>
+
+  <div class="takeaway">
+    <b>这个例子说明三件事：</b><br>
+    ① 你说 6 个字，AI 能干 20 步 —— 它确实能干，但方向全靠它自己猜；<br>
+    ② 说「点了没反应」比说「坏了」省一大圈 —— <b>现象越具体，它找得越快</b>；<br>
+    ③ 说「继续」它接不住 —— <b>模糊的指令等于没说</b>。
   </div>
 
   <div class="sec-t">一眼看懂：谁在干什么</div>
@@ -451,7 +521,7 @@
     <a class="btn" href="https://github.com/again-q" target="_blank" rel="noopener noreferrer">打开 GitHub 主页</a>
   </div>
 
-  <div class="foot">零基础 AI 学习平台（校内）· 2026 年 9 月 · 版本 2026-09-22g · 基于 dsh 改造<br>校内自用，账号由管理员发放。</div>
+  <div class="foot">零基础 AI 学习平台（校内）· 2026 年 9 月 · 版本 2026-09-22h · 基于 dsh 改造<br>校内自用，账号由管理员发放。</div>
 </div>
 
 <div id="detstore" hidden>
