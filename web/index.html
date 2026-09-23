@@ -118,6 +118,8 @@
   <header>
     <div class="brand">零基础 AI 学习平台 · <b>你的 AI 工作台</b></div>
     <div class="sp"></div>
+    <button class="lnk" id="navAbout">关于平台</button>
+    <span class="sep">·</span>
     <button class="lnk" id="navProfile">AI 个人能力</button>
     <span class="sep">·</span>
     <button class="lnk" id="navRecap">复盘报告</button>
@@ -310,6 +312,7 @@ function toBase64(file) {
 $("#openWs").onclick = openWs;
 $("#wsBack").onclick = () => { $("#wsView").classList.add("hide"); $("#wsFrame").src = "about:blank"; loadInstance(); loadOverview(); loadFiles(); };
 $("#stopWs").onclick = async () => { await fetch("/api/instance/stop", { method: "POST" }); toast("工作台已停止"); loadInstance(); };
+$("#navAbout").onclick = () => location.href = "/about.html";
 $("#navProfile").onclick = () => location.href = "/profile.html";
 $("#navAdmin").onclick = () => location.href = "/admin.html";
 $("#navRecap").onclick = () => location.href = "/workbench.html";

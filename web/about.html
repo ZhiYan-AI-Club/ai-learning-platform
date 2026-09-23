@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="build" content="2026-09-22c">
+<title>关于平台 · 零基础 AI 学习平台</title>
+<style>
+  :root{
+    --bg:#0a0c11; --panel:#11141b; --panel-2:#151922; --line:#1c222d; --line-2:#252c39;
+    --ink:#e8ecf3; --ink-2:#a8b3c4; --ink-3:#7a869a; --ink-4:#5b6577;
+    --accent:#6b93ff; --accent-dim:rgba(107,147,255,.12); --ok:#4fd1a5; --warn:#e8b263;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);line-height:1.8;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  a{color:var(--accent)}
+  .shell{max-width:860px;margin:0 auto;padding:0 26px 96px}
+  header{display:flex;align-items:center;gap:16px;padding:22px 0;border-bottom:1px solid var(--line);margin-bottom:42px}
+  .brand{font-size:14.5px;letter-spacing:.12em;color:var(--ink-2);text-transform:uppercase}
+  .brand b{color:var(--ink);font-weight:500}
+  header .sp{flex:1}
+  .lnk{font-size:13.5px;color:var(--ink-3);cursor:pointer;background:none;border:0;padding:5px 0;text-decoration:none}
+  .lnk:hover{color:var(--ink)}
+  h1{font-size:30px;font-weight:300;margin:0 0 10px;line-height:1.4}
+  h1 b{font-weight:600}
+  .lede{color:var(--ink-3);font-size:14.5px;margin:0 0 8px}
+  .sec-t{font-size:12.5px;letter-spacing:.14em;color:var(--ink-4);text-transform:uppercase;margin:46px 0 14px}
+
+  /* 构造图：分层 + 连接线 */
+  .stack{display:flex;flex-direction:column;align-items:stretch}
+  .layer{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:15px 17px}
+  .layer.hl{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-dim)}
+  .layer .lt{font-size:14.5px;font-weight:600;margin-bottom:3px}
+  .layer .ld{font-size:13px;color:var(--ink-3)}
+  .chips{display:flex;flex-wrap:wrap;gap:7px;margin-top:11px}
+  .chip{font-size:12.5px;color:var(--ink-2);background:var(--panel-2);border:1px solid var(--line-2);
+    border-radius:8px;padding:3px 10px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+  .conn{display:flex;align-items:center;justify-content:center;gap:10px;color:var(--ink-4);font-size:12.5px;padding:7px 0}
+  .conn .ar{color:var(--accent);font-size:16px;line-height:1}
+  .conn.dash .ar{color:var(--warn)}
+  .pool{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:11px}
+  .box{background:var(--panel-2);border:1px solid var(--line-2);border-radius:10px;padding:10px 11px}
+  .box .bt{font-size:13px;color:var(--ink)}
+  .box .bd{font-size:11.5px;color:var(--ink-4);font-family:ui-monospace,Menlo,monospace;margin-top:3px}
+  .legend{display:flex;gap:18px;flex-wrap:wrap;font-size:12.5px;color:var(--ink-4);margin-top:12px}
+  .legend b{color:var(--accent);font-weight:400}
+  .legend .d{color:var(--warn)}
+
+  ol.flow{padding-left:22px;margin:0}
+  ol.flow li{margin:7px 0;font-size:14px;color:var(--ink-2)}
+  ol.flow code,.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12.5px;color:var(--ink-3)}
+  table{width:100%;border-collapse:collapse;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  th,td{text-align:left;padding:10px 13px;border-bottom:1px solid var(--line);font-size:13.5px;vertical-align:top}
+  th{background:var(--panel);color:var(--ink-4);font-weight:500;font-size:12px;letter-spacing:.06em;text-transform:uppercase}
+  tr:last-child td{border-bottom:0}
+  td.y{color:var(--ok)} td.n{color:var(--warn)}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 20px;display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+  .card .gh{font-family:ui-monospace,Menlo,monospace;font-size:15px;color:var(--ink)}
+  .btn{background:var(--accent);color:#0a0c11;border:0;border-radius:10px;padding:9px 18px;font-size:14px;font-weight:500;
+    cursor:pointer;text-decoration:none;font-family:inherit}
+  .foot{margin-top:44px;padding-top:18px;border-top:1px solid var(--line);color:var(--ink-4);font-size:12.5px;line-height:1.9}
+  @media (max-width:640px){
+    .shell{padding:0 15px 72px}
+    h1{font-size:23px}
+    .pool{grid-template-columns:1fr}
+    .card{flex-direction:column;align-items:flex-start;gap:10px}
+    table{display:block;overflow-x:auto;white-space:nowrap}
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <header>
+    <div class="brand">零基础 AI 学习平台 · <b>关于</b></div>
+    <div class="sp"></div>
+    <a class="lnk" href="/">返回首页</a>
+  </header>
+
+  <h1>关于这个平台</h1>
+  <p class="lede">把 dsh 改造成<strong>学校自己管的多租户 AI 学习平台</strong>：给每位同学一台云端开发机 + 一套教学闭环。</p>
+  <p class="lede">它不是一个问答助手，而是<strong>「一台能干的电脑 + 教你怎么指挥它」</strong>——做出来的东西有公网入口，任何设备开浏览器就能用。</p>
+
+  <div class="sec-t">平台构造</div>
+  <div class="stack">
+    <div class="layer">
+      <div class="lt">① 设备层 · 只开浏览器</div>
+      <div class="ld">同学的手机、电脑，教室里的 seewo。重活不在这里，只要能开网页。</div>
+      <div class="chips"><span class="chip">seewo</span><span class="chip">手机</span><span class="chip">电脑</span></div>
+    </div>
+
+    <div class="conn"><span class="ar">↓</span><span>http://43.128.43.12.sslip.io/</span></div>
+
+    <div class="layer">
+      <div class="lt">② 入口层 · nginx（80 端口）</div>
+      <div class="ld">所有请求第一站。按"域名 + 路径"决定去哪儿。</div>
+      <div class="chips"><span class="chip">静态站 /opt/ai-platform/web</span><span class="chip">/api → 平台后端</span><span class="chip">子域名 → 工作台</span></div>
+    </div>
+
+    <div class="conn"><span class="ar">↓</span><span>控制面：管理、账号、用量</span></div>
+
+    <div class="layer hl">
+      <div class="lt">③ 平台后端 · server/app.mjs</div>
+      <div class="ld">大堂经理：认人、开房间、记账、发门卡。只听 <span class="mono">127.0.0.1:9000</span>，外面碰不到。</div>
+      <div class="chips"><span class="chip">账号 / 登录</span><span class="chip">实例管理（起停回收）</span><span class="chip">路由表生成</span><span class="chip">token 用量</span><span class="chip">复盘报告</span><span class="chip">管理页</span></div>
+    </div>
+
+    <div class="conn"><span class="ar">↓</span><span>按账号分配，一人一台</span></div>
+
+    <div class="layer">
+      <div class="lt">④ 工作台实例池 · dsh（3100–3199）</div>
+      <div class="ld">每个账号一台独立实例：独立配置 + 独立工作区。关灯不丢东西。</div>
+      <div class="pool">
+        <div class="box"><div class="bt">同学 A</div><div class="bd">dsh-home + workspace</div></div>
+        <div class="box"><div class="bt">同学 B</div><div class="bd">dsh-home + workspace</div></div>
+        <div class="box"><div class="bt">同学 C</div><div class="bd">dsh-home + workspace</div></div>
+      </div>
+      <div class="chips" style="margin-top:10px"><span class="chip">文件沙箱（只能碰自己的工作区）</span><span class="chip">平台皮肤</span><span class="chip">浏览器工具 MCP</span></div>
+    </div>
+
+    <div class="conn dash"><span class="ar">↓</span><span>共享底座（服务器上各一份）</span></div>
+
+    <div class="layer">
+      <div class="lt">⑤ 共享底座</div>
+      <div class="ld">所有实例共用，不占每人磁盘。</div>
+      <div class="chips"><span class="chip">Chromium（一份 658MB）</span><span class="chip">模型 API</span><span class="chip">nginx 路由表</span></div>
+    </div>
+  </div>
+  <div class="legend">
+    <span><b>── </b>请求流向</span>
+    <span><span class="d">- - </span>工作台子域：nginx 按路由表直连实例（数据面不经过后端）</span>
+  </div>
+
+  <div class="sec-t">一次「打开工作台」的旅程</div>
+  <ol class="flow">
+    <li>手机/seewo 打开 <span class="mono">http://43.128.43.12.sslip.io/</span>，nginx 把静态页给你。</li>
+    <li>页面问后端：<span class="mono">/api/me</span> —— 我是谁？没有门卡就停在登录页。</li>
+    <li>登录成功，后端发一张**带签名的门卡**（cookie），7 天有效。</li>
+    <li>点「打开工作台」→ 后端挑一个空闲端口，现造一套独立小房间，把 dsh 启起来（约 5 秒）。</li>
+    <li>后端把「<span class="mono">&lt;账号&gt;.sslip.io → 这个端口</span>」写进 nginx 的路由表，并让它重读。</li>
+    <li>页面拿到带**临时钥匙**的地址，塞进 iframe。</li>
+    <li>浏览器到 nginx → 路由表 → 你的实例；实例认了钥匙，换成长期门卡。</li>
+    <li>之后你和 AI 在这个房间里干活：写文件、跑命令、开浏览器抓数据——**东西都落在你自己的工作区**。</li>
+    <li>20 分钟没人动，平台自动关灯（文件保留），下次点开约 5 秒回来。</li>
+  </ol>
+
+  <div class="sec-t">边界（说清楚，不自欺）</div>
+  <table>
+    <thead><tr><th>能做</th><th>暂时不能 / 有限</th></tr></thead>
+    <tbody>
+      <tr>
+        <td class="y">网站/前端、后端服务、数据库（SQLite）、调各家云 API、部署云函数、无头浏览器自动化</td>
+        <td class="n">硬件联动（USB/串口/摄像头/机器人）、学校内网系统</td>
+      </tr>
+      <tr>
+        <td class="y">做出来的东西自带公网入口，手机/seewo 直接打开</td>
+        <td class="n">HTTPS 还没上（等域名）；长期常驻服务要单独说</td>
+      </tr>
+      <tr>
+        <td class="y">一人一台实例 + 一人一个工作区，互相看不见</td>
+        <td class="n">隔离是"软"的（同一个 Linux 用户），熟人小圈子可接受；对陌生人开放要上容器</td>
+      </tr>
+      <tr>
+        <td class="y">最多 4 個工作台同时在线，闲置自动回收</td>
+        <td class="n">机器 2核4G，同时 3~4 人比较稳；要更多得升配或加机器</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="sec-t">作者与代码</div>
+  <div class="card">
+    <div>
+      <div style="font-size:13px;color:var(--ink-4);margin-bottom:4px">GitHub</div>
+      <div class="gh">again-q</div>
+    </div>
+    <a class="btn" href="https://github.com/again-q" target="_blank" rel="noopener noreferrer">打开 GitHub 主页</a>
+  </div>
+
+  <div class="foot">
+    零基础 AI 学习平台（校内）· 2026 年 9 月<br>
+    版本 2026-09-22c · 基于 dsh 改造<br>
+    本站是校内自用平台，账号由管理员发放，暂不对外开放。
+  </div>
+</div>
+</body>
+</html>
