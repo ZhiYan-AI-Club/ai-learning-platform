@@ -52,6 +52,10 @@ const IDLE_MINUTES = Number(process.env.IDLE_MINUTES ?? 20);
 // 公网 IP：dsh 的 /api 信任栅栏需要（旧模式 IP:端口 仍要能访问）
 const PUBLIC_IP = process.env.PLATFORM_PUBLIC_IP ?? "";
 const SUBDOMAIN_SUFFIX = process.env.PLATFORM_SUBDOMAIN_SUFFIX ?? "";
+// 登录态 cookie 要覆盖「平台主页 + 所有工作台子域」，否则子域收不到 cookie，
+// 就没办法在子域上判断"这个人登录了没有"（每个工作台是一台独立实例，它不认识平台账号）。
+// 只放到自己这一段域（如 .43.128.43.12.sslip.io），不碰公共的 sslip.io。
+const COOKIE_DOMAIN = SUBDOMAIN_SUFFIX ? "; Domain=." + SUBDOMAIN_SUFFIX : "";
 
 /** 清掉内存表里已经死掉的实例，返回活着的表 */
 function aliveRunning() {
@@ -400,6 +404,11 @@ const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   try {
     // ── 公开路由 ─────────────────────────────────────────────
+    // 给 nginx 的 auth_request 用：登录了返回 200，没登录返回 401（nginx 据此跳登录页）
+    if (url.pathname === "/api/auth") {
+      const u = currentUser(req);
+      return u ? json(res, 200, { ok: true, user: publicUser(u) }) : json(res, 401, { ok: false });
+    }
     if (url.pathname === "/api/me") {
       const u = currentUser(req);
       return json(res, 200, { user: publicUser(u) });
@@ -413,11 +422,11 @@ const server = http.createServer(async (req, res) => {
       }
       const token = signSession({ u: u.username, exp: Date.now() + SESSION_MS }, SECRET);
       res.setHeader("set-cookie", SESSION_COOKIE + "=" + encodeURIComponent(token) +
-        "; Path=/; HttpOnly; SameSite=Lax; Max-Age=" + Math.floor(SESSION_MS / 1000));
+        "; Path=/; HttpOnly; SameSite=Lax; Max-Age=" + Math.floor(SESSION_MS / 1000) + COOKIE_DOMAIN);
       return json(res, 200, { user: publicUser(u) });
     }
     if (url.pathname === "/api/logout" && req.method === "POST") {
-      res.setHeader("set-cookie", SESSION_COOKIE + "=; Path=/; HttpOnly; Max-Age=0");
+      res.setHeader("set-cookie", SESSION_COOKIE + "=; Path=/; HttpOnly; Max-Age=0" + COOKIE_DOMAIN);
       return json(res, 200, { ok: true });
     }
 
@@ -442,7 +451,7 @@ const server = http.createServer(async (req, res) => {
       data.users.push(user);
       saveUsers(USERS_FILE, data);
       const token = signSession({ u: u, exp: Date.now() + SESSION_MS }, SECRET);
-      res.setHeader("set-cookie", SESSION_COOKIE + "=" + encodeURIComponent(token) + "; Path=/; HttpOnly; SameSite=Lax; Max-Age=" + Math.floor(SESSION_MS / 1000));
+      res.setHeader("set-cookie", SESSION_COOKIE + "=" + encodeURIComponent(token) + "; Path=/; HttpOnly; SameSite=Lax; Max-Age=" + Math.floor(SESSION_MS / 1000) + COOKIE_DOMAIN);
       return json(res, 200, { user: publicUser(user) });
     }
 

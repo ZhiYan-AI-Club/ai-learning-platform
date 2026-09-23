@@ -21,6 +21,8 @@ const SUFFIX = (process.env.PLATFORM_SUBDOMAIN_SUFFIX ?? "").trim().replace(/^\.
 const ROUTES_FILE = process.env.NGINX_ROUTES_FILE ?? "";
 const RELOAD_CMD = process.env.NGINX_RELOAD_CMD ?? "";
 const LISTEN_PORT = process.env.NGINX_INSTANCE_LISTEN ?? "80";
+// 未登录时把人送回哪儿：平台主页（本机开发在 :8080，生产在 80）
+const MAIN_URL = "http://" + SUFFIX + (LISTEN_PORT && LISTEN_PORT !== "80" ? ":" + LISTEN_PORT : "") + "/";
 
 /** 是否启用了"子域名 + 单端口"模式 */
 export const subdomainEnabled = Boolean(SUFFIX);
@@ -48,7 +50,19 @@ export function renderRoutes(entries) {
   lines.push("    listen [::]:" + LISTEN_PORT + ";");
   lines.push("    server_name ~^(?<iuser>[a-z0-9_]+)\\." + escDots(SUFFIX) + "$;");
   lines.push("    if ($instance_port = 0) { return 404; }");   // 该账号没在跑 → 明确 404
+  // 鉴权门：没登录平台的人，访问任何工作台子域都先去登录页（不能直接打开）
+  lines.push("    location = /__platform_auth {");
+  lines.push("        internal;");
+  lines.push("        proxy_pass http://127.0.0.1:9000/api/auth;");
+  lines.push("        proxy_pass_request_body off;");
+  lines.push('        proxy_set_header Content-Length "";');
+  lines.push("        proxy_set_header Cookie  $http_cookie;");
+  lines.push("        proxy_set_header Host    $http_host;");
+  lines.push("    }");
+  lines.push("    error_page 401 = @platform_login;");
+  lines.push("    location @platform_login { return 302 " + MAIN_URL + "; }");
   lines.push("    location / {");
+  lines.push("        auth_request /__platform_auth;");
   lines.push("        proxy_pass http://127.0.0.1:$instance_port;");
   lines.push("        proxy_http_version 1.1;");
   // 关键：Host 保持访问者用的真实子域名。dsh 的登录 cookie 按 authority 签名，
