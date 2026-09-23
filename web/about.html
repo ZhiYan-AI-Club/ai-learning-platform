@@ -407,31 +407,79 @@
   <div class="foot">零基础 AI 学习平台（校内）· 2026 年 9 月 · 版本 2026-09-22f · 基于 dsh 改造<br>校内自用，账号由管理员发放。</div>
 </div>
 
+<div id="detstore" hidden>
+<div data-k="browser" data-t="客户端 · 只开浏览器">手机 / 电脑 / 教室 seewo 都只做一件事：开浏览器。
+不做任何本地安装——算力、存储、模型调用全在服务器。这正是「老师不批设备」也能开课的解法。</div>
+<div data-k="nginx" data-t="nginx :80 · 唯一对外入口">按「Host + 路径」分流：
+· 静态文件直接从磁盘（web/）
+· /api 反代到 127.0.0.1:9000
+· 工作台子域按 map 表转发到 127.0.0.1:31xx
+后端只听回环地址，公网碰不到它。</div>
+<div data-k="nginx-static" data-t="静态站">/opt/ai-platform/web 下的 HTML/JS/CSS。
+全部带 Cache-Control: no-store —— 否则设备会缓存旧前端，修好的东西到不了用户手上（真踩过：GET / 出现过 304，用户一直跑旧页面）。</div>
+<div data-k="nginx-api" data-t="/api 反向代理">proxy_pass → 127.0.0.1:9000。
+关键：proxy_set_header Host $http_host（含端口）。用 $host 会吃掉端口，平台拼工作台地址时会丢掉 :8080（本机开发真踩过）。</div>
+<div data-k="nginx-map" data-t="子域路由表 · map $host → $port">平台自动生成的 map + server 块：
+map $host $instance_port { "again.xxx" 3100; }
+起停实例时重写并 nginx -s reload。
+为什么不用端口段：HTTPS 页面嵌 HTTP iframe 会被浏览器拦（混合内容），且手机网络常拦非标端口。</div>
+<div data-k="nginx-auth" data-t="鉴权门 · auth_request">处理工作台子域前，nginx 先内部子请求 /api/auth：
+· 200 → 继续转发到实例
+· 401 → 302 回平台登录页
+401 由 nginx 自己产生，所以能被 error_page 接住；门在进实例之前，连 ?token= 也救不了。</div>
+<div data-k="backend" data-t="平台后端 · Node（零依赖）">单进程 Node，只用内置 http/fs/crypto/zlib —— 没有 node_modules，服务器上不会因为装包失败而起不来。
+它是「大堂经理」：认人、开房间、记账；只听 127.0.0.1:9000。</div>
+<div data-k="b-auth" data-t="认证 · scrypt + HMAC">口令：scrypt(N=16384, r=8, p=1) 加盐哈希，绝不存明文。
+会话：base64url(payload) + "." + HMAC-SHA256 签名，payload 带用户名与过期时间；校验用 timingSafeEqual，改一个字节即失效。</div>
+<div data-k="b-cookie" data-t="会话 cookie · 子域共用">HttpOnly + SameSite=Lax + Path=/ + Domain=.&lt;平台后缀&gt;。
+为什么要 Domain：工作台是独立实例，它不认识平台账号；把登录态放到整段子域，nginx 才能在子域上判断「登录了没有」。
+安全边界：只限 43.128.43.12.sslip.io 这一段，绝不设成公共的 sslip.io（否则会发给别人的站点）。</div>
+<div data-k="b-inst" data-t="实例管理 · spawn / kill / reap">启动：挑空闲端口 → 造独立 DSH_HOME + workspace → spawn dsh → 从 stdout 抓启动令牌。
+回收：按工作区/会话文件 mtime 判断闲置（实例流量走 nginx 直连，平台侧没有心跳可用）。
+平台重启：读 running.json 把上次遗留的进程收掉，避免攒孤儿。</div>
+<div data-k="b-routes" data-t="路由生成 · 写表 + 热重载">把运行中的实例渲染成 nginx 的 map + server 块，先写 .tmp 再 rename（防止重载瞬间读到写了一半的文件），然后 exec sudo nginx -s reload。
+sudoers 只放行这一条命令，不给通配。</div>
+<div data-k="b-usage" data-t="用量统计 · zstd 多帧解码">会话文件 session.v3.jsonl.zstd 是「一事件一 frame」拼接：直接 zstdDecompress 只能解出第一帧。
+做法：扫 magic 28 B5 2F FD 得候选边界，逐段解压，失败就并到下一个边界；再累计 assistant 消息的 inputTokens/outputTokens。
+按 mtime 缓存，只重解析变过的文件。</div>
+<div data-k="b-recap" data-t="复盘 / 画像 · 骨架 + LLM">先把几 MB 事件流压成几十 KB 骨架：分段预算，超预算时保两头（尾部是最新进展，绝不能砍尾部——踩过：5.3MB 会话的报告只讲到中午）。
+任务书写死：主语是「你」、AI 只作证据、如实优于好听、不许技术词。产出落 data/derived/。</div>
+<div data-k="inst" data-t="实例池 · 一账号一台 dsh">每个账号独立进程 + 独立 DSH_HOME（配置/会话）+ 独立 workspace（文件）+ 独立端口。
+隔离强度：软（同一 Linux 用户 + dsh 自带沙箱）——防手滑，不防恶意。</div>
+<div data-k="inst-a" data-t="实例内部">dsh 进程（agent 运行时）
+DSH_HOME：该实例的配置与全部会话
+workspace：学生的硬盘，文件真实落盘
+fs 沙箱：workspace-write（只能改自己的工作区）
+平台皮肤：注入 CSS 覆盖 dsh 的设计 token
+MCP 浏览器：mcp__browser__* 原生工具</div>
+<div data-k="inst-b" data-t="同学 B / C">同样是一台独立实例，互相看不见对方的工作区。
+关灯（闲置回收）只杀进程，文件保留，再点开约 5 秒回来。</div>
+<div data-k="chromium" data-t="Chromium · 共享一份">服务器装一份（约 658MB），所有实例共用二进制，不占每人磁盘。
+每实例独立 --user-data-dir（cookie/登录态一人一份）
+--idle-timeout 5 分钟：浏览器空闲自动关，省内存（一个约 300~400MB）
+默认只允许访问工作区内的文件（不开 --allow-unrestricted-file-access）</div>
+<div data-k="model" data-t="模型 API">dsh 干活用它，平台的复盘/画像也用它。
+密钥只放进程环境变量（/etc/ai-platform.env），不进工作区、不下发前端。
+实例侧优先读环境变量，读不到才退回凭据文件。</div>
+<div data-k="storage" data-t="存储">data/platform/users.json —— 账号（口令哈希，600 权限）
+data/platform/invites.json —— 邀请码（一码一人）
+data/instances/running.json —— 运行中的实例（重启后回收孤儿用）
+data/instances/&lt;账号&gt;/ —— 每人的 DSH_HOME + workspace
+data/derived/ —— 复盘报告</div>
+<div data-k="external" data-t="外部云服务（规划）">目标：工作台里直接部署 CloudBase 云函数。
+做法：装 CLI + 接 MCP，认证用 API 密钥（不驱动浏览器登控制台——验证码/风控不可靠）。
+红线：用最小权限子账号密钥，绝不放进工作区。
+另外：云服务器碰不到硬件和学校内网，要做只能在本机（seewo）放一个「桥」。</div>
+</div>
 <script>
 (function(){
-  var D = {
-    browser:{t:"客户端 · 只开浏览器", d:"手机 / 电脑 / 教室 seewo 都只做一件事：开浏览器。\n不做任何本地安装——算力、存储、模型调用全在服务器。这正是"老师不批设备"也能开课的解法。"},
-    nginx:{t:"nginx :80 · 唯一对外入口", d:"按「Host + 路径」分流：\n· 静态文件直接从磁盘（web/）\n· /api 反代到 127.0.0.1:9000\n· 工作台子域按 map 表转发到 127.0.0.1:31xx\n后端只听回环地址，公网碰不到它。"},
-    "nginx-static":{t:"静态站", d:"/opt/ai-platform/web 下的 HTML/JS/CSS。\n全部带 Cache-Control: no-store —— 否则设备会缓存旧前端，修好的东西到不了用户手上（真踩过：GET / 出现过 304，用户一直跑旧页面）。"},
-    "nginx-api":{t:"/api 反向代理", d:"proxy_pass → 127.0.0.1:9000。\n关键：proxy_set_header Host $http_host（含端口）。用 $host 会吃掉端口，平台拼工作台地址时就丢了 :8080（本机开发真踩过）。"},
-    "nginx-map":{t:"子域路由表 · map $host → $port", d:"平台自动生成的 map + server 块：\nmap $host $instance_port { \"again.xxx\" 3100; }\n起停实例时重写并 nginx -s reload。\n为什么不用端口段：HTTPS 嵌 HTTP iframe 会被拦（混合内容），且手机网络常拦非标端口。"},
-    "nginx-auth":{t:"鉴权门 · auth_request", d:"处理工作台子域前，nginx 先内部子请求 /api/auth：\n· 200 → 继续转发到实例\n· 401 → 302 回平台登录页\nerror_page 401 由 nginx 自己产生，所以能被接住；进不了实例，连 ?token= 也救不了。"},
-    backend:{t:"平台后端 · Node（零依赖）", d:"单进程 Node，只用内置 http/fs/crypto/zlib —— 没有 node_modules，服务器上不会因为装包失败而起不来。\n它是「大堂经理」：认人、开房间、记账；只听 127.0.0.1:9000。"},
-    "b-auth":{t:"认证 · scrypt + HMAC", d:"口令：scrypt(N=16384, r=8, p=1) 加盐哈希，绝不存明文。\n会话：base64url(payload) + \".\" + HMAC-SHA256 签名，payload 带用户名与过期时间；校验用 timingSafeEqual，改一个字节即失效。"},
-    "b-cookie":{t:"会话 cookie · 子域共用", d:"HttpOnly + SameSite=Lax + Path=/ + Domain=.<平台后缀>。\n为什么要 Domain：工作台是独立实例，它不认识平台账号；把登录态放到整段子域，nginx 才能在子域上判断"登录了没有"。\n安全边界：只限 43.128.43.12.sslip.io 这一段，绝不设成公共的 sslip.io。"},
-    "b-inst":{t:"实例管理 · spawn / kill / reap", d:"启动：挑空闲端口 → 造独立 DSH_HOME + workspace → spawn dsh → 从 stdout 抓启动令牌。\n回收：按工作区/会话文件 mtime 判断闲置（实例流量走 nginx 直连，平台侧没有心跳可用）。\n平台重启：读 running.json 把上次遗留的进程收掉，避免攒孤儿。"},
-    "b-routes":{t:"路由生成 · 写表 + 热重载", d:"把运行中的实例渲染成 nginx 的 map + server 块，先写 .tmp 再 rename（防止重载瞬间读到写了一半的文件），然后 exec sudo nginx -s reload。\nsudoers 只放行这一条命令，不给通配。"},
-    "b-usage":{t:"用量统计 · zstd 多帧解码", d:"会话文件 session.v3.jsonl.zstd 是「一事件一 frame」拼接：直接 zstdDecompress 只能解出第一帧。\n做法：扫 magic 28 B5 2F FD 得候选边界，逐段解压，失败就并到下一个边界；再累计 assistant 消息的 inputTokens/outputTokens。\n按 mtime 缓存，只重解析变过的文件。"},
-    "b-recap":{t:"复盘 / 画像 · 骨架 + LLM", d:"先把几 MB 事件流压成几十 KB 骨架：分段预算，超预算时保两头（尾部是最新进展，绝不能砍尾部——踩过：5.3MB 会话的报告只讲到中午）。\n任务书写死：主语是「你」、AI 只作证据、如实 > 好听、不许技术词。产出落 data/derived/。"},
-    inst:{t:"实例池 · 一账号一台 dsh", d:"每个账号独立进程 + 独立 DSH_HOME（配置/会话）+ 独立 workspace（文件）+ 独立端口。\n隔离强度：软（同一 Linux 用户 + dsh 自带沙箱）——防手滑，不防恶意。"},
-    "inst-a":{t:"实例内部", d:"dsh 进程（agent 运行时）\nDSH_HOME：该实例的配置与全部会话\nworkspace：学生的"硬盘"，文件真实落盘\nfs 沙箱：workspace-write（只能改自己的工作区）\n平台皮肤：注入 CSS 覆盖 dsh 的设计 token\nMCP 浏览器：mcp__browser__* 原生工具"},
-    "inst-b":{t:"同学 B / C", d:"同样是一台独立实例，互相看不见对方的工作区。\n关灯（闲置回收）只杀进程，文件保留，再点开约 5 秒回来。"},
-    chromium:{t:"Chromium · 共享一份", d:"服务器装一份（约 658MB），所有实例共用二进制，不占每人磁盘。\n每实例独立 --user-data-dir（cookie/登录态一人一份）\n--idle-timeout 5 分钟：浏览器空闲自动关，省内存（一个约 300~400MB）\n默认只允许访问工作区内的文件（不开 --allow-unrestricted-file-access）"},
-    model:{t:"模型 API", d:"dsh 干活用它，平台的复盘/画像也用它。\n密钥只放进程环境变量（/etc/ai-platform.env），不进工作区、不下发前端。\n实例侧优先读环境变量，读不到才退回凭据文件。"},
-    storage:{t:"存储", d:"data/platform/users.json —— 账号（口令哈希，600 权限）\ndata/platform/invites.json —— 邀请码（一码一人）\ndata/instances/running.json —— 运行中的实例（重启后回收孤儿用）\ndata/instances/<账号>/ —— 每人的 DSH_HOME + workspace\ndata/derived/ —— 复盘报告"},
-    external:{t:"外部云服务（规划）", d:"目标：工作台里直接部署 CloudBase 云函数。\n做法：装 CLI + 接 MCP，认证用 API 密钥（不驱动浏览器登控制台——验证码/风控不可靠）。\n红线：用最小权限子账号密钥，绝不放进工作区。\n另外：云服务器碰不到硬件和学校内网，要做只能在本机（seewo）放一个"桥"。"
+  var STORE = {};
+  (function(){
+    var els = document.querySelectorAll("#detstore [data-k]");
+    for (var i = 0; i < els.length; i++) {
+      STORE[els[i].getAttribute("data-k")] = { t: els[i].getAttribute("data-t"), d: els[i].textContent };
     }
-  };
+  })();
 
   var svg = document.getElementById("arch");
   var detail = document.getElementById("detail");
@@ -439,7 +487,7 @@
   var edges = svg.querySelectorAll("path.edge");
 
   function show(key){
-    var it = D[key]; if(!it) return;
+    var it = STORE[key]; if(!it) return;
     detail.innerHTML = "<div class='dt'>" + it.t + "</div><div class='dd'>" + it.d.replace(/</g,"&lt;") + "</div>";
     for (var i=0;i<edges.length;i++){
       var e = edges[i], a = e.getAttribute("data-a"), b = e.getAttribute("data-b");
