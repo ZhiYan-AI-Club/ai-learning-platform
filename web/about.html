@@ -86,6 +86,18 @@
   .btn{background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;border:0;border-radius:10px;
     padding:9px 18px;font-size:14px;font-weight:500;text-decoration:none;font-family:inherit}
   .foot{margin-top:40px;padding-top:16px;border-top:1px solid var(--line);color:var(--ink-4);font-size:12.5px;line-height:1.9}
+  .seg{display:flex;gap:8px;margin:22px 0 4px}
+  .sg{border:1px solid var(--line-2);background:var(--panel-2);color:var(--ink-2);border-radius:10px;
+    padding:8px 16px;font-size:13.5px;cursor:pointer;font-family:inherit}
+  .sg.on{background:linear-gradient(135deg,var(--accent),var(--accent-2));color:#fff;border-color:transparent}
+  .map{display:flex;align-items:stretch;gap:6px;flex-wrap:wrap}
+  .mnode{flex:1 1 150px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 12px;text-align:center}
+  .mnode.hl{border-color:var(--accent);box-shadow:0 0 0 3px rgba(91,140,255,.12)}
+  .mnode .mi{font-size:24px}
+  .mnode .mn{font-size:13.5px;font-weight:600;margin-top:6px}
+  .mnode .ms{font-size:12px;color:var(--ink-4);margin-top:3px}
+  .marrow{display:flex;align-items:center;color:var(--ink-4);font-size:18px}
+  .mnote{font-size:13px;color:var(--ink-3);margin-top:10px}
   /* ── 大白话流程 ── */
   .steps{display:flex;flex-direction:column;gap:10px}
   .step{display:flex;gap:14px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
@@ -112,106 +124,101 @@
     <a class="lnk" href="/">返回首页</a>
   </header>
 
-  <h1>平台构造 <b>· 大白话 + 技术版</b></h1>
-  <p class="lede">点/悬停任意节点看它<b>怎么实现</b>；橙色虚线是数据面，绿色是控制面。</p>
+  <h1>这个平台是什么 <b>· 一看就懂</b></h1>
+  <p class="lede">下面全是大白话，没有术语。想钻细节的话，点最下面那个开关。</p>
 
-  <div class="sec-t">大白话 · 从头到尾发生了什么</div>
+  <div id="plain">
   <div class="pr" style="margin-bottom:14px">
-    <p style="font-size:14px">一句话：<b>每个同学在服务器上分到一间"自己的房间"</b>——里面有台能干的电脑（dsh）、一张书桌（工作区）、一把钥匙（端口）。平台负责：认人、开房、看门、关灯。</p>
+    <p style="font-size:15px">把它想成<b>一间云上的电脑教室</b>：每个同学在服务器上有一间<b>自己的房间</b>，房间里有台会干活的 AI 电脑和一张书桌。你用手机、电脑或教室的 seewo 打开网页就能进去，<b>什么都不用装</b>。</p>
   </div>
 
-  <div class="sec-t">一人一台 dsh = 到底哪几样东西"一人一份"</div>
+  <div class="sec-t">一眼看懂：谁在干什么</div>
+  <div class="map">
+    <div class="mnode"><div class="mi">📱🖥️</div><div class="mn">你的手机 / seewo</div><div class="ms">只负责看和点</div></div>
+    <div class="marrow">→</div>
+    <div class="mnode"><div class="mi">🚪</div><div class="mn">前台</div><div class="ms">指路，先查门卡</div></div>
+    <div class="marrow">→</div>
+    <div class="mnode"><div class="mi">🧑‍💼</div><div class="mn">大堂经理</div><div class="ms">认人、开房间、关灯</div></div>
+    <div class="marrow">→</div>
+    <div class="mnode hl"><div class="mi">🏠</div><div class="mn">你的房间</div><div class="ms">AI 电脑 + 书桌</div></div>
+  </div>
+  <p class="mnote">另外还有一间<b>公共工具间</b>（浏览器、AI 大脑），所有人的房间共用，但各用各的钥匙。</p>
+
+  <div class="sec-t">"一人一台" = 哪几样是你的</div>
   <table class="mini">
-    <thead><tr><th>一人一份</th><th>它是什么</th><th>放在哪</th></tr></thead>
+    <thead><tr><th>你的东西</th><th>说白了</th></tr></thead>
     <tbody>
-      <tr><td>端口</td><td>从 3100–3199 里挑一个，只归你用</td><td>nginx 的路由表里</td></tr>
-      <tr><td>目录</td><td><code>data/instances/&lt;你的账号&gt;/</code></td><td>服务器磁盘</td></tr>
-      <tr><td>DSH_HOME</td><td>你这台 dsh 的<b>配置 + 全部会话记录</b></td><td>上面那个目录里</td></tr>
-      <tr><td>workspace</td><td>你的<b>"硬盘"</b>：做出来的所有文件都在这</td><td>上面那个目录里</td></tr>
-      <tr><td>进程</td><td>一个独立的 dsh 程序（不是共用一个）</td><td>服务器内存</td></tr>
-      <tr><td>浏览器 profile</td><td>浏览器工具的 cookie / 登录态</td><td><code>.../browser-profile/</code></td></tr>
-      <tr><td>补丁文件</td><td>告诉 dsh"加载平台皮肤 + 挂浏览器工具"</td><td><code>.../skin.patch.yml</code></td></tr>
+      <tr><td>门牌号</td><td>你房间的房门号，别人进不到你这间</td></tr>
+      <tr><td>房间</td><td>服务器上一个只属于你的文件夹</td></tr>
+      <tr><td>抽屉</td><td>你的聊天记录和设置，只有你看得到</td></tr>
+      <tr><td>书桌</td><td>你做出来的所有文件都放这里，不会丢</td></tr>
+      <tr><td>一台干活的电脑</td><td>一个只为你干活的 AI 程序，不跟别人排队</td></tr>
+      <tr><td>浏览器的小口袋</td><td>你在网页里登录过什么，只属于你，不串给别人</td></tr>
     </tbody>
   </table>
 
-  <div class="sec-t">后端怎么"分配"（你点一下之后，它在背后做了这些）</div>
+  <div class="sec-t">你点一下"打开工作台"，背后发生了 6 件事</div>
   <div class="steps">
-    <div class="step"><div class="sn">A</div><div><div class="st">挑端口</div>
-      <div class="sr">从 3100 往上找第一个没人占的（3200 前有 100 个位子）。</div>
-      <div class="sq"><b>为什么要分配：</b>每个实例都得有自己唯一的门口，nginx 才能把"某人的子域名"对到"某个端口"。</div></div></div>
-    <div class="step"><div class="sn">B</div><div><div class="st">造目录</div>
-      <div class="sr">建 <code>data/instances/&lt;账号&gt;/</code>，里面两半：<code>dsh-home</code>（配置+会话）+ <code>workspace</code>（文件）。</div>
-      <div class="sq"><b>为什么要分家：</b>这样 A 的对话和文件跟 B 的物理上就在不同目录，谁也看不见谁。</div></div></div>
-    <div class="step"><div class="sn">C</div><div><div class="st">生成配置</div>
-      <div class="sr">从平台自己的 <code>~/.dsh</code> 拷一份模型配置和密钥到这台实例的 <code>dsh-home</code>，再补上主题（深色）和语言（中文）。</div>
-      <div class="sq"><b>为什么要拷：</b>dsh 是"零配置"的，但它得知道"用哪个模型、密钥在哪"。</div></div></div>
-    <div class="step"><div class="sn">D</div><div><div class="st">写补丁</div>
-      <div class="sr">写一个 <code>skin.patch.yml</code>：① 加载平台皮肤（换掉原版长相）② 挂上浏览器工具（让 AI 能开网页）。</div>
-      <div class="sq"><b>为什么用补丁而不是改源码：</b>dsh 官方留了插件位；不碰它源码，升级不会被打回原形。</div></div></div>
-    <div class="step"><div class="sn">E</div><div><div class="st">起进程</div>
-      <div class="sr"><code>spawn dsh --profile &lt;账号&gt; --patch … --port &lt;刚挑的&gt;</code>，并让它"脱离"平台进程（detached）。</div>
-      <div class="sq"><b>为什么要 detached：</b>平台自己重启时不会连坐把同学的工作台一起弄死。<br><b>怎么知道起来了：</b>从 dsh 的输出里抓那句带令牌的地址，抓到就算成功（约 5 秒）。</div></div></div>
-    <div class="step"><div class="sn">F</div><div><div class="st">登记 + 修路</div>
-      <div class="sr">把 <code>{账号, 进程号, 端口, 开始时间}</code> 写进 <code>running.json</code>；再把「子域名 → 端口」写进 nginx 路由表，让它重读。</div>
-      <div class="sq"><b>为什么要登记：</b>平台重启后靠这份名单把上次没关干净的进程收掉（否则会攒一堆吃内存的"孤儿"）。<br><b>为什么要修路：</b>端口是随机分的，nginx 的静态配置跟不上，只能每次现写。</div></div></div>
+    <div class="step"><div class="sn">1</div><div><div class="st">挑门牌号</div>
+      <div class="sr">从 3100 开始，找一个还空着的房门号。</div></div></div>
+    <div class="step"><div class="sn">2</div><div><div class="st">开房间</div>
+      <div class="sr">建一个只属于你的文件夹：一半放聊天记录，一半放你做的文件。</div></div></div>
+    <div class="step"><div class="sn">3</div><div><div class="st">放说明书和钥匙</div>
+      <div class="sr">把"用哪个 AI、钥匙放哪"提前放进房间，它才知道怎么干活。</div></div></div>
+    <div class="step"><div class="sn">4</div><div><div class="st">贴一张装修说明</div>
+      <div class="sr">告诉这台电脑：用平台的样式；另外允许它"自己开网页"帮你查东西。</div></div></div>
+    <div class="step"><div class="sn">5</div><div><div class="st">叫醒电脑</div>
+      <div class="sr">启动它，等它喊一声"我好了"——大约 5 秒。</div></div></div>
+    <div class="step"><div class="sn">6</div><div><div class="st">更新前台的小本子</div>
+      <div class="sr">记下"你的名字 → 你的门牌号"，前台才知道该把你带到哪间房。</div></div></div>
   </div>
 
-  <div class="sec-t">完整流程 · 10 步（每一步：你看到什么 / 背后发生什么）</div>
+  <div class="sec-t">完整流程 · 10 步</div>
   <div class="steps">
-    <div class="step"><div class="sn">1</div><div><div class="st">打开网址</div>
-      <div class="sr">你在手机 / seewo 输入 <code>http://43.128.43.12.sslip.io/</code>。</div>
-      <div class="sq"><b>背后：</b>nginx 从磁盘把网页文件递给你；网页再回头问一句「我登录了没」（<code>/api/me</code>）。没登录，就停在登录框——主页面始终是隐藏的。</div></div></div>
+    <div class="step"><div class="sn">1</div><div><div class="st">打开网页</div>
+      <div class="sr">你在手机 / seewo 输入网址。</div>
+      <div class="sq"><b>背后：</b>前台把网页递给你；网页回头问一句「我登录了吗」——没登录就停在登录框，主页面根本不显示。</div></div></div>
     <div class="step"><div class="sn">2</div><div><div class="st">登录</div>
-      <div class="sr">你输账号密码，进到主页面。</div>
-      <div class="sq"><b>背后：</b>后端用 scrypt 校验口令（数据库里存的是"搅碎过"的，不是明文），然后发一张 <b>HMAC 签名的门卡 cookie</b>（7 天有效，改一个字节就作废）。门卡带 <code>Domain=.平台后缀</code>，所以平台主页和所有工作台子域都认它。</div></div></div>
+      <div class="sr">输账号密码，进到主页面。</div>
+      <div class="sq"><b>背后：</b>经理核对你的口令（我们存的是"搅碎过"的，不是明文），然后发你一张<b>有防伪的门卡</b>，7 天有效。这张卡整个平台都认。</div></div></div>
     <div class="step"><div class="sn">3</div><div><div class="st">点「打开工作台」</div>
-      <div class="sr">页面转一下，然后弹出工作台。</div>
-      <div class="sq"><b>背后：</b>网页先问后端「我的房间开着吗」（<code>/api/instance</code>）。开着 → 直接给地址；没开 → 走下面第 4、5、6 步。</div></div></div>
-    <div class="step"><div class="sn">4</div><div><div class="st">后端分配房间</div>
+      <div class="sr">页面转一下。</div>
+      <div class="sq"><b>背后：</b>先问经理「我的房间开着吗」。开着就直接带你去；没开就现场开一间。</div></div></div>
+    <div class="step"><div class="sn">4</div><div><div class="st">现场开一间房</div>
       <div class="sr">你只看到"正在启动…"。</div>
-      <div class="sq"><b>背后：</b>挑端口 → 建目录 → 生成配置 → 写补丁（上面 A–D 四步）。</div></div></div>
-    <div class="step"><div class="sn">5</div><div><div class="st">把 dsh 叫醒</div>
-      <div class="sr">大约 5 秒。</div>
-      <div class="sq"><b>背后：</b>起一个独立的 dsh 进程，监听刚挑的端口；从它的输出里抓到"带令牌的地址"就算成功。</div></div></div>
-    <div class="step"><div class="sn">6</div><div><div class="st">登记 + 修路</div>
-      <div class="sr">没有感知。</div>
-      <div class="sq"><b>背后：</b>写 <code>running.json</code>；把「你的子域名 → 你的端口」写进 nginx 路由表并重读（E–F）。</div></div></div>
-    <div class="step"><div class="sn">7</div><div><div class="st">发给你一个带钥匙的地址</div>
-      <div class="sr">工作台出现在页面里。</div>
-      <div class="sq"><b>背后：</b>后端返回 <code>http://&lt;你的账号&gt;.43.128.43.12.sslip.io/?token=…</code>，网页把它塞进 iframe。这个 <code>token</code> 是<b>临时钥匙</b>，只为第一次进门用。</div></div></div>
-    <div class="step"><div class="sn">8</div><div><div class="st">过门</div>
-      <div class="sr">如果没登录，会被弹回登录页。</div>
-      <div class="sq"><b>背后：</b>浏览器先到 nginx；nginx 内部问一句 <code>/api/auth</code>「这人登录了吗」：<br>· 没登录 → <b>302 回登录页</b>（拿着令牌也没用，门在进实例之前）<br>· 登录了 → 按路由表转到你的实例</div></div></div>
-    <div class="step"><div class="sn">9</div><div><div class="st">换长期门卡</div>
-      <div class="sr">之后刷新也不用再带钥匙。</div>
-      <div class="sq"><b>背后：</b>实例认了临时钥匙，发一张它自己的 cookie；后续请求带上它就行。</div></div></div>
-    <div class="step"><div class="sn">10</div><div><div class="st">干活 → 关灯 → 再回来</div>
-      <div class="sr">你和 AI 在里面写文件、跑命令、开网页。</div>
-      <div class="sq"><b>背后：</b>东西都落进<b>你的 workspace</b>（磁盘上的目录，看得见摸得着）。<br>20 分钟没人动 → 平台<b>只杀进程</b>（文件保留）→ 下次点开约 5 秒回来。</div></div></div>
+      <div class="sq"><b>背后：</b>上面那 6 件事（挑门牌、开房间、放说明、贴装修、叫醒、登记）。</div></div></div>
+    <div class="step"><div class="sn">5</div><div><div class="st">给你一把临时钥匙</div>
+      <div class="sr">大约 5 秒后，工作台出现了。</div>
+      <div class="sq"><b>背后：</b>经理给你一个"带钥匙的地址"。这把钥匙只用一次，专门用来第一次进你的房间。</div></div></div>
+    <div class="step"><div class="sn">6</div><div><div class="st">过门</div>
+      <div class="sr">如果你还没登录，会被送回登录页。</div>
+      <div class="sq"><b>背后：</b>进房间之前，前台<b>先查门卡</b>：没有门卡 → 直接送回登录页（拿着临时钥匙也没用）；有门卡 → 才带你去房间。</div></div></div>
+    <div class="step"><div class="sn">7</div><div><div class="st">换成长期门卡</div>
+      <div class="sr">之后刷新页面，不用再带那把临时钥匙。</div>
+      <div class="sq"><b>背后：</b>房间认了临时钥匙，给你一张自己的门卡。</div></div></div>
+    <div class="step"><div class="sn">8</div><div><div class="st">开始干活</div>
+      <div class="sr">你和 AI 在房间里写东西、做网页、查资料。</div>
+      <div class="sq"><b>背后：</b>做出来的文件全部放进<b>你的书桌</b>；AI 需要的时候可以自己开网页帮你找资料。</div></div></div>
+    <div class="step"><div class="sn">9</div><div><div class="st">关灯</div>
+      <div class="sr">你关掉网页走人了。</div>
+      <div class="sq"><b>背后：</b>20 分钟没人动，平台<b>只关灯</b>（把电脑停下来省电），<b>书桌一点没动</b>。</div></div></div>
+    <div class="step"><div class="sn">10</div><div><div class="st">下次回来</div>
+      <div class="sr">再点「打开工作台」。</div>
+      <div class="sq"><b>背后：</b>还是原来那间房、那张书桌，约 5 秒就回来了。</div></div></div>
   </div>
-
-  <div class="sec-t">每一步"谁在干活"</div>
-  <table class="mini">
-    <thead><tr><th>角色</th><th>像什么</th><th>负责</th></tr></thead>
-    <tbody>
-      <tr><td>浏览器（手机 / seewo）</td><td>显示器 + 键盘</td><td>只负责显示和点击；不做任何安装</td></tr>
-      <tr><td>nginx</td><td>前台</td><td>分流：静态文件 / API / 工作台子域；并且先查"登录了没"</td></tr>
-      <tr><td>平台后端</td><td>大堂经理</td><td>认人、开房、记账、看门、关灯</td></tr>
-      <tr><td>dsh 实例</td><td>你的房间</td><td>AI 在里面干活；文件落进你的工作区</td></tr>
-      <tr><td>共享底座</td><td>水电和网络</td><td>Chromium（一份）、模型 API、路由表</td></tr>
-    </tbody>
-  </table>
 
   <div class="sec-t">常被问到的</div>
   <div class="faq">
-    <div class="f"><b>我能打开别人的工作台吗？</b><span>不能。门在进实例之前就查了登录，而且每个人的实例互相看不见对方的工作区。</span></div>
-    <div class="f"><b>关掉网页，我做的东西还在吗？</b><span>在。关灯只是把进程停掉，文件在磁盘上的目录里，一点没少。</span></div>
-    <div class="f"><b>为什么最多 4 个人同时用？</b><span>机器 2核4G，一个实例约 400MB。满了平台会明确说"满员"，而不是把机器拖崩、所有人一起挂。</span></div>
-    <div class="f"><b>我做出来的网页，别人能打开吗？</b><span>可以。它跑在你自己实例的端口上，平台按你的子域名留了入口（这条能力正在做）。</span></div>
-    <div class="f"><b>为什么总用同一个网址？</b><span>登录态和网址是绑定的。一会儿用 IP、一会儿用域名，就会被当成不同站点要求重新登录。</span></div>
-    <div class="f"><b>我用的是别人的手机 / 教室 seewo？</b><span>请先点右上角「退出」再让别人登录；共用设备上登录态会保留 7 天。</span></div>
+    <div class="f"><b>我能进别人的房间吗？</b><span>不能。每个人的房间互相看不见，进门之前也要先查门卡。</span></div>
+    <div class="f"><b>关掉网页，我做的东西还在吗？</b><span>在。关灯只是把电脑停下，书桌上的文件一个都没少。</span></div>
+    <div class="f"><b>为什么最多 4 个人同时用？</b><span>每间房都要占内存。满了平台会直接说"现在满员，稍后再来"，而不是把机器拖垮、让大家一起卡。</span></div>
+    <div class="f"><b>我做出来的网页，别人能打开吗？</b><span>可以。它跑在你自己房间的门牌上，平台会给你一个专属网址（这个能力正在做）。</span></div>
+    <div class="f"><b>为什么总让我用同一个网址？</b><span>门卡是认网址的。一会儿用这个、一会儿用那个，就会被当成两个地方，要求重新登录。</span></div>
+    <div class="f"><b>我用的是教室的共用电脑？</b><span>用完请点右上角「退出」，再让下一个同学登录。</span></div>
+  </div>
   </div>
 
+  <div id="tech" hidden>
   <div class="vizwrap">
     <svg id="arch" viewBox="0 0 1200 900" role="img" aria-label="平台技术架构图">
       <defs>
@@ -386,6 +393,13 @@
     </tbody>
   </table>
 
+  </div>
+
+<div class="seg" style="margin-top:26px">
+  <button class="sg" id="sgPlain">🙂 大白话</button>
+  <button class="sg" id="sgTech">🔧 技术细节</button>
+</div>
+
   <div class="sec-t">边界</div>
   <table>
     <thead><tr><th>能做</th><th>不能 / 有限</th></tr></thead>
@@ -471,6 +485,21 @@ data/derived/ —— 复盘报告</div>
 红线：用最小权限子账号密钥，绝不放进工作区。
 另外：云服务器碰不到硬件和学校内网，要做只能在本机（seewo）放一个「桥」。</div>
 </div>
+<script>
+(function(){
+  var plain = document.getElementById("plain");
+  var tech  = document.getElementById("tech");
+  var bp = document.getElementById("sgPlain"), bt = document.getElementById("sgTech");
+  function go(isTech){
+    if (isTech) { tech.removeAttribute("hidden"); if (plain) plain.setAttribute("hidden",""); bt.className="sg on"; bp.className="sg"; }
+    else { tech.setAttribute("hidden",""); if (plain) plain.removeAttribute("hidden"); bp.className="sg on"; bt.className="sg"; }
+    try { window.scrollTo(0, 0); } catch(e){}
+  }
+  bp.onclick = function(){ go(false); };
+  bt.onclick = function(){ go(true); };
+  go(false);
+})();
+</script>
 <script>
 (function(){
   var STORE = {};
