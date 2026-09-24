@@ -131,85 +131,6 @@ window.__ModuleLoader__.load({
 			return s[0];
 		}
 
-		// ───────────────────────── 浮层摘要（原有） ─────────────────────────
-		function panelHTML() {
-			return "" +
-				'<div style="display:flex;align-items:center;margin-bottom:10px">' +
-					'<div style="font-weight:600;flex:1">★ 学习中心</div>' +
-					'<button id="pui-close" style="background:none;border:0;color:#7c8a9e;cursor:pointer;font-size:16px;line-height:1">×</button>' +
-				"</div>" +
-				'<div id="pui-body" style="color:#a9b6c8">读取中…</div>' +
-				'<div style="margin-top:12px;padding-top:10px;border-top:1px solid #1b2331;color:#7c8a9e;font-size:12px">' +
-					"以后还会有：🧠 AI 知识地图　🎯 教 AI 解决问题　🤖 做自己的 AI 助手</div>";
-		}
-		function row(tab, emoji, label, value, extra) {
-			return '<div data-tab="' + (tab || "") + '" style="margin:7px 0;' + (tab ? "cursor:pointer" : "") + '">' +
-				emoji + " " + label + "　<b style=\"color:#e8eef8\">" + value + "</b>" +
-				(extra || "") + (tab ? '　<span style="color:#5b8cff;font-size:11.5px">点开 ›</span>' : "") + "</div>";
-		}
-		function fillPanel(box, openTab) {
-			var body = box.querySelector("#pui-body");
-			var out = { files: null, sessions: null, usage: null, profile: null, report: null };
-			function paint() {
-				var rows = [];
-				rows.push(row("works", "📦", "我的作品", out.files === null ? "…" : out.files.length + " 个",
-					out.files && out.files.length ? '　<span style="color:#5a6779">最近：' + esc(out.files[0].name) + "</span>" : ""));
-				var withReport = out.sessions ? out.sessions.filter(function (s) { return s.report; }).length : 0;
-				rows.push(row("recap", "📊", "我的收获", out.sessions === null ? "…" : withReport + " 次复盘"));
-				if (out.report) rows.push('<div style="border-left:2px solid #5b8cff;padding:6px 10px;background:rgba(91,140,255,.07);border-radius:0 8px 8px 0;color:#8b9bb4;margin:8px 0">' + esc(short(out.report, 58)) + "</div>");
-				rows.push(row("profile", "🧭", "我的习惯",
-					out.profile === null ? "…" : (out.profile ? '<b style="color:#4fd1a5">已有画像</b>' : '<span style="color:#5a6779">还没生成</span>')));
-				rows.push('<div style="margin:7px 0">🔋 用量　<b style="color:#e8eef8">' +
-					(out.usage === null ? "…" : fmtTokens(out.usage.total) + " token") + "</b></div>");
-				body.innerHTML = rows.join("");
-				Array.prototype.forEach.call(body.querySelectorAll("[data-tab]"), function (el) {
-					el.onclick = function () { if (el.getAttribute("data-tab")) openTab(el.getAttribute("data-tab")); };
-				});
-			}
-			paint();
-			api("/api/workspace/files").then(function (j) { out.files = (j.files || []).filter(function (f) { return !f.dir; }); paint(); }).catch(function () { out.files = []; paint(); });
-			api("/api/sessions").then(function (j) {
-				out.sessions = j || [];
-				var cands = out.sessions.filter(function (s) { return s.report; })
-					.sort(function (a, b) { return (b.mtime || 0) - (a.mtime || 0); }).slice(0, 3);
-				paint();
-				if (!cands.length) return;
-				return Promise.all(cands.map(function (s) {
-					return fetch(platformBase() + "/api/report?id=" + encodeURIComponent(s.id), { credentials: "include", cache: "no-store" })
-						.then(function (r) { return r.json(); })
-						.then(function (d) { return typeof d.report === "string" ? d.report : ""; })
-						.catch(function () { return ""; });
-				})).then(function (texts) {
-					var ok = texts.filter(function (t) {
-						return t.length > 200 && t.indexOf("你一句话都没说") < 0 && t.indexOf("记录里看不出") < 0;
-					});
-					if (ok.length) out.report = ok[0];
-					paint();
-				});
-			}).catch(function () { out.sessions = []; paint(); });
-			api("/api/usage").then(function (j) { out.usage = j; paint(); }).catch(function () { out.usage = {}; paint(); });
-			api("/api/profile").then(function (j) { out.profile = !!(j && j.report); paint(); }).catch(function () { out.profile = false; paint(); });
-		}
-		function ensurePanel(openTab) {
-			var old = document.getElementById("platform-center-panel");
-			if (old) return old;
-			var el = document.createElement("div");
-			el.id = "platform-center-panel";
-			el.style.cssText = [
-				"position:fixed", "right:18px", "bottom:18px", "width:320px", "z-index:99999",
-				"background:#141a25", "border:1px solid #2b3a52", "border-radius:14px",
-				"padding:15px 17px", "color:#e8eef8",
-				"font:13px/1.8 -apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif",
-				"box-shadow:0 18px 50px rgba(0,0,0,.55)"
-			].join(";");
-			el.innerHTML = panelHTML();
-			document.body.appendChild(el);
-			var c = el.querySelector("#pui-close");
-			if (c) c.onclick = function () { el.parentNode.removeChild(el); };
-			fillPanel(el, openTab);
-			return el;
-		}
-
 		// ───────────────────────── 右侧页签内容 ─────────────────────────
 		/** 我的作品：列文件 → 点开直接看，HTML 用平台的预览页（沙箱 + localStorage 垫片） */
 		function WorksBody() {
@@ -383,10 +304,6 @@ window.__ModuleLoader__.load({
 				try { ctx.sidebarRight.openTab(kind); }
 				catch (e) { try { console.warn("[platform-ui] 打开页签失败", String((e && e.message) || e)); } catch (e2) {} }
 			}
-			function toggle() {
-				var old = document.getElementById("platform-center-panel");
-				if (old) old.parentNode.removeChild(old); else ensurePanel(openTab);
-			}
 			// 颜色全部走 dsh 自己的主题变量：侧栏有亮/暗两套皮，写死颜色会瞎
 			var NUM = { marginLeft: "auto", flex: "0 0 auto", color: "var(--dsw-alias-label-primary, #e8eef8)", fontSize: "11.5px", fontWeight: 600 };
 			var LBL = { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
@@ -418,7 +335,7 @@ window.__ModuleLoader__.load({
 				}, []);
 				if (!wide) {   // 侧栏收起时只留一个图标
 					return React.createElement("button", {
-						type: "button", title: "学习中心", onClick: toggle,
+						type: "button", title: "学习中心", onClick: function () { openTab("works"); },
 						style: { flex: "1 1 auto", width: "100%", background: "rgba(91,140,255,.12)", border: "1px solid rgba(91,140,255,.55)",
 							color: "var(--dsw-alias-label-primary, #e8eef8)", borderRadius: "9px", padding: "7px 0", cursor: "pointer", fontFamily: "inherit" }
 					}, "★");
@@ -426,13 +343,10 @@ window.__ModuleLoader__.load({
 				var dash = function (v, f) { return v === null ? "…" : f(v); };
 				// footer.action 是个 flex 行，根节点必须自己撑满，否则 label/value 会被挤扁、右侧数字被裁掉
 				return React.createElement("div", { style: { flex: "1 1 auto", minWidth: 0, width: "100%", margin: "0 0 6px", padding: "0 2px" } },
-					React.createElement("button", {
-						type: "button", onClick: toggle, title: "点开摘要（复盘摘录 / 用量）",
+					React.createElement("div", {
 						style: { display: "flex", alignItems: "center", gap: "8px", width: "100%",
-							background: "rgba(91,140,255,.12)", border: "1px solid rgba(91,140,255,.55)",
-							color: "var(--dsw-alias-label-primary, #e8eef8)", borderRadius: "9px", padding: "6px 9px", fontSize: "12.5px",
-							cursor: "pointer", fontFamily: "inherit" }
-					}, "★ 学习中心", React.createElement("span", { style: { marginLeft: "auto", color: "var(--dsw-alias-label-secondary, #9fb2cf)", fontSize: "11px" } }, "摘要 ›")),
+							color: "var(--dsw-alias-label-primary, #e8eef8)", padding: "4px 7px", fontSize: "12.5px", fontWeight: 600 }
+					}, "★ 学习中心", React.createElement("span", { style: { marginLeft: "auto", color: "var(--dsw-alias-label-secondary, #9fb2cf)", fontSize: "11px", fontWeight: 400 } }, "都开在右边 ›")),
 					React.createElement("div", { style: { marginTop: "5px" } },
 						React.createElement(NavRow, { emoji: "📦", label: "我的作品", tip: "我做出来的东西", value: dash(d.files, function (v) { return v + " 个"; }), onClick: function () { openTab("works"); } }),
 						React.createElement(NavRow, { emoji: "📊", label: "我的收获", tip: "每次做完，AI 写的那份复盘", value: dash(d.recap, function (v) { return v + " 次"; }), onClick: function () { openTab("recap"); } }),
@@ -444,8 +358,8 @@ window.__ModuleLoader__.load({
 			};
 		}
 
-		/* ── 新手引导（设计稿第④条）：7 步，一步一步说人话 ──
-		   只在没看过的时候出现一次，看完/跳过都记在浏览器里。 */
+		/* ── 新手引导（设计稿第④条）：7 步 ──
+		   和起手式卡片一样挂进 dsh 的插槽渲染，不在页面上贴 DOM 浮层。 */
 		var TOUR = [
 			["这是你的工作台", "一台只属于你的云上电脑。在这儿不用写代码，说人话就行。"],
 			["左边是你做过的东西", "每做完一次，东西和聊天记录都会自动攒在这儿，下次接着改。"],
@@ -455,61 +369,46 @@ window.__ModuleLoader__.load({
 			["右边的复盘 / 习惯 / 作品", "做完不用跑出去看报告，右边随时能翻。"],
 			["做得不好也没关系", "东西不会丢，下次打开还是这些。改坏了再让 AI 改回来就行。"]
 		];
-		function startTour() {
-			if (document.getElementById("pui-tour")) return;
-			if (!window.localStorage) return;
-			try { if (localStorage.getItem("pui-tour-done") === "1") return; } catch (e) { return; }
-			var i = 0;
-			var box = document.createElement("div");
-			box.id = "pui-tour";
-			box.style.cssText = [
-				"position:fixed", "top:14px", "left:50%", "transform:translateX(-50%)",
-				"width:min(430px, calc(100vw - 32px))", "z-index:99998",
-				"background:var(--dsw-alias-bg-base, #fff)", "color:var(--dsw-alias-label-primary, #111)",
-				"border:1px solid var(--dsw-alias-border-l3, #ddd)", "border-radius:14px",
-				"padding:14px 16px", "box-shadow:0 18px 50px rgba(0,0,0,.35)",
-				"font:13.5px/1.75 -apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif"
-			].join(";");
-			function done() { try { localStorage.setItem("pui-tour-done", "1"); } catch (e) {} if (box.parentNode) box.parentNode.removeChild(box); }
-			function paint() {
-				var step = TOUR[i];
-				box.innerHTML = "";
-				var head = document.createElement("div");
-				head.style.cssText = "display:flex;align-items:center;gap:8px;margin-bottom:4px";
-				var t = document.createElement("b");
-				t.textContent = step[0]; t.style.fontSize = "14.5px";
-				var n = document.createElement("span");
-				n.textContent = (i + 1) + " / " + TOUR.length;
-				n.style.cssText = "margin-left:auto;color:var(--dsw-alias-label-secondary,#888);font-size:11.5px";
-				head.appendChild(t); head.appendChild(n);
-				var p = document.createElement("div");
-				p.textContent = step[1];
-				p.style.cssText = "color:var(--dsw-alias-label-secondary,#666);margin-bottom:12px";
-				var bar = document.createElement("div");
-				bar.style.cssText = "display:flex;gap:8px;align-items:center";
-				function btn(label, primary, fn) {
-					var b = document.createElement("button");
-					b.type = "button"; b.textContent = label;
-					b.style.cssText = "border-radius:9px;padding:6px 14px;font-size:12.5px;cursor:pointer;font-family:inherit;" +
-						(primary ? "background:#5b8cff;border:1px solid #5b8cff;color:#fff;font-weight:600"
-							: "background:transparent;border:1px solid var(--dsw-alias-border-l3,#ccc);color:inherit");
-					b.onclick = fn;
-					return b;
-				}
-				if (i > 0) bar.appendChild(btn("上一步", false, function () { i--; paint(); }));
-				bar.appendChild(btn(i === TOUR.length - 1 ? "知道了" : "下一步", true, function () {
-					if (i === TOUR.length - 1) done(); else { i++; paint(); }
-				}));
-				var skip = document.createElement("button");
-				skip.type = "button";
-				skip.textContent = "跳过";
-				skip.style.cssText = "margin-left:auto;background:transparent;border:0;padding:4px 2px;color:var(--dsw-alias-label-secondary,#888);cursor:pointer;font-size:12.5px;text-decoration:underline;font-family:inherit";
-				skip.onclick = done;
-				bar.appendChild(skip);
-				box.appendChild(head); box.appendChild(p); box.appendChild(bar);
+		var TOUR_KEY = "pui-tour-done";
+		function tourSeen() {
+			try { return !!(window.localStorage && localStorage.getItem(TOUR_KEY) === "1"); } catch (e) { return true; }
+		}
+		function TourCard() {
+			var seen = React.useState(tourSeen);   // 传函数 = 惰性初始化，只在第一次渲染时读一次
+			var idx = React.useState(0);
+			if (seen[0]) return null;
+			var i = Math.min(idx[0], TOUR.length - 1), step = TOUR[i];
+			function finish() {
+				try { localStorage.setItem(TOUR_KEY, "1"); } catch (e) {}
+				seen[1](true);
 			}
-			paint();
-			document.body.appendChild(box);
+			var LINE = "1px solid var(--dsw-alias-border-l3, #ddd)";
+			function btn(label, primary, onClick, extra) {
+				return React.createElement("button", {
+					type: "button", onClick: onClick,
+					style: mix({ borderRadius: "9px", padding: "6px 14px", fontSize: "12.5px",
+						cursor: "pointer", fontFamily: "inherit" }, primary
+						? { background: "#5b8cff", border: "1px solid #5b8cff", color: "#fff", fontWeight: 600 }
+						: { background: "transparent", border: LINE, color: "inherit" }, extra || {})
+				}, label);
+			}
+			return React.createElement("div", { className: "pui-tour", style: { maxWidth: "430px", margin: "0 auto 10px" } },
+				React.createElement("div", {
+					style: { background: "var(--dsw-alias-bg-base, #fff)", color: "var(--dsw-alias-label-primary, #111)",
+						border: LINE, borderRadius: "14px", padding: "13px 15px",
+						boxShadow: "0 10px 30px rgba(0,0,0,.18)", fontSize: "13px", lineHeight: 1.75 }
+				},
+					React.createElement("div", { style: { display: "flex", alignItems: "center", gap: "8px" } },
+						React.createElement("b", { style: { fontSize: "14.5px" } }, step[0]),
+						React.createElement("span", { style: { marginLeft: "auto", color: "var(--dsw-alias-label-secondary, #888)", fontSize: "11.5px" } },
+							(i + 1) + " / " + TOUR.length)),
+					React.createElement("div", { style: { color: "var(--dsw-alias-label-secondary, #666)", margin: "4px 0 11px" } }, step[1]),
+					React.createElement("div", { style: { display: "flex", gap: "8px", alignItems: "center" } },
+						i > 0 ? btn("上一步", false, function () { idx[1](i - 1); }) : null,
+						btn(i === TOUR.length - 1 ? "知道了" : "下一步", true, function () {
+							if (i === TOUR.length - 1) finish(); else idx[1](i + 1);
+						}),
+						btn("跳过", false, finish, { marginLeft: "auto", border: 0, padding: "4px 2px", textDecoration: "underline", color: "var(--dsw-alias-label-secondary, #888)" }))));
 		}
 
 		function apply(ctx) {
@@ -521,10 +420,11 @@ window.__ModuleLoader__.load({
 				});
 			}, "platform-ui: 起手式卡片");
 
-			// 0.5) 新手引导（只在没看过时出现一次；等界面渲染完再挂）
+			// 0.5) 新手引导：和起手式卡片挂同一条 dock（注册在后 = 排在卡片下面），没看过才渲染
 			ctx.effect(function () {
-				var timer = setTimeout(function () { try { startTour(); } catch (e) {} }, 2500);
-				return function () { clearTimeout(timer); var el = document.getElementById("pui-tour"); if (el && el.parentNode) el.parentNode.removeChild(el); };
+				return ctx.slots.inject("conversation.input.dock", function () {
+					return ctx.slots.register({ name: "conversation.input.dock", id: "platform-tour" }, TourCard);
+				});
 			}, "platform-ui: 新手引导");
 
 			// 1) 左栏底部入口
