@@ -172,7 +172,7 @@ window.__ModuleLoader__.load({
 			if (sel) {
 				var url = platformBase() + "/api/workspace/raw?path=" + encodeURIComponent(sel);
 				if (/\.(png|jpe?g|gif|webp)$/i.test(sel)) preview = React.createElement("img", { src: url, style: { maxWidth: "100%", borderRadius: "10px", border: "1px solid " + C.line } });
-				else if (/\.html?$/i.test(sel)) preview = React.createElement("iframe", { src: platformBase() + "/view.html?path=" + encodeURIComponent(sel), style: { width: "100%", height: "430px", border: "1px solid " + C.line, borderRadius: "10px", background: "#000" } });
+				else if (/\.html?$/i.test(sel)) preview = React.createElement("iframe", { src: platformBase() + "/view.html?path=" + encodeURIComponent(sel), style: { width: "100%", height: "430px", border: "1px solid " + C.line, borderRadius: "10px", background: C.bg } });
 				else preview = React.createElement(TextView, { path: sel });
 			}
 			return React.createElement("div", { style: S.wrap },
@@ -333,15 +333,18 @@ window.__ModuleLoader__.load({
 				catch (e) { try { console.warn("[platform-ui] 打开页签失败", String((e && e.message) || e)); } catch (e2) {} }
 			}
 			// 颜色全部走 dsh 自己的主题变量：侧栏有亮/暗两套皮，写死颜色会瞎
-			var NUM = { marginLeft: "auto", flex: "0 0 auto", color: "var(--dsw-alias-label-primary, #e8eef8)", fontSize: "11.5px", fontWeight: 600 };
+			// 尺寸/配色照抄 dsh 侧栏自己的那一行（panelRow: 36px 高 / label-secondary / 8px 圆角 / hover 用 interactive-bg-hover），
+			// 这样它跟「设置」「工作区」排在一起才是一套
+			var NUM = { marginLeft: "auto", flex: "0 0 auto", color: C.ink, fontSize: "11.5px", fontWeight: 600 };
 			var LBL = { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
 			function NavRow(props) {
 				return React.createElement("button", {
 					type: "button", title: props.tip || props.label, onClick: props.onClick,
-					style: { display: "flex", alignItems: "center", gap: "7px", width: "100%", minWidth: 0, textAlign: "left",
-						background: "transparent", border: 0, borderRadius: "8px", padding: "5px 7px",
-						color: "var(--dsw-alias-label-secondary, #9fb2cf)", fontSize: "12.5px", cursor: "pointer", fontFamily: "inherit" },
-					onMouseEnter: function (e) { e.currentTarget.style.background = "var(--dsw-alias-interactive-bg-hover, rgba(91,140,255,.10))"; },
+					style: { boxSizing: "border-box", display: "flex", alignItems: "center", gap: "8px",
+						width: "100%", minWidth: 0, minHeight: "30px", lineHeight: "22px", textAlign: "left",
+						background: "transparent", border: "none", borderRadius: "8px", padding: "5px 8px",
+						color: C.ink2, fontSize: "12.5px", cursor: "pointer", fontFamily: "inherit" },
+					onMouseEnter: function (e) { e.currentTarget.style.background = C.hover; },
 					onMouseLeave: function (e) { e.currentTarget.style.background = "transparent"; }
 				},
 					React.createElement("span", { style: { flex: "0 0 auto" } }, props.emoji),
@@ -364,8 +367,8 @@ window.__ModuleLoader__.load({
 				if (!wide) {   // 侧栏收起时只留一个图标
 					return React.createElement("button", {
 						type: "button", title: "学习中心", onClick: function () { openTab("works"); },
-						style: { flex: "1 1 auto", width: "100%", background: "rgba(91,140,255,.12)", border: "1px solid rgba(91,140,255,.55)",
-							color: "var(--dsw-alias-label-primary, #e8eef8)", borderRadius: "9px", padding: "7px 0", cursor: "pointer", fontFamily: "inherit" }
+						style: { flex: "1 1 auto", width: "100%", background: C.hover, border: "1px solid " + C.line3,
+							color: C.ink, borderRadius: "8px", padding: "6px 0", cursor: "pointer", fontFamily: "inherit" }
 					}, "★");
 				}
 				var dash = function (v, f) { return v === null ? "…" : f(v); };
@@ -373,15 +376,15 @@ window.__ModuleLoader__.load({
 				return React.createElement("div", { style: { flex: "1 1 auto", minWidth: 0, width: "100%", margin: "0 0 6px", padding: "0 2px" } },
 					React.createElement("div", {
 						style: { display: "flex", alignItems: "center", gap: "8px", width: "100%",
-							color: "var(--dsw-alias-label-primary, #e8eef8)", padding: "4px 7px", fontSize: "12.5px", fontWeight: 600 }
-					}, "★ 学习中心", React.createElement("span", { style: { marginLeft: "auto", color: "var(--dsw-alias-label-secondary, #9fb2cf)", fontSize: "11px", fontWeight: 400 } }, "都开在右边 ›")),
+							color: C.cap, padding: "6px 8px 2px", fontSize: "11.5px", letterSpacing: ".02em" }
+					}, "★ 学习中心", React.createElement("span", { style: { marginLeft: "auto", fontSize: "11px" } }, "都开在右边 ›")),
 					React.createElement("div", { style: { marginTop: "5px" } },
 						React.createElement(NavRow, { emoji: "📦", label: "我的作品", tip: "我做出来的东西", value: dash(d.files, function (v) { return v + " 个"; }), onClick: function () { openTab("works"); } }),
 						React.createElement(NavRow, { emoji: "📊", label: "我的收获", tip: "每次做完，AI 写的那份复盘", value: dash(d.recap, function (v) { return v + " 次"; }), onClick: function () { openTab("recap"); } }),
 						React.createElement(NavRow, { emoji: "🧭", label: "我的习惯", tip: "你和 AI 是怎么配合的", value: d.profile === null ? "…" : (d.profile ? "已有" : "还没"), onClick: function () { openTab("profile"); } })),
-					React.createElement("div", { style: { color: "var(--dsw-alias-label-secondary, #9fb2cf)", fontSize: "11.5px", padding: "2px 7px", display: "flex", gap: "6px" } },
-						"🔋 用量", React.createElement("b", { style: { marginLeft: "auto", color: "var(--dsw-alias-label-primary, #e8eef8)", fontWeight: 600 } }, dash(d.usage, fmtTokens))),
-					React.createElement("div", { style: { color: "var(--dsw-alias-label-secondary, #9fb2cf)", fontSize: "10.5px", lineHeight: 1.6, padding: "2px 7px 0", opacity: 0.85 } },
+					React.createElement("div", { style: { color: C.ink2, fontSize: "11.5px", padding: "2px 8px", display: "flex", gap: "6px" } },
+						"🔋 用量", React.createElement("b", { style: { marginLeft: "auto", color: C.ink, fontWeight: 600 } }, dash(d.usage, fmtTokens))),
+					React.createElement("div", { style: { color: C.cap, fontSize: "10.5px", lineHeight: 1.6, padding: "2px 8px 0" } },
 						"以后还会有：AI 知识地图 · 教 AI 解决问题 · 做自己的 AI 助手"));
 			};
 		}
@@ -410,33 +413,33 @@ window.__ModuleLoader__.load({
 				try { localStorage.setItem(TOUR_KEY, "1"); } catch (e) {}
 				seen[1](true);
 			}
-			var LINE = "1px solid var(--dsw-alias-border-l3, #ddd)";
+			var LINE = "1px solid " + C.line;
 			function btn(label, primary, onClick, extra) {
 				return React.createElement("button", {
 					type: "button", onClick: onClick,
 					style: mix({ borderRadius: "9px", padding: "6px 14px", fontSize: "12.5px",
 						cursor: "pointer", fontFamily: "inherit" }, primary
-						? { background: "#5b8cff", border: "1px solid #5b8cff", color: "#fff", fontWeight: 600 }
-						: { background: "transparent", border: LINE, color: "inherit" }, extra || {})
+						? { background: C.fill, border: "1px solid " + C.fill, color: C.onFill, fontWeight: 600 }
+						: { background: C.card, border: LINE, color: C.ink }, extra || {})
 				}, label);
 			}
 			return React.createElement("div", { className: "pui-tour", style: { maxWidth: "430px", margin: "0 auto 10px" } },
 				React.createElement("div", {
-					style: { background: "var(--dsw-alias-bg-base, #fff)", color: "var(--dsw-alias-label-primary, #111)",
+					style: { background: C.card, color: C.ink,
 						border: LINE, borderRadius: "14px", padding: "13px 15px",
-						boxShadow: "0 10px 30px rgba(0,0,0,.18)", fontSize: "13px", lineHeight: 1.75 }
+						boxShadow: C.shadow, fontSize: "13px", lineHeight: 1.75 }
 				},
 					React.createElement("div", { style: { display: "flex", alignItems: "center", gap: "8px" } },
 						React.createElement("b", { style: { fontSize: "14.5px" } }, step[0]),
-						React.createElement("span", { style: { marginLeft: "auto", color: "var(--dsw-alias-label-secondary, #888)", fontSize: "11.5px" } },
+						React.createElement("span", { style: { marginLeft: "auto", color: C.ink3, fontSize: "11.5px" } },
 							(i + 1) + " / " + TOUR.length)),
-					React.createElement("div", { style: { color: "var(--dsw-alias-label-secondary, #666)", margin: "4px 0 11px" } }, step[1]),
+					React.createElement("div", { style: { color: C.ink2, margin: "4px 0 11px" } }, step[1]),
 					React.createElement("div", { style: { display: "flex", gap: "8px", alignItems: "center" } },
 						i > 0 ? btn("上一步", false, function () { idx[1](i - 1); }) : null,
 						btn(i === TOUR.length - 1 ? "知道了" : "下一步", true, function () {
 							if (i === TOUR.length - 1) finish(); else idx[1](i + 1);
 						}),
-						btn("跳过", false, finish, { marginLeft: "auto", border: 0, padding: "4px 2px", textDecoration: "underline", color: "var(--dsw-alias-label-secondary, #888)" }))));
+						btn("跳过", false, finish, { marginLeft: "auto", border: 0, background: "transparent", padding: "4px 2px", textDecoration: "underline", color: C.ink3 }))));
 		}
 
 		function apply(ctx) {
