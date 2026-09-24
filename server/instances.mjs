@@ -42,6 +42,14 @@ function writeSkinPatch(dir) {
     "    - id: platform-skin",
     "      name: '" + skin + "'",
   ];
+  // ② 平台 UI 插件（浏览器半）：往 dsh 的插槽里加东西，不改它的源码。
+  //    宿主半是个空 apply，只为给 Loader 一个行；file:// 指到它的 index.js，
+  //    宿主会向上找到同目录的 package.json（dsh.client）并把 ./client 供成 bundle。
+  const uiEntry = path.join(REPO, "packages", "platform-ui", "lib", "index.js");
+  if (fs.existsSync(uiEntry)) {
+    lines.push("    - id: platform-ui");
+    lines.push("      name: 'file://" + encodeURI(uiEntry) + "'");
+  }
   // ② 浏览器工具（MCP）：服务器上装一份 Chromium，这里以 MCP 形式挂进工作台，
   //    AI 就多出 mcp__browser__* 这组原生工具（开网页/点击/抓内容/截图），
   //    抓到的东西落在自己的工作区里。每个实例用独立 profile → cookie 一人一份不串。
