@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>零基础 AI 学习平台 · 演示</title>
+<style>
+  :root { --bg:#0a0c11; --panel:#12161f; --line:#212836; --ink:#e8eef8; --ink2:#9fb2cf; --ink3:#6b7a91; --blue:#5b8cff; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:radial-gradient(1200px 700px at 50% -10%,#16233c,#070a12 70%); color:var(--ink);
+         font:400 16px/1.7 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif; }
+  .wrap { max-width:1000px; margin:0 auto; padding:32px 20px 64px; }
+  h1 { font-size:26px; margin:0 0 6px; }
+  .sub { color:var(--ink2); font-size:15px; margin-bottom:22px; }
+  video { width:100%; border-radius:14px; border:1px solid var(--line); background:#000; display:block; }
+  .bar { display:flex; flex-wrap:wrap; gap:10px; align-items:center; margin:16px 0 26px; }
+  a.btn { background:var(--blue); color:#fff; text-decoration:none; padding:10px 18px; border-radius:10px; font-size:15px; }
+  a.ghost { background:transparent; border:1px solid var(--line); color:var(--ink2); }
+  .cards { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:14px; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px 18px; }
+  .card b { display:block; margin-bottom:6px; font-size:15px; }
+  .card span { color:var(--ink3); font-size:13.5px; }
+  .foot { margin-top:26px; color:var(--ink3); font-size:13px; }
+  @media (max-width:560px){ h1{font-size:21px} .wrap{padding:20px 14px 40px} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>零基础 AI 学习平台 · 演示</h1>
+  <div class="sub">全程真实操作录屏：登录 → 看平台 → 打开工作台 → 对 AI 说一句话 → 拿到一个能玩的游戏 → 试玩 → 看复盘。<br>等 AI 写代码的那段做了 10 倍加速。</div>
+  <video controls preload="metadata" playsinline>
+    <source src="/preview/demo.mp4" type="video/mp4">
+    你的浏览器不支持视频播放，<a href="/preview/demo.mp4">点这里下载</a>。
+  </video>
+  <div class="bar">
+    <a class="btn" href="/preview/demo.mp4" download>下载视频（14MB）</a>
+    <a class="btn ghost" href="/howto.html">同学怎么用</a>
+    <a class="btn ghost" href="/about.html">平台是怎么搭的</a>
+  </div>
+  <div class="cards">
+    <div class="card"><b>一句话，一个能玩的游戏</b><span>同学只说了一句「帮我写一个打砖块小游戏」，AI 自己写完、自己试、自己改，最后交付一个 24KB 的 HTML。</span></div>
+    <div class="card"><b>东西不会丢</b><span>做出来的文件、每次复盘、用掉的算力，都留在平台上，下次接着做。</span></div>
+    <div class="card"><b>每个人一台独立工作台</b><span>跑在校内服务器上，一人一个工作台，手机、电脑、教室一体机都能用。</span></div>
+  </div>
+  <div class="foot">零基础 AI 学习平台 · github.com/again-q</div>
+</div>
+</body>
+</html>
