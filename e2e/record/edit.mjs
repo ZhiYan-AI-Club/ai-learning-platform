@@ -28,11 +28,7 @@ function probe(p) {
   return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + parseFloat(m[3]) : 0;
 }
 const segPath = (i) => path.join(SEG, "seg" + String(i).padStart(2, "0") + ".mp4");
-let realDurs = null, total = nominalTotal;
-if (fs.existsSync(segPath(0))) {
-  realDurs = spec.segments.map((_, i) => probe(segPath(i)));
-  total = realDurs.reduce((a, b) => a + b, 0) - XF * (spec.segments.length - 1);
-}
+let total = nominalTotal;   // 实际时长要等第一段渲染完再探，见第二段开头
 
 function dt(text, o) {
   const x = o.x === undefined ? 48 : o.x, y = o.y === undefined ? 40 : o.y;
@@ -40,6 +36,18 @@ function dt(text, o) {
   return "drawtext=fontfile='" + FONT + "':text='" + text + "':x=" + x + ":y=" + y +
     ":fontsize=" + size + ":fontcolor=" + (o.color || "white@0.94") +
     ":box=1:boxcolor=" + (o.box || "0x0a1020@0.6") + ":boxborderw=16" + en;
+}
+
+// 飘字：关键信息从左侧滑入、停留、滑出
+function calloutFilter(c) {
+  const y = c.y === undefined ? H - 210 : c.y;
+  const size = c.size || 40;
+  const at = c.at === undefined ? 1.0 : c.at;
+  const until = c.until === undefined ? 6.5 : c.until;
+  const xin = "60-46*(1-clip((t-" + at + ")/0.35,0,1))";
+  const xout = "60-46*clip((t-" + (until - 0.35) + ")/0.35,0,1)";
+  return dt(c.text, { x: "'" + xin + "-(" + xin + "-(" + xout + "))'", y: y, size: size,
+    color: "white@0.97", box: "0x0b1220@0.8", enable: "between(t," + at + "," + until + ")" });
 }
 
 function segFilter(s, src) {
@@ -59,10 +67,16 @@ function segFilter(s, src) {
     const c = s.crop;
     f.push("crop=" + c.w + ":" + c.h + ":x=" + c.x + ":y=" + c.y, "scale=" + W + ":" + H);
   }
+  if (s.smooth) f.push("minterpolate=fps=" + FPS + ":mi_mode=mci:mc_mode=aobmc");   // 慢放补帧，不卡顿
   if (s.trail) f.push("tmix=frames=3:weights='1 1 1'");
+  if (s.settle) {                                                                  // 切镜头时「推入落定」
+    f.push("scale=w='iw*(1+" + s.settle + "*(1-clip(t/0.34,0,1)))':h='ih*(1+" + s.settle + "*(1-clip(t/0.34,0,1)))':eval=frame");
+    f.push("crop=" + W + ":" + H + ":x='(iw-" + W + ")/2':y='(ih-" + H + ")/2'");
+  }
   f.push("format=yuv420p", "fps=" + FPS, "setpts=PTS-STARTPTS");
   if (s.label) f.push(dt(s.label, { enable: "lt(t,2.8)", size: 36 }));
   if (s.badge) f.push(dt(s.badge, { x: W - 330, y: 40, size: 30, color: "0xffd479", box: "0x2a1c05@0.75" }));
+  if (s.callouts) s.callouts.forEach((c) => f.push(calloutFilter(c)));
   return "[" + src + ":v]" + f.join(",");
 }
 
@@ -86,6 +100,8 @@ if (stage === "all" || stage === "a") {
 
 if (stage === "all" || stage === "b") {
   const n = spec.segments.length;
+  const realDurs = spec.segments.map((_, i) => probe(segPath(i)));
+  total = realDurs.reduce((a, b) => a + b, 0) - XF * (n - 1);
   const ins = [];
   for (let i = 0; i < n; i++) ins.push("-i", path.join(SEG, "seg" + String(i).padStart(2, "0") + ".mp4"));
   const parts = [];
@@ -101,6 +117,7 @@ if (stage === "all" || stage === "b") {
     "unsharp=5:5:0.45:5:5:0",
     "eq=contrast=1.03:saturation=1.05",
     "vignette=PI/7",
+    "noise=alls=4:allf=t",
     "drawbox=x=0:y=ih-6:w='iw*t/" + total.toFixed(3) + "':h=6:color=0x5b8cff@0.9:t=fill",
     dt(spec.watermark || "零基础 AI 学习平台", { x: 40, y: H - 66, size: 24, color: "white@0.55", box: "0x000000@0.0" }),
     "fade=t=in:st=0:d=0.7",

@@ -1,7 +1,12 @@
 /**
  * 平台 UI 插件 · 浏览器半
  * 通过 dsh 的插槽系统往工作台里加东西 —— 不改 dsh 源码。
- * spike 目标：在左侧栏底部加一个「学习中心」入口，点开是一个面板。
+ *
+ * 1) 左栏底部「★ 学习中心」按钮 + 浮层摘要（作品/复盘/算力/画像 + 复盘摘录）
+ * 2) 右侧面板三种真实页签（dsh 官方两段式注册）：
+ *    ctx.sidebarRightTabs.register({id, kind, title}) 定义一种页
+ *    ctx.slots.register({name:'sidebar.right.pane.tab', id}) 提供它的内容
+ *    浮层里点「我的作品 / 我的收获 / 我的习惯」= 打开对应页签
  */
 window.__ModuleLoader__.load({
 	id: "platform-ui",
@@ -9,22 +14,41 @@ window.__ModuleLoader__.load({
 		var module = { exports: {} };
 		var exports = module.exports;
 		var React = require("react");
-		/** 客户端依赖：只用插槽服务 */
-		var inject = ["slots"];
+		/** 客户端依赖：插槽服务 + 右侧面板（页签注册 + 导航） */
+		var inject = ["slots", "sidebarRightTabs", "sidebarRight"];
 
-		/** 平台主域：把工作台子域的「第一段」去掉就是它 */
+		var C = { bg: "#0f1420", card: "#151b26", line: "#26304a", ink: "#e8eef8", ink2: "#9fb2cf",
+			ink3: "#6b7a91", blue: "#5b8cff", green: "#4fd1a5", gold: "#ffd479" };
+		var KIND = { works: "platform.works", recap: "platform.recap", profile: "platform.profile" };
+		var S = {
+			wrap: { padding: "14px 14px 30px", color: C.ink, fontSize: "13px", lineHeight: "1.75",
+				fontFamily: "-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif" },
+			hint: { color: C.ink3, fontSize: "12.5px", padding: "6px 2px" },
+			row: { display: "flex", alignItems: "center", gap: "8px", padding: "8px 10px", margin: "6px 0",
+				background: C.card, border: "1px solid " + C.line, borderRadius: "9px", cursor: "pointer" },
+			rowOn: { borderColor: "rgba(91,140,255,.85)", background: "rgba(91,140,255,.10)" },
+			meta: { color: C.ink3, fontSize: "11.5px", flex: "0 0 auto" },
+			title: { fontWeight: 600, fontSize: "13.5px", margin: "2px 0 8px" },
+			btn: { background: "rgba(91,140,255,.14)", border: "1px solid rgba(91,140,255,.6)", color: C.ink,
+				borderRadius: "8px", padding: "7px 12px", fontSize: "12.5px", cursor: "pointer", fontFamily: "inherit" },
+			pre: { whiteSpace: "pre-wrap", wordBreak: "break-word", background: C.card, border: "1px solid " + C.line,
+				borderRadius: "9px", padding: "10px 12px", fontSize: "12.5px", color: C.ink2, maxHeight: "520px", overflow: "auto" }
+		};
+		function mix(a, b) { var o = {}, k; for (k in a) o[k] = a[k]; for (k in b) o[k] = b[k]; return o; }
+
+		/** 平台主域：把工作台子域的第一段去掉就是它 */
 		function platformBase() {
 			var h = location.hostname, port = location.port ? ":" + location.port : "";
 			var i = h.indexOf(".");
 			var host = i < 0 ? h : h.slice(i + 1);
 			return location.protocol + "//" + host + port;
 		}
-		function api(path) {
-			return fetch(platformBase() + path, { credentials: "include", cache: "no-store" })
+		function api(path, opts) {
+			return fetch(platformBase() + path, mix({ credentials: "include", cache: "no-store" }, opts || {}))
 				.then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); });
 		}
 		function esc(s) {
-			return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+			return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 		}
 		function fmtTokens(n) {
 			n = Number(n || 0);
@@ -32,45 +56,120 @@ window.__ModuleLoader__.load({
 			if (n >= 1e3) return (n / 1e3).toFixed(1) + "k";
 			return String(n);
 		}
-		/** 把复盘里的 markdown 压成一行短句 */
+		function fmtSize(n) {
+			n = Number(n || 0);
+			if (n >= 1048576) return (n / 1048576).toFixed(1) + " MB";
+			if (n >= 1024) return (n / 1024).toFixed(1) + " KB";
+			return n + " B";
+		}
 		function short(md, n) {
-			var t = String(md || "").replace(/[#*>`\-]/g, " ").replace(/\s+/g, " ").trim();
+			var t = String(md || "").replace(/[#*>`\-|]/g, " ").replace(/\s+/g, " ").trim();
 			return t.length > n ? t.slice(0, n) + "…" : t;
 		}
+		/** 复盘/画像是 markdown，这里做一个小渲染器（标题/粗体/列表/表格/引用） */
+		function inline(s) {
+			return esc(s).replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, "<code>$1</code>");
+		}
+		function mdToHtml(md) {
+			var lines = String(md || "").split(/\r?\n/), out = [], i = 0, inList = false;
+			function closeList() { if (inList) { out.push("</ul>"); inList = false; } }
+			while (i < lines.length) {
+				var L = lines[i];
+				if (/^\s*\|/.test(L)) {
+					closeList();
+					var rows = [];
+					while (i < lines.length && /^\s*\|/.test(lines[i])) { rows.push(lines[i]); i++; }
+					var html = "<table>";
+					rows.forEach(function (r, ri) {
+						if (/^\s*\|[\s:\-|]+\|\s*$/.test(r)) return;
+						var cells = r.replace(/^\s*\|/, "").replace(/\|\s*$/, "").split("|");
+						var tag = ri === 0 ? "th" : "td";
+						html += "<tr>" + cells.map(function (c) { return "<" + tag + ">" + inline(c.trim()) + "</" + tag + ">"; }).join("") + "</tr>";
+					});
+					out.push(html + "</table>");
+					continue;
+				}
+				var m = L.match(/^(#{1,6})\s+(.*)$/);
+				if (m) { closeList(); out.push("<h" + Math.min(m[1].length + 1, 6) + ">" + inline(m[2]) + "</h" + Math.min(m[1].length + 1, 6) + ">"); i++; continue; }
+				if (/^\s*[-*]\s+/.test(L)) { if (!inList) { out.push("<ul>"); inList = true; } out.push("<li>" + inline(L.replace(/^\s*[-*]\s+/, "")) + "</li>"); i++; continue; }
+				if (/^\s*>\s?/.test(L)) { closeList(); out.push("<blockquote>" + inline(L.replace(/^\s*>\s?/, "")) + "</blockquote>"); i++; continue; }
+				if (!L.trim()) { closeList(); i++; continue; }
+				closeList(); out.push("<p>" + inline(L) + "</p>"); i++;
+			}
+			closeList();
+			return out.join("");
+		}
+		function ensureMdCss() {
+			if (document.getElementById("platform-ui-md-css")) return;
+			var st = document.createElement("style");
+			st.id = "platform-ui-md-css";
+			st.textContent =
+				".pui-md h2,.pui-md h3{font-size:14px;margin:14px 0 6px;color:#e8eef8}" +
+				".pui-md h2{font-size:16px}.pui-md p{margin:6px 0;color:#c3cfe0}" +
+				".pui-md ul{margin:6px 0 6px 18px;color:#c3cfe0}.pui-md li{margin:3px 0}" +
+				".pui-md blockquote{margin:8px 0;padding:6px 10px;border-left:2px solid #5b8cff;background:rgba(91,140,255,.08);color:#9fb2cf;border-radius:0 8px 8px 0}" +
+				".pui-md table{border-collapse:collapse;width:100%;margin:8px 0;font-size:12px}" +
+				".pui-md th,.pui-md td{border:1px solid #26304a;padding:5px 7px;text-align:left;vertical-align:top;color:#c3cfe0}" +
+				".pui-md th{background:#151b26;color:#e8eef8;font-weight:600}" +
+				".pui-md code{background:#1b2331;padding:1px 4px;border-radius:4px;font-size:12px}" +
+				".pui-md b{color:#e8eef8}";
+			document.head.appendChild(st);
+		}
+		function Markdown(props) {
+			ensureMdCss();
+			return React.createElement("div", { className: "pui-md", dangerouslySetInnerHTML: { __html: mdToHtml(props.text) } });
+		}
+		function useFetch(path) {
+			var s = React.useState({ loading: true, data: null, error: null });
+			React.useEffect(function () {
+				var alive = true;
+				s[1]({ loading: true, data: null, error: null });
+				api(path).then(function (d) { if (alive) s[1]({ loading: false, data: d, error: null }); })
+					.catch(function (e) { if (alive) s[1]({ loading: false, data: null, error: String((e && e.message) || e) }); });
+				return function () { alive = false; };
+			}, [path]);
+			return s[0];
+		}
+
+		// ───────────────────────── 浮层摘要（原有） ─────────────────────────
 		function panelHTML() {
-			return '' +
+			return "" +
 				'<div style="display:flex;align-items:center;margin-bottom:10px">' +
 					'<div style="font-weight:600;flex:1">★ 学习中心</div>' +
 					'<button id="pui-close" style="background:none;border:0;color:#7c8a9e;cursor:pointer;font-size:16px;line-height:1">×</button>' +
-				'</div>' +
+				"</div>" +
 				'<div id="pui-body" style="color:#a9b6c8">读取中…</div>' +
 				'<div style="margin-top:12px;padding-top:10px;border-top:1px solid #1b2331;color:#7c8a9e;font-size:12px">' +
-					'以后还会有：🧠 AI 知识地图　🎯 教 AI 解决问题　🤖 做自己的 AI 助手</div>';
+					"以后还会有：🧠 AI 知识地图　🎯 教 AI 解决问题　🤖 做自己的 AI 助手</div>";
 		}
-		function fillPanel(box) {
+		function row(tab, emoji, label, value, extra) {
+			return '<div data-tab="' + (tab || "") + '" style="margin:7px 0;' + (tab ? "cursor:pointer" : "") + '">' +
+				emoji + " " + label + "　<b style=\"color:#e8eef8\">" + value + "</b>" +
+				(extra || "") + (tab ? '　<span style="color:#5b8cff;font-size:11.5px">点开 ›</span>' : "") + "</div>";
+		}
+		function fillPanel(box, openTab) {
 			var body = box.querySelector("#pui-body");
 			var out = { files: null, sessions: null, usage: null, profile: null, report: null };
 			function paint() {
 				var rows = [];
-				rows.push('<div style="margin:7px 0">📦 我的作品　<b style="color:#e8eef8">' +
-					(out.files === null ? "…" : out.files.length + " 个") + '</b>' +
-					(out.files && out.files.length ? '　<span style="color:#5a6779">最近：' + esc(out.files[0].name) + '</span>' : '') + '</div>');
+				rows.push(row("works", "📦", "我的作品", out.files === null ? "…" : out.files.length + " 个",
+					out.files && out.files.length ? '　<span style="color:#5a6779">最近：' + esc(out.files[0].name) + "</span>" : ""));
 				var withReport = out.sessions ? out.sessions.filter(function (s) { return s.report; }).length : 0;
-				rows.push('<div style="margin:7px 0">📊 我的收获　<b style="color:#e8eef8">' +
-					(out.sessions === null ? "…" : withReport + " 次复盘") + '</b></div>');
-				if (out.report) rows.push('<div style="border-left:2px solid #5b8cff;padding:6px 10px;background:rgba(91,140,255,.07);border-radius:0 8px 8px 0;color:#8b9bb4;margin:8px 0">' + esc(short(out.report, 58)) + '</div>');
-				rows.push('<div style="margin:7px 0">🧭 我的习惯　' +
-					(out.profile === null ? '<b style="color:#e8eef8">…</b>'
-						: (out.profile ? '<b style="color:#4fd1a5">已有画像</b>' : '<span style="color:#5a6779">还没生成</span>')) + '</div>');
+				rows.push(row("recap", "📊", "我的收获", out.sessions === null ? "…" : withReport + " 次复盘"));
+				if (out.report) rows.push('<div style="border-left:2px solid #5b8cff;padding:6px 10px;background:rgba(91,140,255,.07);border-radius:0 8px 8px 0;color:#8b9bb4;margin:8px 0">' + esc(short(out.report, 58)) + "</div>");
+				rows.push(row("profile", "🧭", "我的习惯",
+					out.profile === null ? "…" : (out.profile ? '<b style="color:#4fd1a5">已有画像</b>' : '<span style="color:#5a6779">还没生成</span>')));
 				rows.push('<div style="margin:7px 0">🔋 用量　<b style="color:#e8eef8">' +
-					(out.usage === null ? "…" : fmtTokens(out.usage.total) + " token") + '</b></div>');
+					(out.usage === null ? "…" : fmtTokens(out.usage.total) + " token") + "</b></div>");
 				body.innerHTML = rows.join("");
+				Array.prototype.forEach.call(body.querySelectorAll("[data-tab]"), function (el) {
+					el.onclick = function () { if (el.getAttribute("data-tab")) openTab(el.getAttribute("data-tab")); };
+				});
 			}
 			paint();
 			api("/api/workspace/files").then(function (j) { out.files = (j.files || []).filter(function (f) { return !f.dir; }); paint(); }).catch(function () { out.files = []; paint(); });
 			api("/api/sessions").then(function (j) {
 				out.sessions = j || [];
-				// 挑一份「有料」的复盘做摘录：空会话的结论很尴尬（"你一句话都没说"）
 				var cands = out.sessions.filter(function (s) { return s.report; })
 					.sort(function (a, b) { return (b.mtime || 0) - (a.mtime || 0); }).slice(0, 3);
 				paint();
@@ -91,7 +190,7 @@ window.__ModuleLoader__.load({
 			api("/api/usage").then(function (j) { out.usage = j; paint(); }).catch(function () { out.usage = {}; paint(); });
 			api("/api/profile").then(function (j) { out.profile = !!(j && j.report); paint(); }).catch(function () { out.profile = false; paint(); });
 		}
-		function ensurePanel() {
+		function ensurePanel(openTab) {
 			var old = document.getElementById("platform-center-panel");
 			if (old) return old;
 			var el = document.createElement("div");
@@ -107,32 +206,166 @@ window.__ModuleLoader__.load({
 			document.body.appendChild(el);
 			var c = el.querySelector("#pui-close");
 			if (c) c.onclick = function () { el.parentNode.removeChild(el); };
-			fillPanel(el);
+			fillPanel(el, openTab);
 			return el;
 		}
-		function toggle() {
-			var old = document.getElementById("platform-center-panel");
-			if (old) old.parentNode.removeChild(old); else ensurePanel();
+
+		// ───────────────────────── 右侧页签内容 ─────────────────────────
+		/** 我的作品：列文件 → 点开直接看，HTML 用平台的预览页（沙箱 + localStorage 垫片） */
+		function WorksBody() {
+			var st = useFetch("/api/workspace/files");
+			var selS = React.useState(null), sel = selS[0];
+			if (st.loading) return React.createElement("div", { style: S.wrap }, React.createElement("div", { style: S.hint }, "读取中…"));
+			if (st.error) return React.createElement("div", { style: S.wrap }, React.createElement("div", { style: S.hint }, "读取失败：" + st.error));
+			var files = ((st.data && st.data.files) || []).filter(function (f) { return !f.dir; });
+			var list = files.map(function (f, i) {
+				return React.createElement("div", { key: f.name, onClick: function () { selS[1](f.name); }, style: mix(S.row, sel === f.name ? S.rowOn : {}) },
+					React.createElement("span", { style: { flex: "1", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, f.name),
+					React.createElement("span", { style: S.meta }, fmtSize(f.size)));
+			});
+			var preview = null;
+			if (sel) {
+				var url = platformBase() + "/api/workspace/raw?path=" + encodeURIComponent(sel);
+				if (/\.(png|jpe?g|gif|webp)$/i.test(sel)) preview = React.createElement("img", { src: url, style: { maxWidth: "100%", borderRadius: "10px", border: "1px solid " + C.line } });
+				else if (/\.html?$/i.test(sel)) preview = React.createElement("iframe", { src: platformBase() + "/view.html?path=" + encodeURIComponent(sel), style: { width: "100%", height: "430px", border: "1px solid " + C.line, borderRadius: "10px", background: "#000" } });
+				else preview = React.createElement(TextView, { path: sel });
+			}
+			return React.createElement("div", { style: S.wrap },
+				React.createElement("div", { style: S.title }, "📦 我的作品（" + files.length + "）"),
+				preview || React.createElement("div", { style: S.hint }, "点一个文件就能直接看，HTML 还能当场玩"),
+				React.createElement("div", { style: { marginTop: "12px" } }, list));
 		}
-		function CenterButton() {
-			return React.createElement("button", {
-				onClick: toggle,
-				title: "学习中心",
-				style: {
-					display: "flex", alignItems: "center", justifyContent: "center", gap: "8px",
-					width: "100%", background: "rgba(91,140,255,.12)",
-					border: "1px solid rgba(91,140,255,.55)", color: "#e8eef8",
-					borderRadius: "9px", padding: "7px 10px", fontSize: "12.5px",
-					cursor: "pointer", fontFamily: "inherit"
-				}
-			}, "★ 学习中心");
+		function TextView(props) {
+			var st = useFetch("/api/workspace/file?path=" + encodeURIComponent(props.path));
+			if (st.loading) return React.createElement("div", { style: S.hint }, "读取中…");
+			if (st.error) return React.createElement("div", { style: S.hint }, "读取失败：" + st.error);
+			var d = st.data || {};
+			if (d.tooBig) return React.createElement("div", { style: S.hint }, "文件太大，先下载看吧");
+			return React.createElement("pre", { style: S.pre }, d.text || "");
 		}
+		/** 复盘报告：挑一件事 → 看 AI 写的复盘；没有就当场让它写 */
+		function RecapBody() {
+			var st = useFetch("/api/sessions");
+			var selS = React.useState(null), sel = selS[0], setSel = selS[1];
+			var repS = React.useState(null), rep = repS[0], setRep = repS[1];
+			var jobS = React.useState(null), job = jobS[0], setJob = jobS[1];
+			React.useEffect(function () {
+				if (!sel) return;
+				var alive = true;
+				setRep({ loading: true });
+				setJob(null);
+				api("/api/report?id=" + encodeURIComponent(sel.id))
+					.then(function (d) { if (alive) setRep({ text: d.report }); })
+					.catch(function () { if (alive) setRep({ text: null }); });
+				return function () { alive = false; };
+			}, [sel && sel.id]);
+			function generate() {
+				setJob({ text: "正在排队…" });
+				fetch(platformBase() + "/api/analyze", { method: "POST", credentials: "include",
+					headers: { "content-type": "application/json" }, body: JSON.stringify({ id: sel.id }) })
+					.then(function () {
+						var tick = setInterval(function () {
+							api("/api/jobs/" + encodeURIComponent(sel.id)).then(function (j) {
+								if (j.status === "running") { setJob({ text: j.progress || "AI 正在读这次的全部经过…" }); return; }
+								clearInterval(tick);
+								if (j.status === "done" && j.report) { setRep({ text: j.report }); setJob(null); }
+								else setJob({ text: "没能生成：" + (j.error || "未知原因") });
+							}).catch(function () { clearInterval(tick); setJob({ text: "查询失败" }); });
+						}, 3000);
+					})
+					.catch(function (e) { setJob({ text: "启动失败：" + e.message }); });
+			}
+			if (st.loading) return React.createElement("div", { style: S.wrap }, React.createElement("div", { style: S.hint }, "读取中…"));
+			if (st.error) return React.createElement("div", { style: S.wrap }, React.createElement("div", { style: S.hint }, "读取失败：" + st.error));
+			var list = (st.data || []).slice().sort(function (a, b) { return (b.mtime || 0) - (a.mtime || 0); }).slice(0, 25);
+			var items = list.map(function (s) {
+				var when = new Date(Number(s.mtime)).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
+				return React.createElement("div", { key: s.id, onClick: function () { setSel(s); }, style: mix(S.row, sel && sel.id === s.id ? S.rowOn : {}) },
+					React.createElement("span", { style: { flex: "1" } }, when),
+					React.createElement("span", { style: mix(S.meta, { color: s.report ? C.green : C.ink3 }) }, s.report ? "有复盘" : "还没复盘"));
+			});
+			var detail = null;
+			if (sel) {
+				if (job) detail = React.createElement("div", { style: S.hint }, job.text);
+				else if (!rep) detail = React.createElement("div", { style: S.hint }, "读取中…");
+				else if (rep.text) detail = React.createElement("div", null,
+					React.createElement("div", { style: S.title }, "📊 这件事的复盘"), React.createElement(Markdown, { text: rep.text }));
+				else detail = React.createElement("div", null,
+					React.createElement("div", { style: S.title }, "📊 这件事还没有复盘"),
+					React.createElement("button", { style: S.btn, onClick: generate }, "让 AI 讲讲这次做了什么"),
+					React.createElement("div", { style: mix(S.hint, { marginTop: "8px" }) }, "大概要等十几秒到一分钟"));
+			}
+			return React.createElement("div", { style: S.wrap },
+				React.createElement("div", { style: S.title }, "📊 复盘报告"),
+				detail || React.createElement("div", { style: S.hint }, "左边挑一件做过的事"),
+				React.createElement("div", { style: mix(S.title, { marginTop: "14px" }) }, "做过的事（" + list.length + "）"), items);
+		}
+		/** AI 能力画像：平台根据历史会话生成的「你和 AI 怎么配合」 */
+		function ProfileBody() {
+			var st = useFetch("/api/profile");
+			if (st.loading) return React.createElement("div", { style: S.wrap }, React.createElement("div", { style: S.hint }, "读取中…"));
+			if (st.error) return React.createElement("div", { style: S.wrap }, React.createElement("div", { style: S.hint }, "读取失败：" + st.error));
+			var text = st.data && st.data.report;
+			if (!text) return React.createElement("div", { style: S.wrap },
+				React.createElement("div", { style: S.title }, "🧭 AI 能力画像"),
+				React.createElement("div", { style: S.hint }, "还没生成。先去平台首页的「AI 个人能力」页生成一次，这里就能看到了。"));
+			return React.createElement("div", { style: S.wrap },
+				React.createElement("div", { style: S.title }, "🧭 AI 能力画像"),
+				React.createElement(Markdown, { text: text }));
+		}
+
+		function makeCenterButton(ctx) {
+			function openTab(short) {
+				var kind = KIND[short] || short;   // 浮层里写的是短名（works/recap/profile）
+				try { ctx.sidebarRight.openTab(kind); }
+				catch (e) { try { console.warn("[platform-ui] 打开页签失败", String((e && e.message) || e)); } catch (e2) {} }
+			}
+			function toggle() {
+				var old = document.getElementById("platform-center-panel");
+				if (old) old.parentNode.removeChild(old); else ensurePanel(openTab);
+			}
+			return function CenterButton() {
+				return React.createElement("button", {
+					onClick: toggle,
+					title: "学习中心",
+					style: { display: "flex", alignItems: "center", justifyContent: "center", gap: "8px",
+						width: "100%", background: "rgba(91,140,255,.12)", border: "1px solid rgba(91,140,255,.55)",
+						color: "#e8eef8", borderRadius: "9px", padding: "7px 10px", fontSize: "12.5px",
+						cursor: "pointer", fontFamily: "inherit" }
+				}, "★ 学习中心");
+			};
+		}
+
 		function apply(ctx) {
+			// 1) 左栏底部入口
 			ctx.effect(function () {
 				return ctx.slots.inject("sidebar.footer.action", function () {
-					return ctx.slots.register({ name: "sidebar.footer.action", id: "platform-center" }, CenterButton);
+					return ctx.slots.register({ name: "sidebar.footer.action", id: "platform-center" }, makeCenterButton(ctx));
 				});
 			}, "platform-ui: 学习中心入口");
+
+			// 2) 右侧页签：类型 + 内容（两段式）
+			ctx.effect(function () {
+				var ds = [];
+				function addTab(id, kind, title, desc, Body) {
+					ds.push(ctx.sidebarRightTabs.register({
+						id: id, kind: kind,
+						title: function () { return title; },
+						guide: [{ order: 120, title: function () { return title; }, description: function () { return desc; } }]
+					}));
+					ds.push(ctx.slots.inject("sidebar.right.pane.tab", function () {
+						// keyed 插槽的键就是类型定义的 id（官方 ui-sidebar-files 也是这个写法）
+						return ctx.slots.register({ name: "sidebar.right.pane.tab", key: id }, Body);
+					}));
+				}
+				try {
+					addTab("platform-ui:works", KIND.works, "我的作品", "做出来的东西，点开就能看", WorksBody);
+					addTab("platform-ui:recap", KIND.recap, "复盘报告", "AI 写的每次复盘", RecapBody);
+					addTab("platform-ui:profile", KIND.profile, "AI 能力画像", "你和 AI 是怎么配合的", ProfileBody);
+					console.log("[platform-ui] 已注入右侧页签：我的作品 / 复盘报告 / AI 能力画像");
+				} catch (e) { try { console.warn("[platform-ui] 页签注册失败", String((e && e.message) || e)); } catch (e2) {} }
+				return function () { ds.forEach(function (d) { try { d(); } catch (e) {} }); };
+			}, "platform-ui: 右侧页签");
 		}
 		exports.apply = apply;
 		exports.inject = inject;
