@@ -1,7 +1,7 @@
 // 剪辑引擎（两段式）：
 //   第一段 每段单独渲染成规整 mp4（裁剪/推拉/提速/拖影/章节标签都在这里做）
 //   第二段 拿规整 mp4 做 xfade 转场拼接 + 全局统一调色/进度条/水印/淡入淡出
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -28,6 +28,17 @@ function probe(p) {
   return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + parseFloat(m[3]) : 0;
 }
 const segPath = (i) => path.join(SEG, "seg" + String(i).padStart(2, "0") + ".mp4");
+
+// 量一遍素材的真实响度（LUFS）。配乐是别人的成品母带时，凭耳朵猜音量不靠谱，
+// 用 loudnorm 的测量模式拿到 input_i 等四个值，再线性压到目标响度。
+function measureLoudness(src, from, len, target) {
+  const p = spawnSync(FF, ["-hide_banner", "-ss", String(from), "-t", len.toFixed(3), "-i", src,
+    "-af", "loudnorm=I=" + target + ":TP=-1.5:LRA=13:print_format=json", "-f", "null", "-"], { encoding: "utf8" });
+  const out = String(p.stderr || "") + String(p.stdout || "");
+  const m = out.match(/\{[^{}]*"input_i"[\s\S]*?\}/);
+  if (!m) return null;
+  try { return JSON.parse(m[0]); } catch (e) { return null; }
+}
 let total = nominalTotal;   // 实际时长要等第一段渲染完再探，见第二段开头
 
 function dt(text, o) {
@@ -131,20 +142,41 @@ if (stage === "all" || stage === "b") {
     if (fs.existsSync(spec.music.src)) {
       const mi = n;                       // 音乐输入排在所有分镜之后
       ins.push("-i", spec.music.src);
-      const vol = spec.music.volume === undefined ? 0.8 : spec.music.volume;
-      const fi = spec.music.fadeIn === undefined ? 1.5 : spec.music.fadeIn;
-      const fo = spec.music.fadeOut === undefined ? 6.0 : spec.music.fadeOut;
-      const af = ["atrim=0:" + total.toFixed(3), "asetpts=PTS-STARTPTS", "highpass=f=45", "volume=" + vol];
-      if (spec.music.compressor !== false) af.push("acompressor=threshold=-20dB:ratio=2:attack=25:release=300");
+      const mu = spec.music;
+      const from = mu.from || 0;
+      const fi = mu.fadeIn === undefined ? 1.2 : mu.fadeIn;
+      const fo = mu.fadeOut === undefined ? 6.0 : mu.fadeOut;
+      const af = ["atrim=" + from + ":" + (from + total).toFixed(3), "asetpts=PTS-STARTPTS", "highpass=f=45"];
+      if (typeof mu.loudnorm === "number") {                       // 目标响度（LUFS），线性压，不动动态
+        const mm = measureLoudness(mu.src, from, total, mu.loudnorm);
+        if (mm) {
+          af.push("loudnorm=I=" + mu.loudnorm + ":TP=-1.5:LRA=13:linear=true" +
+            ":measured_I=" + mm.input_i + ":measured_LRA=" + mm.input_lra +
+            ":measured_TP=" + mm.input_tp + ":measured_thresh=" + mm.input_thresh +
+            ":offset=" + mm.target_offset + ":print_format=summary");
+          console.log("配乐实测 " + mm.input_i + " LUFS / 真峰 " + mm.input_tp + " dBTP → 线性压到 " + mu.loudnorm + " LUFS");
+        } else {
+          console.log("响度测量失败，退回固定音量");
+          af.push("volume=" + (mu.volume === undefined ? 0.8 : mu.volume));
+        }
+      } else {
+        af.push("volume=" + (mu.volume === undefined ? 0.8 : mu.volume));
+      }
+      if (mu.compressor === true) af.push("acompressor=threshold=-20dB:ratio=2:attack=25:release=300");
       af.push("afade=t=in:st=0:d=" + fi);
       af.push("afade=t=out:st=" + Math.max(total - fo, 0).toFixed(3) + ":d=" + fo);
       af.push("aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo");
       audio.push("[" + mi + ":a]" + af.join(",") + "[aout]");
       aout = "aout";
-      console.log("背景音乐：" + spec.music.src + "  音量 " + vol + "  尾部淡出 " + fo + "s");
+      console.log("背景音乐：" + mu.src + "  从 " + from + "s 起  尾部淡出 " + fo + "s");
     } else {
       console.log("找不到音乐文件，将输出无声成片：" + spec.music.src);
     }
+  }
+  if (spec.credit && spec.credit.text) {      // 用了别人的曲子就得署名，放右下角
+    // 底部的字幕条是录屏本身带的，署名要抬到它上面一行，否则两块字叠在一起
+    post.splice(post.length - 2, 0, dt(spec.credit.text, { x: W - 470, y: H - 150, size: 22,
+      color: "white@0.5", box: "0x000000@0.0", enable: "gt(t," + (spec.credit.sec || total - 18).toFixed(2) + ")" }));
   }
   const graph = [parts.join(";"), "[" + cur + "]" + post.join(",") + "[out]", audio.join(";")].filter(Boolean).join(";");
   const maps = aout ? ["-map", "[out]", "-map", "[" + aout + "]", "-c:a", "aac", "-b:a", "192k"] : ["-map", "[out]", "-an"];
