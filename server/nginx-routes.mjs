@@ -27,8 +27,20 @@ const MAIN_URL = "http://" + SUFFIX + (LISTEN_PORT && LISTEN_PORT !== "80" ? ":"
 /** 是否启用了"子域名 + 单端口"模式 */
 export const subdomainEnabled = Boolean(SUFFIX);
 
-/** 某账号的工作台子域名（统一小写 —— nginx 的 $host 是小写的）*/
+/**
+ * 某账号的工作台子域名（统一小写 —— nginx 的 $host 是小写的）。
+ *
+ * 为什么前面要固定加一个 "u"：sslip.io 是"从域名里挑出第一段点分四数字当 IP"。
+ * 若账号本身是纯数字（有人就叫 "26"），拼出来的 26.43.128.43.12.sslip.io
+ * 会被解析成 26.43.128.43 —— 一台不相干的机器，工作台永远打不开（2026-09-25 实锤）。
+ * 加一个字母前缀，"第一段点分数字"就必定落在真 IP 上：u26.43.128.43.12.sslip.io → 43.128.43.12。
+ */
 export function subdomainOf(username) {
+  return "u" + String(username).toLowerCase() + "." + SUFFIX;
+}
+
+/** 不带前缀的老地址：只为了已经开着页面的同学不中断，纯数字账号用它仍然是坏的 */
+export function legacySubdomainOf(username) {
   return String(username).toLowerCase() + "." + SUFFIX;
 }
 
@@ -43,7 +55,11 @@ export function renderRoutes(entries) {
     "map $host $instance_port {",
     "    default 0;",
   ];
-  for (const [username, port] of entries) lines.push('    "' + subdomainOf(username) + '" ' + port + ";");
+  for (const [username, port] of entries) {
+    lines.push('    "' + subdomainOf(username) + '" ' + port + ";");
+    const legacy = legacySubdomainOf(username);
+    if (legacy !== subdomainOf(username)) lines.push('    "' + legacy + '" ' + port + ";   # 老地址兼容");
+  }
   lines.push("}", "");
   lines.push("server {");
   lines.push("    listen " + LISTEN_PORT + ";");

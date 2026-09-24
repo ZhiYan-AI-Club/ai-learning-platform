@@ -67,8 +67,40 @@ export function saveUsers(file, data) {
   fs.writeFileSync(file, JSON.stringify(data, null, 2) + "\n", { mode: 0o600 });
 }
 
+/**
+ * 按「登录名」找人。
+ *
+ * 登录名（username）必须是小写 ASCII —— 它同时是工作台网址的前缀和服务器上的文件夹名，
+ * 中文进不了域名（DNS 只认 ASCII）也进不了 npm 包名。但**让同学记这个钥匙太反直觉**，
+ * 所以这里额外认两样东西（2026-09-25）：
+ *   · displayName —— 同学自己填的名字（可以中文），比如「棎綿」
+ *   · aliases     —— 老师改名后留下的旧名，比如「26」
+ * 命中多个就不猜（返回 null），让人用真正的登录名进，避免张冠李戴。
+ */
 export function findUser(data, username) {
-  return data.users.find((u) => u.username === username);
+  const key = String(username ?? "").trim().toLowerCase();
+  if (!key) return null;
+  const users = data.users ?? [];
+  const byName = users.find((u) => String(u.username ?? "").toLowerCase() === key);
+  if (byName) return byName;
+  const byAlt = users.filter((u) =>
+    String(u.displayName ?? "").toLowerCase() === key ||
+    (Array.isArray(u.aliases) ? u.aliases : []).some((a) => String(a).toLowerCase() === key));
+  return byAlt.length === 1 ? byAlt[0] : null;
+}
+
+/** 这个名字/登录名是不是已经被别人占了（注册时用，避免登录时撞车） */
+export function nameTaken(data, name, exceptUsername) {
+  const key = String(name ?? "").trim().toLowerCase();
+  if (!key) return null;
+  for (const u of data.users ?? []) {
+    if (exceptUsername && u.username === exceptUsername) continue;
+    const owns = String(u.username ?? "").toLowerCase() === key ||
+      String(u.displayName ?? "").toLowerCase() === key ||
+      (Array.isArray(u.aliases) ? u.aliases : []).some((a) => String(a).toLowerCase() === key);
+    if (owns) return u;
+  }
+  return null;
 }
 
 /** 对外暴露的用户视图：绝不带 passwordHash */

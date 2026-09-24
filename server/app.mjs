@@ -8,19 +8,24 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { decodeFrames, parseEvents } from "../tools/dsh-session-export.mjs";
-import { ensureSecret, loadUsers, saveUsers, findUser, verifyPassword, signSession, verifySession, publicUser, hashPassword } from "./auth.mjs";
+import { ensureSecret, loadUsers, saveUsers, findUser, nameTaken, verifyPassword, signSession, verifySession, publicUser, hashPassword } from "./auth.mjs";
 import { consumeInvite } from "./invites.mjs";
-import { start as startInstance, stop as stopInstance, isAlive, reapOrphans, forgetInstance, INSTANCES_ROOT, paths as instancePaths } from "./instances.mjs";
-import { syncRoutes, subdomainEnabled, subdomainOf } from "./nginx-routes.mjs";
-
-// 平台启动时先回收上一次遗留的实例进程（否则会攒孤儿）
-{
-  const killed = reapOrphans();
-  if (killed.length) console.log("[instances] 已回收上次遗留的实例:", killed.join(", "));
-}
+import { start as startInstance, stop as stopInstance, isAlive, adoptOrReap, reapOrphans, forgetInstance, INSTANCES_ROOT, paths as instancePaths } from "./instances.mjs";
+import { syncRoutes, subdomainEnabled, subdomainOf, legacySubdomainOf } from "./nginx-routes.mjs";
 
 // 正在运行的实例（内存表：账号 → {pid, port, token, url}）
 const running = new Map();
+
+// 平台启动时：**先认领还在跑的工作台，认不了才回收** —— 这样发版重启不会把正在用的同学踢下线。
+// 认领回来的实例也要立刻写回 nginx 路由表，同学的页面才能马上接上。
+{
+  const { adopted, killed } = await adoptOrReap();
+  for (const rec of adopted) {
+    running.set(rec.username, { pid: rec.pid, port: rec.port, token: rec.token, startedAt: rec.startedAt });
+  }
+  if (adopted.length) console.log("[instances] 认领了还在跑的工作台:", adopted.map((r) => r.username).join(", "));
+  if (killed.length) console.log("[instances] 已回收上次遗留的实例:", killed.join(", "));
+}
 syncRoutes(running);   // 启动即生成一份 nginx 路由表（非子域模式是 no-op）
 import { groupTurns, render, buildPrompt } from "../tools/dsh-session-recap.mjs";
 import { buildProfilePrompt } from "../tools/dsh-profile.mjs";
@@ -106,7 +111,10 @@ function instanceOrigin(req, username, port) {
 /** 启动实例时要交给 dsh 的信任主机（Host/Origin 栅栏）*/
 function trustedHostsFor(req, username) {
   const out = [];
-  if (SUBDOMAIN_SUFFIX) out.push(subdomainOf(username));
+  if (SUBDOMAIN_SUFFIX) {
+    out.push(subdomainOf(username));        // 带 u 前缀（现在对外发的地址）
+    out.push(legacySubdomainOf(username));  // 老地址：老页面/老书签还能接着用
+  }
   if (PUBLIC_IP) out.push(PUBLIC_IP);
   const { host } = hostPort(req);
   if (/^\d+\.\d+\.\d+\.\d+$/.test(host)) out.push(host);
@@ -477,7 +485,7 @@ const server = http.createServer(async (req, res) => {
       const data = loadUsers(USERS_FILE);
       const u = findUser(data, username);
       if (!u || !verifyPassword(String(password ?? ""), u.passwordHash)) {
-        return json(res, 401, { error: "用户名或密码不对" });
+        return json(res, 401, { error: "用户名或密码不对 —— 登录名和你填过的名字都可以填" });
       }
       // 满员就不再放人进来（内存/CPU 是硬约束）。
       // 两个例外：管理员（运维要用）、已经有登录态的人（别把老用户锁在外面）。
@@ -502,14 +510,20 @@ const server = http.createServer(async (req, res) => {
       const u = String(body.username ?? "").trim();
       const p = String(body.password ?? "");
       const code = String(body.code ?? "");
-      if (!/^[a-zA-Z0-9_]{2,20}$/.test(u)) return json(res, 400, { error: "用户名要 2~20 位，只能用字母、数字、下划线" });
+      // 昵称（可以写中文名）：账号名要继续当子域名和文件夹名，所以只能是字母数字；
+      // 但"我叫什么"是另一回事 —— 界面/报告一律显示昵称。
+      const dn = String(body.displayName ?? "").trim().replace(/[\r\n\t]/g, " ").slice(0, 20);
+      if (!/^[a-zA-Z0-9_]{2,20}$/.test(u)) return json(res, 400, { error: "登录名请用 2~20 位字母或数字（可以带下划线），比如 xiaoming、linqi2026" });
       if (p.length < 6) return json(res, 400, { error: "密码至少 6 位" });
       const data = loadUsers(USERS_FILE);
-      if (findUser(data, u)) return json(res, 409, { error: "这个用户名已经有人用了" });
+      if (nameTaken(data, u)) return json(res, 409, { error: "这个登录名已经有人用了" });
+      if (dn && nameTaken(data, dn) && dn.toLowerCase() !== u.toLowerCase()) {
+        return json(res, 409, { error: "已经有同学用「" + dn + "」这个名字了 —— 后面加个字区分一下（比如加个班级或序号）" });
+      }
       const inv = consumeInvite(INVITES_FILE, code, u);
       if (!inv.ok) return json(res, 403, { error: inv.reason });
       const user = {
-        username: u, displayName: u, role: "student",
+        username: u, displayName: dn || u, role: "student",
         passwordHash: hashPassword(p),
         createdAt: new Date().toISOString(),
         instance: { kind: "managed", label: "未分配实例", status: "none" },
@@ -567,10 +581,10 @@ const server = http.createServer(async (req, res) => {
       const nu = String(body.username ?? "").trim();
       const np = String(body.password ?? "");
       const role = body.role === "admin" ? "admin" : "student";
-      if (!/^[a-zA-Z0-9_]{2,20}$/.test(nu)) return json(res, 400, { error: "用户名要 2~20 位，只能用字母、数字、下划线" });
+      if (!/^[a-zA-Z0-9_]{2,20}$/.test(nu)) return json(res, 400, { error: "用户名请用 2~20 位字母或数字（可以带下划线），比如 xiaoming、linqi2026" });
       if (np.length < 6) return json(res, 400, { error: "密码至少 6 位" });
       const data = loadUsers(USERS_FILE);
-      if (findUser(data, nu)) return json(res, 409, { error: "这个用户名已经有人用了" });
+      if (nameTaken(data, nu)) return json(res, 409, { error: "这个登录名或名字已经有人用了" });
       data.users.push({
         username: nu, displayName: String(body.displayName ?? nu), role,
         passwordHash: hashPassword(np), createdAt: new Date().toISOString(),
