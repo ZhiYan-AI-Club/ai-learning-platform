@@ -409,6 +409,16 @@ const server = http.createServer(async (req, res) => {
       const u = currentUser(req);
       return u ? json(res, 200, { ok: true, user: publicUser(u) }) : json(res, 401, { ok: false });
     }
+    // 服务器现状（公开，登录页要显示；不暴露任何用户信息）
+    if (url.pathname === "/api/status") {
+      aliveRunning();
+      return json(res, 200, {
+        running: running.size,
+        max: MAX_INSTANCES,
+        idleMinutes: IDLE_MINUTES,
+        full: running.size >= MAX_INSTANCES,
+      });
+    }
     if (url.pathname === "/api/me") {
       const u = currentUser(req);
       if (u) {
@@ -426,6 +436,13 @@ const server = http.createServer(async (req, res) => {
       const u = findUser(data, username);
       if (!u || !verifyPassword(String(password ?? ""), u.passwordHash)) {
         return json(res, 401, { error: "用户名或密码不对" });
+      }
+      // 满员就不再放人进来（内存/CPU 是硬约束）。
+      // 两个例外：管理员（运维要用）、已经有登录态的人（别把老用户锁在外面）。
+      aliveRunning();
+      if (running.size >= MAX_INSTANCES && u.role !== "admin" && !currentUser(req)) {
+        return json(res, 429, { error: "现在满员了（" + running.size + "/" + MAX_INSTANCES +
+          " 个工作台在跑）。请等一会儿再登录，或让先开的同学点「关掉工作台」。" });
       }
       const token = signSession({ u: u.username, exp: Date.now() + SESSION_MS }, SECRET);
       res.setHeader("set-cookie", SESSION_COOKIE + "=" + encodeURIComponent(token) +
