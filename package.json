@@ -1,0 +1,15 @@
+{
+  "name": "zero-basic-ai-learning-platform",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "零基础 AI 学习平台（本机验证阶段）",
+  "scripts": {
+    "record": "bash e2e/record/record.sh",
+    "dev:up": "bash dev/scripts/dev-up.sh",
+    "dev:down": "bash dev/scripts/dev-down.sh"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.51.0"
+  }
+}

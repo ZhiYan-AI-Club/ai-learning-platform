@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>工作台预览 · 电脑版 / 手机版</title>
+<style>
+  :root{--bg:#080a0f;--panel:#0f131b;--panel2:#141a25;--line:#1b2331;--line2:#26313f;
+    --ink:#e8eef8;--ink2:#a9b6c8;--ink3:#7c8a9e;--ink4:#5a6779;--accent:#5b8cff;--accent2:#7c5bff;--ok:#3ddc97}
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;background:var(--bg);color:var(--ink);overflow:hidden;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  .app{display:grid;grid-template-columns:236px 1fr 300px;height:100vh;gap:1px;background:var(--line)}
+  .col{background:var(--panel);display:flex;flex-direction:column;min-width:0;overflow:auto}
+  .grp{font-size:10.5px;letter-spacing:.14em;color:var(--ink4);padding:12px 16px 5px}
+  .brand{display:flex;align-items:center;gap:9px;padding:15px;border-bottom:1px solid var(--line);font-size:13px;font-weight:600}
+  .brand .dot{width:22px;height:22px;border-radius:7px;background:linear-gradient(135deg,var(--accent),var(--accent2))}
+  .ws{margin:11px 12px;padding:9px 11px;background:var(--panel2);border:1px solid var(--line2);border-radius:9px;font-size:12.5px;color:var(--ink2)}
+  .ni{display:flex;align-items:center;gap:9px;padding:7px 11px;border-radius:8px;font-size:12.8px;color:var(--ink2);margin:0 8px}
+  .ni .g{width:15px;text-align:center}
+  .soon{position:relative;border:1px dashed var(--accent);border-radius:11px;margin:4px 8px;background:rgba(91,140,255,.05);padding:2px 0 5px}
+  .soon::after{content:"以后";position:absolute;top:-8px;right:9px;background:var(--accent);color:#08101f;font-size:9.5px;font-weight:700;padding:1px 6px;border-radius:99px}
+  .sbfoot{margin-top:auto;padding:12px 15px;border-top:1px solid var(--line);font-size:11.5px;color:var(--ink4)}
+  .cv{align-items:center;justify-content:center;padding:20px}
+  .hero{width:100%;max-width:600px;text-align:center}
+  .hero h2{font-size:22px;font-weight:600;margin:0 0 6px}
+  .hero p{color:var(--ink4);font-size:13px;margin:0 0 18px}
+  .ideas{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;text-align:left;
+    border:1.5px dashed var(--accent);border-radius:14px;padding:12px;background:rgba(91,140,255,.05)}
+  .idea{background:var(--panel2);border:1px solid var(--line2);border-radius:11px;padding:12px 13px}
+  .idea b{display:block;font-size:13.2px;margin-bottom:3px}
+  .idea span{font-size:11.5px;color:var(--ink4)}
+  .composer{margin-top:15px;background:var(--panel2);border:1px solid var(--line2);border-radius:12px;padding:13px 15px;text-align:left;color:var(--ink4);font-size:13px}
+  .rpbody{padding:14px 16px;font-size:12.8px;color:var(--ink2)}
+  .q{border-left:2px solid var(--accent);padding:8px 12px;background:rgba(91,140,255,.06);border-radius:0 9px 9px 0;margin:10px 0;color:var(--ink3)}
+  .morelink{margin-top:12px;font-size:12.5px;color:var(--accent)}
+  #spot{position:fixed;border-radius:14px;pointer-events:none;z-index:900;display:none;
+    box-shadow:0 0 0 9999px rgba(4,7,12,.8),0 0 0 2px var(--accent),0 0 30px rgba(91,140,255,.55);transition:all .26s ease}
+  #tip{position:fixed;z-index:901;max-width:330px;display:none;background:#141a25;border:1px solid #2b3a52;
+    border-radius:14px;padding:15px 17px;box-shadow:0 20px 60px rgba(0,0,0,.6);transition:all .22s ease}
+  #tip .st{font-size:14.5px;font-weight:600;margin-bottom:6px}
+  #tip .sd{font-size:13px;color:var(--ink2);line-height:1.75}
+  #tip .sd b{color:#fff}
+  #tip .row{display:flex;align-items:center;gap:8px;margin-top:13px}
+  #tip .no{font-size:11.5px;color:var(--ink4);margin-right:auto}
+  .tb{border:1px solid var(--line2);background:var(--panel2);color:var(--ink2);border-radius:9px;padding:6px 13px;
+    font-size:12.8px;cursor:pointer;font-family:inherit}
+  .tb.pri{background:linear-gradient(135deg,var(--accent),var(--accent2));color:#fff;border-color:transparent}
+  #replay{position:fixed;right:14px;top:13px;z-index:800}
+  .mnav{display:none}
+  @media (max-width:899px){
+    .app{display:block;height:calc(100vh - 58px);overflow:hidden}
+    .col{display:none;height:100%;width:100%}
+    body[data-p="chat"] #cv, body[data-p="center"] #sb, body[data-p="gain"] #rp{display:flex}
+    .cv{padding:16px}
+    .hero h2{font-size:19px}
+    .ideas{grid-template-columns:repeat(2,1fr);gap:8px;padding:10px}
+    .idea{padding:10px}.idea b{font-size:12.6px}
+    .mnav{position:fixed;left:0;right:0;bottom:0;height:58px;display:flex;background:var(--panel);
+      border-top:1px solid var(--line);z-index:700}
+    .mnav button{flex:1;background:none;border:0;color:var(--ink4);font-size:11px;font-family:inherit;
+      display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;cursor:pointer}
+    .mnav button .i{font-size:19px}
+    .mnav button.on{color:var(--accent)}
+    #replay{right:10px;top:10px;padding:5px 10px;font-size:12px}
+  }
+</style>
+</head>
+<body data-p="chat">
+<div class="app">
+  <aside class="col" id="sb">
+    <div class="brand"><div class="dot"></div>零基础 AI 学习平台</div>
+    <div class="ws">📁 again 的工作区</div>
+    <div class="grp">我的</div>
+    <div class="ni"><span class="g">📦</span>我的作品</div>
+    <div class="ni"><span class="g">📊</span>我的收获</div>
+    <div class="ni"><span class="g">🧭</span>我的习惯</div>
+    <div class="grp">以后还会有</div>
+    <div class="soon" id="future">
+      <div class="ni"><span class="g">🧠</span>AI 知识地图</div>
+      <div class="ni"><span class="g">🎯</span>教 AI 解决问题</div>
+      <div class="ni"><span class="g">🤖</span>做自己的 AI 助手</div>
+    </div>
+    <div class="grp">其他</div>
+    <div class="ni"><span class="g">📄</span>文件</div>
+    <div class="ni"><span class="g">💬</span>聊过的</div>
+    <div class="ni"><span class="g">⚙️</span>设置</div>
+    <div class="sbfoot">这些都是你自己的，随便试</div>
+  </aside>
+
+  <main class="col" id="cv">
+    <div class="hero" id="hero">
+      <h2>你好，again 👋</h2>
+      <p>想做点什么？点一张卡，这句话就自动进下面的输入框。</p>
+      <div class="ideas" id="ideas">
+        <div class="idea"><b>🎮 做个小游戏</b><span>猜数字 / 贪吃蛇</span></div>
+        <div class="idea"><b>🌐 写个网页</b><span>个人主页 / 小工具</span></div>
+        <div class="idea"><b>🧮 讲一道题</b><span>把思路讲明白</span></div>
+        <div class="idea"><b>📒 整理笔记</b><span>把材料理清楚</span></div>
+        <div class="idea"><b>🔧 做个小工具</b><span>批量改名 / 整理文件</span></div>
+        <div class="idea"><b>💬 随便聊聊</b><span>想不清就从这开始</span></div>
+      </div>
+      <div class="composer">说点什么…（例如：<b>做个贪吃蛇，手机能用手指滑着玩</b>）</div>
+    </div>
+  </main>
+
+  <aside class="col" id="rp">
+    <div class="grp">最近一次的收获</div>
+    <div class="rpbody">
+      <b>这次你做成了什么</b>
+      <div>你用三句话，让 AI 做出了一个能玩的贪吃蛇网页。</div>
+      <div class="q">💡 你说了「点了没反应」，AI 一下就找到该改哪儿了 —— 说现象比说「坏了」有用得多。</div>
+      <div class="q">🚀 下次可以说：「手机上用手指滑着玩，速度别太快。」</div>
+      <div class="morelink">看全部收获 →</div>
+    </div>
+  </aside>
+</div>
+
+<nav class="mnav" id="mnav">
+  <button data-p="chat" class="on"><span class="i">💬</span>对话</button>
+  <button data-p="center"><span class="i">📚</span>我的</button>
+  <button data-p="gain"><span class="i">📊</span>收获</button>
+</nav>
+
+<button class="tb" id="replay">▶ 看教程</button>
+<div id="spot"></div>
+<div id="tip">
+  <div class="st" id="tipT"></div><div class="sd" id="tipD"></div>
+  <div class="row"><span class="no" id="tipN"></span>
+    <button class="tb" id="prev">上一步</button>
+    <button class="tb pri" id="next">下一步</button>
+    <button class="tb" id="skip">跳过</button></div>
+</div>
+
+<script>
+(function(){
+  var M = window.innerWidth < 900;
+  var steps = [
+    { pc:null, m:null, panel:null, t:"这是你的工作台",
+      d:"一台<b>只属于你</b>的云上电脑。跟着点「下一步」就行。" },
+    { pc:"#cv", m:"#mnav", panel:"chat", t:M ? "这里是「对话」" : "中间：你说话的地方",
+      d:"要做什么，<b>用大白话说</b>就行。不用会写代码，也不用背命令。" },
+    { pc:"#ideas", m:"#ideas", panel:"chat", t:"不用面对空白",
+      d:"没想法时它会给你几张卡。点一下，<b>那句话就自己填进输入框</b>。" },
+    { pc:"#sb", m:"#mnav", panel:"center", t:M ? "点下面「我的」" : "左边：都是你的东西",
+      d:"作品、收获、习惯都在这里，<b>不用自己整理</b>。以后还会多几门课。" },
+    { pc:"#rp", m:"#mnav", panel:"gain", t:M ? "点下面「收获」" : "右边：做完的收获",
+      d:"它会告诉你：哪句说清楚了、哪句换个说法更省事。" },
+    { pc:null, m:null, panel:null, t:"记住一句话就够了",
+      d:"<b>你说人话，它干活，做完看收获。</b>" }
+  ];
+  var i = 0;
+  var spot = document.getElementById("spot"), tip = document.getElementById("tip");
+  var T = document.getElementById("tipT"), D = document.getElementById("tipD"), N = document.getElementById("tipN");
+  function setPanel(p){
+    if (!M || !p) return;
+    document.body.setAttribute("data-p", p);
+    var bs = document.querySelectorAll("#mnav button");
+    for (var k = 0; k < bs.length; k++) bs[k].className = bs[k].getAttribute("data-p") === p ? "on" : "";
+  }
+  function render(){
+    var s = steps[i];
+    T.innerHTML = s.t; D.innerHTML = s.d; N.textContent = (i + 1) + " / " + steps.length;
+    document.getElementById("prev").style.display = i === 0 ? "none" : "";
+    document.getElementById("next").textContent = i === steps.length - 1 ? "开始用" : "下一步";
+    if (M && s.panel) setPanel(s.panel);
+    var sel = M ? s.m : s.pc;
+    if (!sel) {
+      spot.style.display = "none"; tip.style.transform = "translate(-50%,-50%)";
+      tip.style.left = "50%"; tip.style.top = "50%"; tip.style.display = "block"; return;
+    }
+    var el = document.querySelector(sel);
+    if (!el) { spot.style.display = "none"; tip.style.display = "none"; return; }
+    var r = el.getBoundingClientRect(), pad = 8;
+    spot.style.display = "block";
+    spot.style.left = (r.left - pad) + "px"; spot.style.top = (r.top - pad) + "px";
+    spot.style.width = (r.width + pad * 2) + "px"; spot.style.height = (r.height + pad * 2) + "px";
+    tip.style.transform = "none"; tip.style.display = "block";
+    var tw = 330, th = tip.offsetHeight || 180;
+    var left = Math.min(Math.max(12, r.left), window.innerWidth - tw - 12);
+    var top = r.bottom + 14;
+    if (top + th > window.innerHeight - 12) top = Math.max(12, r.top - th - 14);
+    tip.style.left = left + "px"; tip.style.top = top + "px";
+  }
+  function go(n){ i = Math.max(0, Math.min(steps.length - 1, n)); render(); }
+  function end(){ spot.style.display = "none"; tip.style.display = "none"; }
+  document.getElementById("next").onclick = function(){ if (i === steps.length - 1) return end(); go(i + 1); };
+  document.getElementById("prev").onclick = function(){ go(i - 1); };
+  document.getElementById("skip").onclick = end;
+  document.getElementById("replay").onclick = function(){ go(0); };
+  var bs = document.querySelectorAll("#mnav button");
+  for (var k = 0; k < bs.length; k++) bs[k].onclick = (function(b){ return function(){ setPanel(b.getAttribute("data-p")); }; })(bs[k]);
+  window.addEventListener("resize", render);
+  go(0);
+})();
+</script>
+</body>
+</html>
