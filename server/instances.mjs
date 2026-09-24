@@ -184,6 +184,31 @@ export async function pickPort(from = 3100, to = 3199) {
   throw new Error("没有空闲端口了（3100-3199 都被占）");
 }
 
+
+/** 当前身份说明书版本：模板升级时改这里，实例下次启动会自动换成新版 */
+const AGENTS_VERSION = "platform-agents v1";
+
+/**
+ * 把平台身份说明书写进实例的 DSH_HOME。规则：
+ *  - 没有 → 写
+ *  - 有、且带旧版本标记 → 覆盖成新版
+ *  - 有、但同学自己改过（没有版本标记）→ 不碰
+ */
+function seedAgentsDoc(dshHome) {
+  const src = path.join(REPO, "packages", "platform-agents", "AGENTS.md");
+  if (!fs.existsSync(src)) return;
+  const dst = path.join(dshHome, "AGENTS.md");
+  try {
+    const want = fs.readFileSync(src, "utf8");
+    if (fs.existsSync(dst)) {
+      const cur = fs.readFileSync(dst, "utf8");
+      if (!/platform-agents v\d+/.test(cur)) return;   // 同学自己改过 → 尊重他
+      if (cur.indexOf(AGENTS_VERSION) >= 0) return;      // 已是最新 → 不动
+    }
+    fs.writeFileSync(dst, want);
+  } catch (e) { /* 写不进去不该拦住启动 */ }
+}
+
 /** 给新实例准备模型配置：只带 refs（模型 key），不带 records（那是本机 web 会话密钥）*/
 export function seedConfig(dshHome) {
   const src = path.join(os.homedir(), ".dsh");
@@ -206,6 +231,10 @@ export function seedConfig(dshHome) {
       fs.writeFileSync(settingsPath, txt + (txt.endsWith("\n") ? "" : "\n") + extra.join("\n") + "\n");
     }
   }
+
+  // 平台身份说明书：dsh 默认会把 $DSH_HOME/AGENTS.md 作为【持久基线】喂给 agent
+  // （dsh-agent-instructions 插件，无需改 dsh 源码；升级也不会丢）
+  seedAgentsDoc(dshHome);
 
   const cred = path.join(src, ".credentials.yaml");
   if (fs.existsSync(cred)) {
