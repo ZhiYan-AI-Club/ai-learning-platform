@@ -70,7 +70,10 @@ window.__ModuleLoader__.load({
 			api("/api/workspace/files").then(function (j) { out.files = (j.files || []).filter(function (f) { return !f.dir; }); paint(); }).catch(function () { out.files = []; paint(); });
 			api("/api/sessions").then(function (j) {
 				out.sessions = j || [];
-				var hit = out.sessions.filter(function (s) { return s.report; })[0];
+				// 优先挑「有内容」的那份复盘：空会话的结论很尴尬（"你一句话都没说"）
+				var cands = out.sessions.filter(function (s) { return s.report; });
+				cands.sort(function (a, b) { return (b.bytes || 0) - (a.bytes || 0); });
+				var hit = cands[0];
 				paint();
 				if (hit) return fetch(platformBase() + "/api/report?id=" + encodeURIComponent(hit.id), { credentials: "include", cache: "no-store" })
 					.then(function (r) { return r.json(); }).then(function (d) { out.report = d.report; paint(); });
