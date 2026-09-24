@@ -20,7 +20,11 @@ export async function openWorkbench(opts = {}) {
   const shot = opts.shot;                       // 可选：出错时截图路径
 
   const browser = await chromium.launch({ channel: opts.channel || "chrome" });
-  const ctx = await browser.newContext({ viewport: opts.viewport || { width: 1600, height: 1000 }, locale });
+  const ctx = await browser.newContext({
+    viewport: opts.viewport || { width: 1600, height: 1000 },
+    locale,
+    colorScheme: opts.colorScheme,      // 不传 = 浏览器默认；dsh 的 system 偏好就是按这个解析的
+  });
   const page = await ctx.newPage();
   const done = () => browser.close();
 
@@ -32,18 +36,30 @@ export async function openWorkbench(opts = {}) {
     await sleep(2500);
     log("已登录 " + user);
 
-    const isFrame = (f) => f !== page.mainFrame() && /sslip\.io\//.test(f.url());
     const openBtn = () => page.locator("text=打开工作台").first();
+    /** 直接问 iframe 元素要它的 frame —— 比"扫 page.frames() 的 URL"可靠得多：
+        跨域 iframe 在提交导航前 URL 还是 about:blank，扫 URL 会一直扫不到。 */
+    const grabFrame = async () => {
+      const el = await page.locator("#wsFrame").elementHandle().catch(() => null);
+      if (!el) return null;
+      const f = await el.contentFrame();
+      if (!f) return null;
+      const u = f.url();
+      return u && u !== "about:blank" ? f : null;
+    };
 
     let wf = null;
     for (let round = 0; round < 3 && !wf; round++) {          // 实例冷启可能要一两分钟，允许重试点击
       if (await openBtn().count()) await openBtn().click().catch(() => {});
       for (let i = 0; i < (opts.rounds || 40); i++) {
         await sleep(3000);
-        wf = page.frames().find(isFrame);
+        wf = await grabFrame();
         if (wf) break;
       }
-      if (!wf) log("第 " + (round + 1) + " 轮没拿到 iframe，重试");
+      if (!wf) {
+        const seen = page.frames().map((f) => f.url().replace(/token=[^&]*/, "token=***"));
+        log("第 " + (round + 1) + " 轮没拿到工作台 frame；当前 frames = " + JSON.stringify(seen));
+      }
     }
     if (!wf) throw new Error("拿不到工作台 iframe（实例没起来？）");
     log("frame " + wf.url().replace(/token=[^&]*/, "token=***"));

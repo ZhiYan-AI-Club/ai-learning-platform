@@ -271,21 +271,18 @@ window.__ModuleLoader__.load({
 			["🔧 做个小工具", "批量改名 / 整理文件", "写个小工具，帮我把一堆文件批量改名"],
 			["💬 随便聊聊", "想不清就从这开始", "我还没想好做什么，你带我看看能干什么"]
 		];
-		// 卡片也走主题变量：亮色皮上是浅底描边，暗色皮上自动变深底
-		var STARTER_CSS =
-			".pui-starters{display:none}" +
-			"[class*=composerHero] .pui-starters{display:block}" +
-			".pui-starters .pui-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}" +
-			"@media (max-width:720px){.pui-starters .pui-grid{grid-template-columns:repeat(2,1fr)}}" +
-			".pui-card{box-sizing:border-box;text-align:left;font-family:inherit;cursor:pointer;" +
-			"background:var(--dsw-alias-bg-layer-1,#f6f7f9);border:1px solid var(--dsw-alias-border-l2,#e4e7ee);" +
-			"border-radius:10px;padding:9px 11px;color:var(--dsw-alias-label-primary,#14161a)}" +
-			".pui-card:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.045));" +
-			"border-color:var(--dsw-alias-border-l3,#d5d9e2)}";
-		function ensureStarterCss() {
-			if (document.getElementById("pui-starter-css")) return;
+		/* 组件类（.pui-card/.pui-grid/.pui-row…）由平台的 /theme.css 提供 —— 见 doc/设计系统.md。
+		   插件只负责把这套设计系统引进来，不再自己内联一堆样式。 */
+		var THEME_CSS_URL = platformBase() + "/theme.css";
+		function ensureThemeCss() {
+			if (document.getElementById("pui-theme-css")) return;
+			var l = document.createElement("link");
+			l.id = "pui-theme-css"; l.rel = "stylesheet"; l.href = THEME_CSS_URL;
+			document.head.appendChild(l);
+			// 起手式卡片只在空会话显示：空会话时 composerStack 会多一个 composerHero 类
 			var s = document.createElement("style");
-			s.id = "pui-starter-css"; s.textContent = STARTER_CSS;
+			s.id = "pui-starters-gate";
+			s.textContent = ".pui-starters{display:none}[class*=composerHero] .pui-starters{display:block}";
 			document.head.appendChild(s);
 		}
 		/** 把那句话写进输入框。dsh 的输入框是 Lexical，走 insertText 事件它才认。 */
@@ -314,11 +311,11 @@ window.__ModuleLoader__.load({
 					React.createElement("div", { className: "pui-grid" },
 						IDEAS.map(function (it) {
 							return React.createElement("button", {
-								key: it[0], className: "pui-card", type: "button",
+								key: it[0], className: "pui-card is-click", type: "button",
 								onClick: function () { fillComposer(it[2]); }
 							},
-								React.createElement("b", { style: { display: "block", fontSize: "13px", marginBottom: "2px", fontWeight: 600 } }, it[0]),
-								React.createElement("span", { style: { fontSize: "11.5px", color: C.ink3 } }, it[1]));
+								React.createElement("b", { className: "pui-idea" }, it[0]),
+								React.createElement("span", { className: "pui-idea-sub" }, it[1]));
 						}))));
 		}
 
@@ -332,24 +329,15 @@ window.__ModuleLoader__.load({
 				try { ctx.sidebarRight.openTab(kind); }
 				catch (e) { try { console.warn("[platform-ui] 打开页签失败", String((e && e.message) || e)); } catch (e2) {} }
 			}
-			// 颜色全部走 dsh 自己的主题变量：侧栏有亮/暗两套皮，写死颜色会瞎
-			// 尺寸/配色照抄 dsh 侧栏自己的那一行（panelRow: 36px 高 / label-secondary / 8px 圆角 / hover 用 interactive-bg-hover），
-			// 这样它跟「设置」「工作区」排在一起才是一套
-			var NUM = { marginLeft: "auto", flex: "0 0 auto", color: C.ink, fontSize: "11.5px", fontWeight: 600 };
-			var LBL = { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
+			// 行样式全在 /theme.css 的 .pui-row（照抄 dsh 侧栏 panelRow 的尺寸与配色），这里只给结构
 			function NavRow(props) {
 				return React.createElement("button", {
 					type: "button", title: props.tip || props.label, onClick: props.onClick,
-					style: { boxSizing: "border-box", display: "flex", alignItems: "center", gap: "8px",
-						width: "100%", minWidth: 0, minHeight: "30px", lineHeight: "22px", textAlign: "left",
-						background: "transparent", border: "none", borderRadius: "8px", padding: "5px 8px",
-						color: C.ink2, fontSize: "12.5px", cursor: "pointer", fontFamily: "inherit" },
-					onMouseEnter: function (e) { e.currentTarget.style.background = C.hover; },
-					onMouseLeave: function (e) { e.currentTarget.style.background = "transparent"; }
+					className: "pui-row"
 				},
 					React.createElement("span", { style: { flex: "0 0 auto" } }, props.emoji),
-					React.createElement("span", { style: LBL }, props.label),
-					React.createElement("span", { style: NUM }, props.value));
+					React.createElement("span", { className: "pui-row-label" }, props.label),
+					React.createElement("span", { className: "pui-row-num" }, props.value));
 			}
 			return function LearningNav(props) {
 				var wide = !(props && props.wide === false);
@@ -413,39 +401,56 @@ window.__ModuleLoader__.load({
 				try { localStorage.setItem(TOUR_KEY, "1"); } catch (e) {}
 				seen[1](true);
 			}
-			var LINE = "1px solid " + C.line;
-			function btn(label, primary, onClick, extra) {
+			// 按钮样式同样来自 /theme.css（.pui-btn / .pui-btn--primary / .pui-btn--ghost）
+			function btn(label, primary, onClick, ghost) {
 				return React.createElement("button", {
 					type: "button", onClick: onClick,
-					style: mix({ borderRadius: "9px", padding: "6px 14px", fontSize: "12.5px",
-						cursor: "pointer", fontFamily: "inherit" }, primary
-						? { background: C.fill, border: "1px solid " + C.fill, color: C.onFill, fontWeight: 600 }
-						: { background: C.card, border: LINE, color: C.ink }, extra || {})
+					className: "pui-btn" + (primary ? " pui-btn--primary" : ghost ? " pui-btn--ghost" : "")
 				}, label);
 			}
 			return React.createElement("div", { className: "pui-tour", style: { maxWidth: "430px", margin: "0 auto 10px" } },
-				React.createElement("div", {
-					style: { background: C.card, color: C.ink,
-						border: LINE, borderRadius: "14px", padding: "13px 15px",
-						boxShadow: C.shadow, fontSize: "13px", lineHeight: 1.75 }
-				},
+				React.createElement("div", { className: "pui-card", style: { boxShadow: C.shadow, lineHeight: 1.75 } },
 					React.createElement("div", { style: { display: "flex", alignItems: "center", gap: "8px" } },
 						React.createElement("b", { style: { fontSize: "14.5px" } }, step[0]),
-						React.createElement("span", { style: { marginLeft: "auto", color: C.ink3, fontSize: "11.5px" } },
-							(i + 1) + " / " + TOUR.length)),
+						React.createElement("span", { className: "pui-badge" }, (i + 1) + " / " + TOUR.length)),
 					React.createElement("div", { style: { color: C.ink2, margin: "4px 0 11px" } }, step[1]),
 					React.createElement("div", { style: { display: "flex", gap: "8px", alignItems: "center" } },
 						i > 0 ? btn("上一步", false, function () { idx[1](i - 1); }) : null,
 						btn(i === TOUR.length - 1 ? "知道了" : "下一步", true, function () {
 							if (i === TOUR.length - 1) finish(); else idx[1](i + 1);
 						}),
-						btn("跳过", false, finish, { marginLeft: "auto", border: 0, background: "transparent", padding: "4px 2px", textDecoration: "underline", color: C.ink3 }))));
+						btn("跳过", false, finish, true))));
+		}
+
+		/* ── 把工作台固定成暗色 ──
+		   dsh 的主题偏好在"非本机访问"时不会被沿用：ThemeRuntime 一律从 system 起，
+		   再 adopt 本机 settings scope（远端页面拿不到），于是学生看到的是"跟着手机系统走"的皮。
+		   平台壳是暗的，工作台跟着系统变亮就对不上，所以这里按平台的观感把它钉成暗色。
+		   实测：宿主嵌进 HTML 的首帧脚本里 preference 确实是 dark，但插件加载后被改回 system→light。 */
+		function enforceDark() {
+			var apply = function () {
+				var b = document.body, r = document.documentElement;
+				if (!b) return;
+				if (!b.hasAttribute("data-ds-dark-theme")) b.setAttribute("data-ds-dark-theme", "");
+				if (r.style.colorScheme !== "dark") r.style.colorScheme = "dark";
+			};
+			apply();
+			var mo = new MutationObserver(apply);
+			mo.observe(document.body, { attributes: true, attributeFilter: ["data-ds-dark-theme"] });
+			mo.observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
+			return function () { try { mo.disconnect(); } catch (e) {} };
 		}
 
 		function apply(ctx) {
+			// 0) 固定暗色（平台壳是暗的，工作台不能跟着手机系统变亮）
+			ctx.effect(function () {
+				var stop = enforceDark();
+				return stop;
+			}, "platform-ui: 固定暗色");
+
 			// 0) 空会话起手式卡片（输入框上方那条）
 			ctx.effect(function () {
-				ensureStarterCss();
+				ensureThemeCss();
 				return ctx.slots.inject("conversation.input.dock", function () {
 					return ctx.slots.register({ name: "conversation.input.dock", id: "platform-starters" }, StarterCards);
 				});
