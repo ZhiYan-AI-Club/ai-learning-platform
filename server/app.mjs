@@ -400,9 +400,35 @@ const MIME = { html: "text/html; charset=utf-8", htm: "text/html; charset=utf-8"
   svg: "image/svg+xml", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif",
   webp: "image/webp", ico: "image/x-icon", bmp: "image/bmp", avif: "image/avif" };
 
+/** 工作台子域里的插件要跨源调平台接口：只回显「我们自己这段域」的 Origin */
+function corsOriginFor(req) {
+  const o = req.headers.origin;
+  if (!o || !SUBDOMAIN_SUFFIX) return null;
+  try {
+    const h = new URL(o).hostname;
+    if (h === SUBDOMAIN_SUFFIX || h.endsWith("." + SUBDOMAIN_SUFFIX)) return o;
+  } catch {}
+  return null;
+}
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   try {
+    // 跨源（工作台子域 → 平台主域）：同站不同源，必须显式允许，且要带 cookie
+    const allowOrigin = corsOriginFor(req);
+    if (allowOrigin) {
+      res.setHeader("access-control-allow-origin", allowOrigin);
+      res.setHeader("access-control-allow-credentials", "true");
+      res.setHeader("vary", "Origin");
+    }
+    if (req.method === "OPTIONS" && url.pathname.startsWith("/api/")) {
+      res.writeHead(204, {
+        "access-control-allow-methods": "GET,POST,OPTIONS",
+        "access-control-allow-headers": "content-type",
+        "access-control-max-age": "600",
+      });
+      return res.end();
+    }
     // ── 公开路由 ─────────────────────────────────────────────
     // 给 nginx 的 auth_request 用：登录了返回 200，没登录返回 401（nginx 据此跳登录页）
     if (url.pathname === "/api/auth") {
