@@ -314,6 +314,65 @@ window.__ModuleLoader__.load({
 				React.createElement(Markdown, { text: text }));
 		}
 
+		/* ── 空会话「起手式」：6 张卡，点一张把那句话填进输入框 ──
+		   零基础同学最大的问题是面对空白不知道说什么（设计稿原话）。
+		   挂载点用 conversation.input.dock（输入框上方那条），再用 CSS 只在
+		   空会话时显示 —— 空会话时 composerStack 会多一个 composerHero 类。 */
+		var IDEAS = [
+			["🎮 做个小游戏", "猜数字 / 贪吃蛇", "做个贪吃蛇小游戏，手机能用手指滑着玩"],
+			["🌐 写个网页", "个人主页 / 小工具", "帮我做一个个人主页，能发给同学看的那种"],
+			["🧮 讲一道题", "把思路讲明白", "给我讲一道数学题，先讲思路再写过程"],
+			["📒 整理笔记", "把材料理清楚", "帮我把这些笔记整理成一份看得清楚的材料"],
+			["🔧 做个小工具", "批量改名 / 整理文件", "写个小工具，帮我把一堆文件批量改名"],
+			["💬 随便聊聊", "想不清就从这开始", "我还没想好做什么，你带我看看能干什么"]
+		];
+		var STARTER_CSS = ".pui-starters{display:none}" +
+			"[class*=composerHero] .pui-starters{display:block}" +
+			".pui-starters .pui-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}" +
+			"@media (max-width:720px){.pui-starters .pui-grid{grid-template-columns:repeat(2,1fr)}}" +
+			".pui-card{text-align:left;background:#151b26;border:1px solid #26304a;border-radius:10px;" +
+			"padding:9px 11px;cursor:pointer;font-family:inherit;color:#e8eef8}" +
+			".pui-card:hover{border-color:rgba(91,140,255,.75);background:rgba(91,140,255,.10)}";
+		function ensureStarterCss() {
+			if (document.getElementById("pui-starter-css")) return;
+			var s = document.createElement("style");
+			s.id = "pui-starter-css"; s.textContent = STARTER_CSS;
+			document.head.appendChild(s);
+		}
+		/** 把那句话写进输入框。dsh 的输入框是 Lexical，走 insertText 事件它才认。 */
+		function fillComposer(text) {
+			var tries = 0;
+			(function attempt() {
+				var ed = document.querySelector('[data-lexical-editor="true"]') || document.querySelector('[contenteditable="true"]');
+				if (ed) {
+					try {
+						ed.focus();
+						var sel = window.getSelection(), range = document.createRange();
+						range.selectNodeContents(ed);
+						sel.removeAllRanges(); sel.addRange(range);
+						document.execCommand("insertText", false, text);
+						return;
+					} catch (e) { try { console.warn("[platform-ui] 填输入框失败", String(e && e.message)); } catch (e2) {} }
+				}
+				if (++tries < 6) setTimeout(attempt, 120);
+			})();
+		}
+		function StarterCards() {
+			return React.createElement("div", { className: "pui-starters" },
+				React.createElement("div", { style: { maxWidth: "640px", margin: "0 auto 10px" } },
+					React.createElement("div", { style: { fontSize: "12.5px", color: C.ink3, margin: "0 0 8px 2px" } },
+						"想做点什么？点一张卡，这句话就自动进下面的输入框"),
+					React.createElement("div", { className: "pui-grid" },
+						IDEAS.map(function (it) {
+							return React.createElement("button", {
+								key: it[0], className: "pui-card", type: "button",
+								onClick: function () { fillComposer(it[2]); }
+							},
+								React.createElement("b", { style: { display: "block", fontSize: "13px", marginBottom: "2px", fontWeight: 600 } }, it[0]),
+								React.createElement("span", { style: { fontSize: "11.5px", color: C.ink3 } }, it[1]));
+						}))));
+		}
+
 		function makeCenterButton(ctx) {
 			function openTab(short) {
 				var kind = KIND[short] || short;   // 浮层里写的是短名（works/recap/profile）
@@ -337,6 +396,14 @@ window.__ModuleLoader__.load({
 		}
 
 		function apply(ctx) {
+			// 0) 空会话起手式卡片（输入框上方那条）
+			ctx.effect(function () {
+				ensureStarterCss();
+				return ctx.slots.inject("conversation.input.dock", function () {
+					return ctx.slots.register({ name: "conversation.input.dock", id: "platform-starters" }, StarterCards);
+				});
+			}, "platform-ui: 起手式卡片");
+
 			// 1) 左栏底部入口
 			ctx.effect(function () {
 				return ctx.slots.inject("sidebar.footer.action", function () {
