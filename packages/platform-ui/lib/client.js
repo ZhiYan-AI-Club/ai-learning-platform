@@ -17,8 +17,29 @@ window.__ModuleLoader__.load({
 		/** 客户端依赖：插槽服务 + 右侧面板（页签注册 + 导航） */
 		var inject = ["slots", "sidebarRightTabs", "sidebarRight"];
 
-		var C = { bg: "#0f1420", card: "#151b26", line: "#26304a", ink: "#e8eef8", ink2: "#9fb2cf",
-			ink3: "#6b7a91", blue: "#5b8cff", green: "#4fd1a5", gold: "#ffd479" };
+		// 颜色一律走 dsh 的主题变量：工作台有亮/暗两套皮，写死颜色必然跟它打架（兜底值只在变量缺失时生效）
+		var C = {
+			bg: "var(--dsw-alias-bg-base, #fff)",
+			card: "var(--dsw-alias-bg-layer-1, #f6f7f9)",
+			card2: "var(--dsw-alias-bg-layer-2, #eef0f4)",
+			line: "var(--dsw-alias-border-l2, #e4e7ee)",
+			line3: "var(--dsw-alias-border-l3, #d5d9e2)",
+			ink: "var(--dsw-alias-label-primary, #14161a)",
+			ink2: "var(--dsw-alias-label-secondary, #5c6270)",
+			ink3: "var(--dsw-alias-label-tertiary, #8b91a0)",
+			cap: "var(--dsw-alias-label-caption, #9aa0ae)",
+			blue: "var(--dsw-alias-brand-primary, #4d6bfe)",
+			fill: "var(--dsw-alias-button-primary-fill, #4d6bfe)",
+			onFill: "var(--dsw-alias-label-primary-inverted, #fff)",
+			green: "var(--dsw-alias-state-success-primary, #0f9d6a)",
+			gold: "var(--dsw-alias-state-warn-label, #b8791a)",
+			hover: "var(--dsw-alias-interactive-bg-hover, rgba(0,0,0,.045))",
+			active: "var(--dsw-alias-interactive-bg-active, rgba(0,0,0,.07))",
+			sel: "var(--dsw-alias-interactive-bg-active, rgba(0,0,0,.07))",
+			link: "var(--dsw-alias-link, #4d6bfe)",
+			code: "var(--dsw-alias-markdown-code-block, #f1f2f5)",
+			shadow: "var(--dsw-elevation-prominent, 0 10px 30px rgba(0,0,0,.18))"
+		};
 		var KIND = { works: "platform.works", recap: "platform.recap", profile: "platform.profile" };
 		var S = {
 			wrap: { padding: "14px 14px 30px", color: C.ink, fontSize: "13px", lineHeight: "1.75",
@@ -26,10 +47,12 @@ window.__ModuleLoader__.load({
 			hint: { color: C.ink3, fontSize: "12.5px", padding: "6px 2px" },
 			row: { display: "flex", alignItems: "center", gap: "8px", padding: "8px 10px", margin: "6px 0",
 				background: C.card, border: "1px solid " + C.line, borderRadius: "9px", cursor: "pointer" },
-			rowOn: { borderColor: "rgba(91,140,255,.85)", background: "rgba(91,140,255,.10)" },
+			rowOn: { borderColor: C.blue, background: C.sel },
 			meta: { color: C.ink3, fontSize: "11.5px", flex: "0 0 auto" },
 			title: { fontWeight: 600, fontSize: "13.5px", margin: "2px 0 8px" },
-			btn: { background: "rgba(91,140,255,.14)", border: "1px solid rgba(91,140,255,.6)", color: C.ink,
+			btn: { background: C.hover, border: "1px solid " + C.line3, color: C.ink,
+				borderRadius: "8px", padding: "7px 12px", fontSize: "12.5px", cursor: "pointer", fontFamily: "inherit" },
+			btnPri: { background: C.fill, border: "1px solid " + C.fill, color: C.onFill, fontWeight: 600,
 				borderRadius: "8px", padding: "7px 12px", fontSize: "12.5px", cursor: "pointer", fontFamily: "inherit" },
 			pre: { whiteSpace: "pre-wrap", wordBreak: "break-word", background: C.card, border: "1px solid " + C.line,
 				borderRadius: "9px", padding: "10px 12px", fontSize: "12.5px", color: C.ink2, maxHeight: "520px", overflow: "auto" }
@@ -104,15 +127,16 @@ window.__ModuleLoader__.load({
 			var st = document.createElement("style");
 			st.id = "platform-ui-md-css";
 			st.textContent =
-				".pui-md h2,.pui-md h3{font-size:14px;margin:14px 0 6px;color:#e8eef8}" +
-				".pui-md h2{font-size:16px}.pui-md p{margin:6px 0;color:#c3cfe0}" +
-				".pui-md ul{margin:6px 0 6px 18px;color:#c3cfe0}.pui-md li{margin:3px 0}" +
-				".pui-md blockquote{margin:8px 0;padding:6px 10px;border-left:2px solid #5b8cff;background:rgba(91,140,255,.08);color:#9fb2cf;border-radius:0 8px 8px 0}" +
+				".pui-md h2,.pui-md h3{font-size:14px;margin:14px 0 6px;color:var(--dsw-alias-label-primary,#14161a)}" +
+				".pui-md h2{font-size:16px}.pui-md p{margin:6px 0;color:var(--dsw-alias-label-secondary,#5c6270)}" +
+				".pui-md ul{margin:6px 0 6px 18px;color:var(--dsw-alias-label-secondary,#5c6270)}.pui-md li{margin:3px 0}" +
+				".pui-md blockquote{margin:8px 0;padding:6px 10px;border-left:2px solid var(--dsw-alias-brand-primary,#4d6bfe);" +
+				"background:var(--dsw-alias-bg-layer-2,#eef0f4);color:var(--dsw-alias-label-tertiary,#8b91a0);border-radius:0 8px 8px 0}" +
 				".pui-md table{border-collapse:collapse;width:100%;margin:8px 0;font-size:12px}" +
-				".pui-md th,.pui-md td{border:1px solid #26304a;padding:5px 7px;text-align:left;vertical-align:top;color:#c3cfe0}" +
-				".pui-md th{background:#151b26;color:#e8eef8;font-weight:600}" +
-				".pui-md code{background:#1b2331;padding:1px 4px;border-radius:4px;font-size:12px}" +
-				".pui-md b{color:#e8eef8}";
+				".pui-md th,.pui-md td{border:1px solid var(--dsw-alias-border-l2,#e4e7ee);padding:5px 7px;text-align:left;vertical-align:top;color:var(--dsw-alias-label-secondary,#5c6270)}" +
+				".pui-md th{background:var(--dsw-alias-bg-layer-2,#eef0f4);color:var(--dsw-alias-label-primary,#14161a);font-weight:600}" +
+				".pui-md code{background:var(--dsw-alias-markdown-code-block,#f1f2f5);padding:1px 4px;border-radius:4px;font-size:12px}" +
+				".pui-md b{color:var(--dsw-alias-label-primary,#14161a)}";
 			document.head.appendChild(st);
 		}
 		function Markdown(props) {
@@ -247,13 +271,17 @@ window.__ModuleLoader__.load({
 			["🔧 做个小工具", "批量改名 / 整理文件", "写个小工具，帮我把一堆文件批量改名"],
 			["💬 随便聊聊", "想不清就从这开始", "我还没想好做什么，你带我看看能干什么"]
 		];
-		var STARTER_CSS = ".pui-starters{display:none}" +
+		// 卡片也走主题变量：亮色皮上是浅底描边，暗色皮上自动变深底
+		var STARTER_CSS =
+			".pui-starters{display:none}" +
 			"[class*=composerHero] .pui-starters{display:block}" +
 			".pui-starters .pui-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}" +
 			"@media (max-width:720px){.pui-starters .pui-grid{grid-template-columns:repeat(2,1fr)}}" +
-			".pui-card{text-align:left;background:#151b26;border:1px solid #26304a;border-radius:10px;" +
-			"padding:9px 11px;cursor:pointer;font-family:inherit;color:#e8eef8}" +
-			".pui-card:hover{border-color:rgba(91,140,255,.75);background:rgba(91,140,255,.10)}";
+			".pui-card{box-sizing:border-box;text-align:left;font-family:inherit;cursor:pointer;" +
+			"background:var(--dsw-alias-bg-layer-1,#f6f7f9);border:1px solid var(--dsw-alias-border-l2,#e4e7ee);" +
+			"border-radius:10px;padding:9px 11px;color:var(--dsw-alias-label-primary,#14161a)}" +
+			".pui-card:hover{background:var(--dsw-alias-interactive-bg-hover,rgba(0,0,0,.045));" +
+			"border-color:var(--dsw-alias-border-l3,#d5d9e2)}";
 		function ensureStarterCss() {
 			if (document.getElementById("pui-starter-css")) return;
 			var s = document.createElement("style");

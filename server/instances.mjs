@@ -90,6 +90,19 @@ export function writeSkinPatch(dir) {
     "  name: '@deepseek-ai/dsh-client-ui-sidebar-documentpreview'",
     "  disabled: true",
   );
+  // ④ 不挂「模型设置 + 产品引导」插件：它每次打开工作台都会弹一段写给 Harness 开发者的
+  //    「内测声明」（"0.1 版本仍处在面向 Harness 开发者测试的阶段…欢迎加入 DSH 插件生态"），
+  //    学生看不懂，还得点一下「继续」才能用。
+  //    为什么不能靠预置设置解决：dsh 的客户端设置作用域是"看 transport"的 ——
+  //      dsh-client-ui-settings/lib/client.js: persistence = ctx.remote.$host.isLoopback ? "host" : "memory"
+  //    远程浏览器（学生手机/电脑）是 memory 模式，**不读也不写**持久值，所以弹窗每次都会再出现。
+  //    实测（2026-09-25，测试账号 + 手工起实例）：关掉这个插件后弹窗消失，工作台照常，
+  //    输入框旁「DeepSeek-V41-Flash」模型选择也还在（平台已经预置了模型与密钥，学生不需要那页设置）。
+  lines.push(
+    "- id: ui-settings-models",
+    "  name: '@deepseek-ai/dsh-client-ui-settings-models'",
+    "  disabled: true",
+  );
   fs.writeFileSync(patchFile, lines.join("\n") + "\n");
   return patchFile;
 }
@@ -286,6 +299,33 @@ function seedAgentsDoc(dshHome) {
 }
 
 /** 给新实例准备模型配置：只带 refs（模型 key），不带 records（那是本机 web 会话密钥）*/
+/**
+ * dsh 的「内测声明」弹窗版本号（dsh-client-ui-settings-models 的 WELCOME_NOTICE_VERSION）。
+ *
+ * 为什么要管它：那段声明是写给 Harness 开发者的（"0.1 版本仍处在面向 Harness 开发者测试的阶段…
+ * 欢迎加入 DSH 插件生态"），学生每次开工作台都被它挡一下，还得点「继续」。
+ * dsh 的判断是**逐字相等**：settings.yaml 里的 welcomeNoticeVersion 等于它，弹窗就不出现。
+ * 所以平台在起实例时就替学生确认掉（跟它给 ui-theme / locale 预置一样，不改 dsh 源码）。
+ *
+ * 版本号优先从装好的 dsh 里读（dsh 升级后自动跟上）；读不到就用已知值。
+ */
+function welcomeNoticeVersion() {
+  if (process.env.PLATFORM_WELCOME_NOTICE_VERSION) return process.env.PLATFORM_WELCOME_NOTICE_VERSION;
+  const rel = "node_modules/@deepseek-ai/dsh-client-ui-settings-models/lib/client.js";
+  const candidates = [
+    "/usr/lib/" + rel,                                                   // 服务器上全局装的那份
+    path.join(path.dirname(path.dirname(process.execPath)), "lib", rel), // 本地 npm -g
+    path.join(os.homedir(), ".npm-global/lib", rel),
+  ];
+  for (const f of candidates) {
+    try {
+      const m = fs.readFileSync(f, "utf8").match(/WELCOME_NOTICE_VERSION\s*=\s*"([^"]+)"/);
+      if (m) return m[1];
+    } catch {}
+  }
+  return "2026-08-13.1";   // 2026-08 装着的那版 dsh 的值
+}
+
 export function seedConfig(dshHome) {
   const src = path.join(os.homedir(), ".dsh");
   fs.mkdirSync(dshHome, { recursive: true });
@@ -303,6 +343,13 @@ export function seedConfig(dshHome) {
     const extra = [];
     if (!/^ui-theme:/m.test(txt)) extra.push("ui-theme:\n  preference: dark\n  fontSize: 15");
     if (!/^locale:/m.test(txt)) extra.push("locale:\n  preference: zh");
+    // 替学生点掉「内测声明」（那段是写给 Harness 开发者的，同学看不懂还得点一下才能用）。
+    // **但要清楚它的边界**：dsh 的客户端设置作用域是"看 transport"的 ——
+    //   dsh-client-ui-settings/lib/client.js: const persistence = ctx.remote.$host.isLoopback ? "host" : "memory";
+    // 也就是说**远程浏览器（学生手机）根本不会读也不会写这份持久值**，ack 只活在那个页面里，
+    // 每次重新打开工作台都会再弹一次。这里写进去只对 loopback 会话（服务器本机打开）有效。
+    // 想让同学完全看不到，只能不挂那个插件（会连「设置→模型」页一起去掉），见 doc/工程经验.md 第 21 节。
+    if (!/^ui-onboarding:/m.test(txt)) extra.push("ui-onboarding:\n  welcomeNoticeVersion: " + welcomeNoticeVersion());
     if (extra.length) {
       fs.writeFileSync(settingsPath, txt + (txt.endsWith("\n") ? "" : "\n") + extra.join("\n") + "\n");
     }
