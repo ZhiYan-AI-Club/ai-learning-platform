@@ -39,6 +39,11 @@ EnvironmentFile=-/etc/ai-platform.env
 ExecStart=/usr/bin/env node /opt/ai-platform/server/app.mjs
 Restart=always
 RestartSec=3
+# 关键：只杀主进程，**别动 cgroup 里的孩子**。
+# 学生的工作台（dsh 实例）是平台 spawn 出来的子进程，systemd 默认 KillMode=control-group
+# 会在 restart 时把整个 cgroup 一起杀掉 —— 于是"发版重启"= "把所有在用的同学踢下线"，
+# 平台新进程再想"认领还活着的实例"就没得认领了（2026-09-25 实锤）。
+KillMode=process
 StandardOutput=append:/var/log/ai-platform.log
 StandardError=append:/var/log/ai-platform.log
 

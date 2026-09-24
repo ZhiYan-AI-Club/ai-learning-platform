@@ -71,8 +71,17 @@
   .file.can:hover{background:var(--panel-2)}
   .empty{padding:34px 18px;text-align:center;color:var(--ink-4);font-size:13.5px}
 
-  /* 工作台内嵌 */
-  .wsbar{display:flex;align-items:center;gap:14px;padding:12px 18px;border-bottom:1px solid var(--line)}
+  /* 工作台内嵌：这一屏是"手机上最容易出事"的地方，所以有进度、有兜底、有重试 */
+  .wsbar{display:flex;align-items:center;gap:12px;padding:12px 18px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  #wsFrame{flex:1;width:100%;border:0;background:#0a0c11}
+  .wshint{color:var(--ink-3);font-size:12.5px;line-height:1.5}
+  .wshelp{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(470px,92vw);
+    background:var(--panel);border:1px solid var(--line-2);border-radius:16px;padding:22px 22px 18px;
+    font-size:13.5px;color:var(--ink-2);box-shadow:0 18px 60px rgba(0,0,0,.5)}
+  .wshelp .h1{font-size:14.5px;color:var(--ink);margin:0 0 12px}
+  .wshelp p{margin:0 0 9px;line-height:1.7}
+  .wshelp b{color:var(--accent);font-weight:600}
+  .wsrow{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
 
   /* 登录 */
   .overlay{position:fixed;top:0;left:0;right:0;bottom:0;background:var(--bg);display:flex;align-items:center;justify-content:center;z-index:30}
@@ -106,8 +115,13 @@
     .file{gap:9px;padding:11px 13px}
     .file .mt.hide-sm{display:none}
     .login{width:auto;margin:0 15px;padding:26px 20px}
-    .wsbar{gap:9px;padding:10px 12px;flex-wrap:wrap}
+    .wsbar{gap:9px;padding:10px 12px}
+    .wshint{width:100%;order:9}          /* 手机上进度文案另起一行，别把按钮挤没 */
+    .wshelp{width:92vw;padding:18px 16px}
     .row .btn{padding:10px 16px;font-size:14px}
+    /* 手指点得准：主要按钮给足高度（44px 是移动端的常见下限） */
+    .btn{min-height:44px}
+    .lnk{padding:7px 0}
   }
 </style>
 </head>
@@ -147,7 +161,7 @@
     <div class="stat"><div class="n" id="nFiles">—</div><div class="k">做出来的东西</div></div>
     <div class="stat"><div class="n" id="nReports">—</div><div class="k">复盘报告</div></div>
     <div class="stat"><div class="n" id="nSessions">—</div><div class="k">和 AI 聊过几次</div></div>
-    <div class="stat"><div class="n" id="nTokens">—</div><div class="k">用掉的 token</div></div>
+    <div class="stat"><div class="n" id="nTokens">—</div><div class="k">AI 用量</div></div>
   </div>
 
   <div class="sec-t">想做点什么</div>
@@ -161,13 +175,14 @@
   <form class="login" id="loginForm">
     <h1>零基础 AI 学习平台</h1>
     <p id="loginSub">登录后进入你自己的工作台　·　<button class="lnk" id="toggleReg" type="button" style="padding:0">用邀请码注册</button></p>
-    <label>用户名</label><input id="u" autocomplete="username" autofocus>
+    <label id="uLabel">用户名或名字</label><input id="u" placeholder="登录名或你填的名字" autocomplete="username" autofocus>
+    <div id="nnRow" style="display:none"><label>你的名字（可以写中文）</label><input id="nn" placeholder="比如 棎綿（以后也能用它登录）" maxlength="20"></div>
     <label>密码</label><input id="p" type="password" autocomplete="current-password">
     <div id="codeRow" style="display:none"><label>邀请码</label><input id="code" placeholder="形如 XXXX-XXXX"></div>
     <button class="btn" type="submit" id="loginBtn">登录</button>
     <div id="loginMsg" style="margin-top:16px;font-size:13px;min-height:18px"></div>
     <div id="srvStatus" style="margin-top:12px;font-size:12.5px;color:var(--ink-3)">正在读取服务器状态…</div>
-    <div style="margin-top:8px;font-size:11.5px;color:var(--ink-4)">版本 2026-09-22k · <span id="curHost"></span></div>
+    <div style="margin-top:8px;font-size:11.5px;color:var(--ink-4)">版本 2026-09-25k · <span id="curHost"></span></div>
   </form>
 </div>
 
@@ -175,11 +190,22 @@
   <div class="wsbar">
     <button class="btn ghost" id="wsBack">返回</button>
     <b style="font-size:14px;font-weight:500">我的工作台</b>
-    <span style="color:var(--ink-4);font-size:12.5px;line-height:1.5" id="wsHint"></span>
+    <span class="wshint" id="wsHint"></span>
     <span style="flex:1"></span>
+    <button class="btn ghost hide" id="wsRetry">重新加载</button>
     <a class="lnk" id="wsNewTab" target="_blank" style="display:none">在新标签打开</a>
   </div>
-  <iframe id="wsFrame" style="flex:1;width:100%;border:0;background:#0a0c11"></iframe>
+  <iframe id="wsFrame" title="我的工作台"></iframe>
+  <div class="wshelp hide" id="wsHelp">
+    <p class="h1">还没打开？按顺序试这三步 👇</p>
+    <p><b>1.</b> 点上面的「重新加载」—— 多半这一下就好（第一次要下载的东西比较大）</p>
+    <p><b>2.</b> 换手机自带的浏览器打开这个网站（微信里偶尔会拦住在下载的东西）</p>
+    <p><b>3.</b> 还不行就换台电脑，或者过几分钟再试</p>
+    <div class="wsrow">
+      <button class="btn" id="wsCopy">复制工作台网址</button>
+      <button class="btn ghost" id="wsClose">先返回</button>
+    </div>
+  </div>
 </div>
 <div class="toast" id="toast"></div>
 
@@ -239,7 +265,8 @@ async function loadServerStatus() {
   } catch (e) { el.textContent = ""; }
 }
 loadServerStatus();
-setInterval(loadServerStatus, 10000);   // 有人关掉工作台，这里会自动放开
+// 只在「还没登录 + 页面在前台」时轮询：登录后没必要一直问（省手机流量和电）
+setInterval(() => { if (!ME && !document.hidden) loadServerStatus(); }, 10000);
 function showLogin(msg) {
   ME = null; $("#loginBox").style.display = "flex"; $("#app").classList.add("hide");
   if (msg) $("#loginMsg").innerHTML = "<span style=\"color:#e08b8b\">" + esc(msg) + "</span>";
@@ -303,38 +330,92 @@ async function loadFiles() {
   } catch (e) { box.innerHTML = "<div class=\"empty\">读取失败</div>"; }
 }
 
+/* ── 打开工作台：全程有进度、卡住了能自救 ─────────────────────────
+   为什么值得这么多行：这一屏今晚翻过两次车（先是被域名解析坑，后是插件包太大），
+   而学生看到白屏/英文报错时唯一的动作就是"关掉再来"，所以进度和自救入口必须写在界面上。 */
+let wsUrl = "", wsTick = null, wsLoaded = false;
+const wsSay = (html) => { $("#wsHint").innerHTML = html; };
+const wsHelp = (on) => { $("#wsHelp").classList.toggle("hide", !on); };
+function wsStopTick() { if (wsTick) { clearInterval(wsTick); wsTick = null; } }
+function wsTickStart() {
+  wsStopTick();
+  const t0 = Date.now();
+  wsTick = setInterval(() => {
+    if (wsLoaded) return;
+    const s = Math.round((Date.now() - t0) / 1000);
+    if (s >= 45) { wsStopTick(); wsSay('<span style="color:#e8b263">等得有点久了…</span>'); wsHelp(true); }
+    else wsSay("正在打开…已经 <b>" + s + "</b> 秒（第一次会慢一点）");
+  }, 1000);
+  wsSay("正在打开…已经 <b>0</b> 秒（第一次会慢一点）");
+}
+function wsLoad(url) {
+  wsLoaded = false;
+  $("#wsFrame").src = url;
+  wsTickStart();
+  // 里面真的加载完了就把进度擦掉；但"进去了却打不开"（插件没加载出来）只有他自己看得见，
+  // 所以顺手留一句可操作的话，30 秒后自己消失。
+  setTimeout(() => { if (wsLoaded) wsSay('打不开就点上面「重新加载」'); }, 100);
+  setTimeout(() => { if (wsLoaded) wsSay(""); }, 30000);
+}
 async function openWs() {
   const btn = $("#openWs"); btn.disabled = true;
+  $("#wsView").classList.remove("hide"); $("#wsView").style.display = "flex";
+  wsHelp(false); $("#wsRetry").classList.add("hide");
   try {
-    let j = await (await fetch("/api/instance")).json();
+    let j = await (await fetch("/api/instance", { cache: "no-store" })).json();
     if (!j.url) {
-      $("#wsView").classList.remove("hide"); $("#wsView").style.display = "flex";
-      $("#wsHint").textContent = "正在启动…";
+      wsSay("正在给你开一台工作台…（十几秒）");
       const r = await fetch("/api/instance/start", { method: "POST" });
       j = await r.json();
-      if (!j.url) { toast(j.error || "启动失败"); $("#wsView").classList.add("hide"); return; }
+      if (!j.url) { toast(j.error || "现在开不起来，过一会儿再试"); $("#wsView").classList.add("hide"); return; }
     }
-    const origin = String(j.url).split("/?token=")[0];
-    $("#wsHint").textContent = "正在连接工作台…";
-    $("#wsView").classList.remove("hide"); $("#wsView").style.display = "flex";
-    const reachable = await probe(origin);
-    if (!reachable) {
-      $("#wsHint").innerHTML = '<span style="color:#e8b263">这台网络连不上工作台</span> —— 换一个网络（比如手机流量）再试，或点右上角「在新标签打开」。';
-    } else {
-      $("#wsHint").textContent = j.hasToken ? "" : "（用的是浏览器里已有的登录态）";
-    }
-    $("#wsFrame").src = j.url;
-    $("#wsNewTab").href = j.url; $("#wsNewTab").style.display = "";
-  } catch (e) { toast("打开失败：" + e.message); }
+    wsUrl = j.url;
+    $("#wsRetry").classList.remove("hide");
+    $("#wsNewTab").href = wsUrl; $("#wsNewTab").style.display = "";
+    wsLoad(wsUrl);
+    // 先探一下这台网络能不能摸到工作台；摸不到就别让学生干等
+    const reachable = await probe(String(wsUrl).split("/?token=")[0]);
+    if (!reachable) { wsStopTick(); wsSay('<span style="color:#e8b263">这个网络连不到工作台</span>'); wsHelp(true); }
+    else if (!wsLoaded) wsSay("正在打开…网络通了，正在下载界面");
+  } catch (e) { toast("打不开：" + e.message); }
   finally { btn.disabled = false; }
 }
+$("#wsFrame").addEventListener("load", () => {
+  const src = $("#wsFrame").getAttribute("src") || "";
+  if (!wsUrl || !src || src === "about:blank") return;
+  wsLoaded = true; wsStopTick(); wsSay('');
+});
+function wsRetryNow() {
+  if (!wsUrl) return;
+  wsHelp(false);
+  // 同一个地址不会触发重新加载，先清空再装回去（不动网址本身，免得碰坏里面的登录态）
+  $("#wsFrame").src = "about:blank";
+  setTimeout(() => wsLoad(wsUrl), 60);
+}
+$("#wsRetry").onclick = wsRetryNow;
+$("#wsClose").onclick = () => $("#wsBack").onclick();
+$("#wsCopy").onclick = async () => {
+  try {
+    if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(wsUrl); }
+    else {
+      const ta = document.createElement("textarea");
+      ta.value = wsUrl; ta.style.position = "fixed"; ta.style.left = "-9999px";
+      document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove();
+    }
+    toast("网址已复制 —— 粘贴到浏览器里就能打开");
+  } catch (e) { toast("复制不了，长按「在新标签打开」试试"); }
+};
 
 function toBase64(file) {
   return new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1] || ""); fr.onerror = rej; fr.readAsDataURL(file); });
 }
 
 $("#openWs").onclick = openWs;
-$("#wsBack").onclick = () => { $("#wsView").classList.add("hide"); $("#wsFrame").src = "about:blank"; loadInstance(); loadOverview(); loadFiles(); };
+$("#wsBack").onclick = () => {
+  wsStopTick(); wsLoaded = false; wsHelp(false); $("#wsHint").textContent = "";
+  $("#wsView").classList.add("hide"); $("#wsFrame").src = "about:blank";
+  loadInstance(); loadOverview(); loadFiles();
+};
 $("#stopWs").onclick = async () => { await fetch("/api/instance/stop", { method: "POST" }); toast("工作台已停止"); loadInstance(); };
 $("#navAbout").onclick = () => location.href = "/about.html";
 $("#navProfile").onclick = () => location.href = "/profile.html";
@@ -361,6 +442,10 @@ document.addEventListener("click", (e) => {
   if (e.target && e.target.id === "toggleReg") {
     regMode = !regMode;
     $("#codeRow").style.display = regMode ? "" : "none";
+    $("#nnRow").style.display = regMode ? "" : "none";
+    // 注册时那栏是"登录名"（钥匙），登录时可以填登录名、也可以直接填自己起的中文名字
+    $("#uLabel").textContent = regMode ? "登录名（字母/数字）" : "用户名或名字";
+    $("#u").placeholder = regMode ? "例如 xiaoming（2~20 位字母/数字）" : "登录名或你填的名字";
     $("#loginBtn").textContent = regMode ? "注册并进入" : "登录";
     $("#loginSub").innerHTML = (regMode
       ? "注册需要一个邀请码（问管理员要）　·　"
@@ -377,7 +462,8 @@ $("#loginForm").onsubmit = async (e) => {
   try {
     const path = regMode ? "/api/register" : "/api/login";
     const body = regMode
-      ? { username: $("#u").value.trim(), password: $("#p").value, code: $("#code").value.trim() }
+      ? { username: $("#u").value.trim(), password: $("#p").value, code: $("#code").value.trim(),
+          displayName: ($("#nn") ? $("#nn").value.trim() : "") }
       : { username: $("#u").value.trim(), password: $("#p").value };
     const r = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const j = await r.json();

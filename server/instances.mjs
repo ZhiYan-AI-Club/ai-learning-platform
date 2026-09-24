@@ -34,7 +34,7 @@ export const INSTANCES_ROOT = process.env.AI_PLATFORM_INSTANCES_DIR
  * 皮肤只往 index 里注入一段 CSS（覆盖 dsh 的 --dsw-alias-* 语义 token），
  * 不动 dsh 源码 —— 见 packages/platform-skin/。
  */
-function writeSkinPatch(dir) {
+export function writeSkinPatch(dir) {
   const patchFile = path.join(dir, "skin.patch.yml");
   const skin = "file://" + encodeURI(path.join(REPO, "packages", "platform-skin", "plugins", "skin.mjs"));
   const lines = [
@@ -80,6 +80,16 @@ function writeSkinPatch(dir) {
       "          - '300000'",
     );
   }
+  // ③ 关掉一个"重得离谱"的浏览器插件：侧栏的文件预览页签。
+  //    它的 client bundle 单独就有 6.57MB（53 个客户端插件总共 10.65MB），
+  //    桌面 Chrome 扛得住，但手机的微信浏览器加载 11MB 的客户端包会直接失败
+  //    （2026-09-25 实测：她那台手机报 "Failed to load plugins"，而我电脑上同一台实例正常）。
+  //    学生看文件走平台自己的「我的作品 / 点文件打开」，工作台里这个页签用不上。
+  lines.push(
+    "- id: ui-sidebar-documentpreview",
+    "  name: '@deepseek-ai/dsh-client-ui-sidebar-documentpreview'",
+    "  disabled: true",
+  );
   fs.writeFileSync(patchFile, lines.join("\n") + "\n");
   return patchFile;
 }
@@ -101,9 +111,67 @@ export function forgetInstance(username) {
 }
 
 /**
- * 平台启动时调用：把上一次遗留的实例进程清掉。
- * 为什么要这个：平台进程重启后内存表就空了，但它启动的 dsh 实例还在跑（detached），
- * 没人管也没人杀 —— 攒几次就是一堆占内存的孤儿（实测踩过：again 的实例平台显示已停、进程还在）。
+ * 平台启动时调用：**能认领就认领，认不了才回收**。
+ *
+ * 为什么从"一律杀"改成"认领"（2026-09-25 实锤的痛）：
+ *   旧行为是平台一重启就把还活着的 dsh 全杀掉（防孤儿）。可平台每次发版都要重启 ——
+ *   于是"上线一个修复" = "把所有正在用的同学踢下线"：她 02:01 起来的工作台，
+ *   02:02 我重启平台，浏览器紧接着去取界面文件，拿到的是 nginx 的 404。
+ * 现在 running.json 里连 token 一起存，认领回来的实例能原样把地址还给同学，
+ * 工作台根本不用重开（新代码在下次起实例时自然生效）。
+ *
+ * 什么情况下认领不了：进程没了 / 端口没在听 / 老记录里没有 token（旧版本写的）。
+ * 想强制清空（比如改了实例启动参数，要所有人重开）：PLATFORM_RESTART_REAPS=1
+ */
+export async function adoptOrReap() {
+  const force = process.env.PLATFORM_RESTART_REAPS === "1";
+  const adopted = [], killed = [];
+  for (const rec of loadRunning()) {
+    const alive = Boolean(rec.pid) && isAlive(rec.pid);
+    // 判"还能不能连上"，而不是判"这个端口空不空"：
+    // 用 bind 试空的方式会漏掉"只监听了别的地址（比如 ::）"的进程，把活着的实例误判成死的。
+    const reachable = alive && rec.port ? await portOpen(rec.port) : false;
+    const ok = !force && Boolean(rec.token) && alive && reachable && looksLikeOurInstance(rec);
+    if (ok) adopted.push(rec);
+    else {
+      try { process.kill(-rec.pid, "SIGTERM"); } catch { try { process.kill(rec.pid, "SIGTERM"); } catch {} }
+      killed.push(rec.username + ":" + rec.port);
+    }
+  }
+  saveRunning(adopted);
+  return { adopted, killed };
+}
+
+/**
+ * 这个端口上有人能应答吗（连一下，不是"试着占一下"）。
+ * 认领存活实例时用：语义就是"同学现在还能连上它吗"。
+ */
+function portOpen(port, host = "127.0.0.1", ms = 600) {
+  return new Promise((res) => {
+    const s = net.connect({ port, host });
+    const done = (v) => { try { s.destroy(); } catch {} res(v); };
+    s.setTimeout(ms);
+    s.once("connect", () => done(true));
+    s.once("timeout", () => done(false));
+    s.once("error", () => done(false));
+  });
+}
+
+/**
+ * 再确认一次"这个 pid 真的是我们要的那台 dsh"，防 pid 被系统回收后认错人。
+ * Linux 上读 /proc/<pid>/cmdline（命令行里有 --profile <账号> 和端口）；
+ * 读不到（比如 macOS 开发机）就不拦，交给 pid + 端口 + token 三重条件。
+ */
+function looksLikeOurInstance(rec) {
+  try {
+    const cmd = fs.readFileSync("/proc/" + rec.pid + "/cmdline", "utf8").replace(/\0/g, " ");
+    if (!cmd.trim()) return true;                     // 空 → 不是 Linux 的 /proc，别在这儿卡住
+    return cmd.includes("--profile " + rec.username) && cmd.includes(String(rec.port));
+  } catch { return true; }
+}
+
+/**
+ * 老接口：一律回收。留着给"强制清空"和排障用。
  */
 export function reapOrphans() {
   const killed = [];
@@ -290,7 +358,7 @@ export function start(username, opts = {}) {
       if (m) {
         clearTimeout(timer);
         const startedAt = Date.now();
-        rememberInstance({ username, pid: child.pid, port, startedAt });
+        rememberInstance({ username, pid: child.pid, port, startedAt, token: m[1] });
         resolve({ pid: child.pid, port, token: m[1], url: "http://127.0.0.1:" + port + "/?token=" + m[1], fresh, startedAt });
       }
     };
