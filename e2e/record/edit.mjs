@@ -124,11 +124,41 @@ if (stage === "all" || stage === "b") {
     "fade=t=out:st=" + (total - 0.9).toFixed(3) + ":d=0.9",
     "format=yuv420p",
   ];
-  const graph = parts.join(";") + ";[" + cur + "]" + post.join(",") + "[out]";
+  // 背景音乐：自制纯合成音床（见 make-music.mjs），作为最后一个输入混进来
+  const audio = [];
+  let aout = null;
+  if (spec.music && spec.music.src) {
+    if (fs.existsSync(spec.music.src)) {
+      const mi = n;                       // 音乐输入排在所有分镜之后
+      ins.push("-i", spec.music.src);
+      const vol = spec.music.volume === undefined ? 0.8 : spec.music.volume;
+      const fi = spec.music.fadeIn === undefined ? 1.5 : spec.music.fadeIn;
+      const fo = spec.music.fadeOut === undefined ? 6.0 : spec.music.fadeOut;
+      const af = ["atrim=0:" + total.toFixed(3), "asetpts=PTS-STARTPTS", "highpass=f=45", "volume=" + vol];
+      if (spec.music.compressor !== false) af.push("acompressor=threshold=-20dB:ratio=2:attack=25:release=300");
+      af.push("afade=t=in:st=0:d=" + fi);
+      af.push("afade=t=out:st=" + Math.max(total - fo, 0).toFixed(3) + ":d=" + fo);
+      af.push("aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo");
+      audio.push("[" + mi + ":a]" + af.join(",") + "[aout]");
+      aout = "aout";
+      console.log("背景音乐：" + spec.music.src + "  音量 " + vol + "  尾部淡出 " + fo + "s");
+    } else {
+      console.log("找不到音乐文件，将输出无声成片：" + spec.music.src);
+    }
+  }
+  const graph = [parts.join(";"), "[" + cur + "]" + post.join(",") + "[out]", audio.join(";")].filter(Boolean).join(";");
+  const maps = aout ? ["-map", "[out]", "-map", "[" + aout + "]", "-c:a", "aac", "-b:a", "192k"] : ["-map", "[out]", "-an"];
   console.log("第二段：拼接成片 " + total.toFixed(1) + "s");
-  execFileSync(FF, ["-y", ...ins, "-filter_complex", graph, "-map", "[out]",
+  execFileSync(FF, ["-y", ...ins, "-filter_complex", graph, ...maps,
     "-c:v", "libx264", "-preset", "medium", "-crf", "21", "-pix_fmt", "yuv420p",
     "-movflags", "+faststart", spec.out], { stdio: ["ignore", "ignore", "inherit"] });
+  let info = "";
+  try { execFileSync(FF, ["-i", spec.out], { stdio: ["ignore", "pipe", "pipe"] }); }
+  catch (err) { info = String((err && err.stderr) || ""); }
+  const vline = (info.match(/Stream #0:0.*/) || [""])[0];
+  const aline = (info.match(/Stream #0:1.*/) || [""])[0];
   console.log("成片时长 " + probe(spec.out).toFixed(2) + "s");
+  console.log("视频流 " + vline.replace(/^Stream #0:0[^:]*: /, "").trim());
+  console.log("音频流 " + (aline ? aline.replace(/^Stream #0:1[^:]*: /, "").trim() : "无（静音）"));
   console.log("产物 " + spec.out + "  " + (fs.statSync(spec.out).size / 1048576).toFixed(1) + "MB");
 }
