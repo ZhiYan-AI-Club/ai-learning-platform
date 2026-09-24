@@ -36,6 +36,22 @@ function sessionsRootOf(user) {
   return name ? path.join(INSTANCES_ROOT, name, "dsh-home", "sessions") : SESSIONS_ROOT;
 }
 const RECAP_DIR = path.join(ROOT, "data", "derived");
+const HTML_SHIM = "<scr" + "ipt>(function(){var ok=true;try{window.localStorage.getItem('__t')}catch(e){ok=false}" +
+  "if(ok)return;var mk=function(){var s={};return{getItem:function(k){k=String(k);return Object.prototype.hasOwnProperty.call(s,k)?s[k]:null}," +
+  "setItem:function(k,v){s[String(k)]=String(v)},removeItem:function(k){delete s[String(k)]},clear:function(){s={}}," +
+  "key:function(i){var ks=Object.keys(s);return i<ks.length?ks[i]:null},get length(){return Object.keys(s).length}}};" +
+  "try{Object.defineProperty(window,'localStorage',{value:mk(),configurable:true})}catch(e2){}" +
+  "try{Object.defineProperty(window,'sessionStorage',{value:mk(),configurable:true})}catch(e3){}})();</scr" + "ipt>";
+
+// 预览的 iframe 是沙箱（不给 allow-same-origin），学生作品里一句 localStorage 就会抛未捕获异常、
+// 后面的脚本全不执行（按钮点了没反应）。这里注入一个内存版垫片，安全模型不变。
+function injectStorageShim(html) {
+  const m = html.match(/<head[^>]*>/i);
+  if (m) return html.slice(0, m.index + m[0].length) + HTML_SHIM + html.slice(m.index + m[0].length);
+  const d = html.match(/<!doctype[^>]*>/i);
+  if (d) return html.slice(0, d.index + d[0].length) + HTML_SHIM + html.slice(d.index + d[0].length);
+  return HTML_SHIM + html;
+}
 const PORT = Number(process.env.PORT ?? 9000);
 const USERS_FILE = path.join(ROOT, "data", "platform", "users.json");
 const INVITES_FILE = path.join(ROOT, "data", "platform", "invites.json");
@@ -640,14 +656,16 @@ const server = http.createServer(async (req, res) => {
       let st; try { st = fs.statSync(full); } catch { return json(res, 404, { error: "文件不存在" }); }
       if (st.isDirectory()) return json(res, 400, { error: "这是一个文件夹" });
       const ext = path.extname(full).slice(1).toLowerCase();
+      let body = fs.readFileSync(full);
+      if (ext === "html" || ext === "htm") body = Buffer.from(injectStorageShim(body.toString("utf8")), "utf8");
       res.writeHead(200, {
         "content-type": MIME[ext] ?? "application/octet-stream",
-        "content-length": st.size,
+        "content-length": body.length,
         "cache-control": "no-store",
         "x-content-type-options": "nosniff",
         "content-security-policy": "sandbox allow-scripts",   // 双保险：HTML/SVG 即便被直接打开也进不了平台上下文
       });
-      return res.end(fs.readFileSync(full));
+      return res.end(body);
     }
 
     // ── 往工作区上传文件（"把文件放到服务器上"）──
