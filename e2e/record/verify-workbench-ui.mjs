@@ -12,7 +12,8 @@ const check = (ok, what) => { console.log((ok ? "  ✅ " : "  ❌ ") + what); if
 
 const { page, wf, close } = await openWorkbench({ user, pass, shot: shot("fail") });
 try {
-  const cards = wf.locator(".pui-card");
+  // 注意：引导卡也用 .pui-card，所以要限定在起手式网格里数
+  const cards = wf.locator(".pui-starters .pui-card");
   check(await cards.count() === 6, "起手式卡片 6 张：" + (await cards.count()) + " 张");
 
   await cards.nth(3).click({ timeout: 6000 }).catch(() => {});
