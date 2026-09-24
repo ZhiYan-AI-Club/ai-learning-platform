@@ -70,13 +70,23 @@ window.__ModuleLoader__.load({
 			api("/api/workspace/files").then(function (j) { out.files = (j.files || []).filter(function (f) { return !f.dir; }); paint(); }).catch(function () { out.files = []; paint(); });
 			api("/api/sessions").then(function (j) {
 				out.sessions = j || [];
-				// 优先挑「有内容」的那份复盘：空会话的结论很尴尬（"你一句话都没说"）
-				var cands = out.sessions.filter(function (s) { return s.report; });
-				cands.sort(function (a, b) { return (b.bytes || 0) - (a.bytes || 0); });
-				var hit = cands[0];
+				// 挑一份「有料」的复盘做摘录：空会话的结论很尴尬（"你一句话都没说"）
+				var cands = out.sessions.filter(function (s) { return s.report; })
+					.sort(function (a, b) { return (b.mtime || 0) - (a.mtime || 0); }).slice(0, 3);
 				paint();
-				if (hit) return fetch(platformBase() + "/api/report?id=" + encodeURIComponent(hit.id), { credentials: "include", cache: "no-store" })
-					.then(function (r) { return r.json(); }).then(function (d) { out.report = d.report; paint(); });
+				if (!cands.length) return;
+				return Promise.all(cands.map(function (s) {
+					return fetch(platformBase() + "/api/report?id=" + encodeURIComponent(s.id), { credentials: "include", cache: "no-store" })
+						.then(function (r) { return r.json(); })
+						.then(function (d) { return typeof d.report === "string" ? d.report : ""; })
+						.catch(function () { return ""; });
+				})).then(function (texts) {
+					var ok = texts.filter(function (t) {
+						return t.length > 200 && t.indexOf("你一句话都没说") < 0 && t.indexOf("记录里看不出") < 0;
+					});
+					if (ok.length) out.report = ok[0];
+					paint();
+				});
 			}).catch(function () { out.sessions = []; paint(); });
 			api("/api/usage").then(function (j) { out.usage = j; paint(); }).catch(function () { out.usage = {}; paint(); });
 			api("/api/profile").then(function (j) { out.profile = !!(j && j.report); paint(); }).catch(function () { out.profile = false; paint(); });
