@@ -373,9 +373,13 @@ window.__ModuleLoader__.load({
 						}))));
 		}
 
-		function makeCenterButton(ctx) {
+		/* ── 左栏常驻「学习中心」导航（设计稿第①条） ──
+		   设计稿要的是常驻导航，而不是藏在角落的一个按钮：
+		   我的作品 / 我的收获 / 我的习惯 三行各带数字，点一下打开右侧对应页签；
+		   下面一行小字是「以后再会有」的三门课。标题那行点一下仍然开右下角摘要浮层（带复盘摘录和用量）。 */
+		function makeLearningNav(ctx) {
 			function openTab(short) {
-				var kind = KIND[short] || short;   // 浮层里写的是短名（works/recap/profile）
+				var kind = KIND[short] || short;   // 短名（works/recap/profile）
 				try { ctx.sidebarRight.openTab(kind); }
 				catch (e) { try { console.warn("[platform-ui] 打开页签失败", String((e && e.message) || e)); } catch (e2) {} }
 			}
@@ -383,15 +387,60 @@ window.__ModuleLoader__.load({
 				var old = document.getElementById("platform-center-panel");
 				if (old) old.parentNode.removeChild(old); else ensurePanel(openTab);
 			}
-			return function CenterButton() {
+			// 颜色全部走 dsh 自己的主题变量：侧栏有亮/暗两套皮，写死颜色会瞎
+			var NUM = { marginLeft: "auto", flex: "0 0 auto", color: "var(--dsw-alias-label-primary, #e8eef8)", fontSize: "11.5px", fontWeight: 600 };
+			var LBL = { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" };
+			function NavRow(props) {
 				return React.createElement("button", {
-					onClick: toggle,
-					title: "学习中心",
-					style: { display: "flex", alignItems: "center", justifyContent: "center", gap: "8px",
-						width: "100%", background: "rgba(91,140,255,.12)", border: "1px solid rgba(91,140,255,.55)",
-						color: "#e8eef8", borderRadius: "9px", padding: "7px 10px", fontSize: "12.5px",
-						cursor: "pointer", fontFamily: "inherit" }
-				}, "★ 学习中心");
+					type: "button", title: props.tip || props.label, onClick: props.onClick,
+					style: { display: "flex", alignItems: "center", gap: "7px", width: "100%", minWidth: 0, textAlign: "left",
+						background: "transparent", border: 0, borderRadius: "8px", padding: "5px 7px",
+						color: "var(--dsw-alias-label-secondary, #9fb2cf)", fontSize: "12.5px", cursor: "pointer", fontFamily: "inherit" },
+					onMouseEnter: function (e) { e.currentTarget.style.background = "var(--dsw-alias-interactive-bg-hover, rgba(91,140,255,.10))"; },
+					onMouseLeave: function (e) { e.currentTarget.style.background = "transparent"; }
+				},
+					React.createElement("span", { style: { flex: "0 0 auto" } }, props.emoji),
+					React.createElement("span", { style: LBL }, props.label),
+					React.createElement("span", { style: NUM }, props.value));
+			}
+			return function LearningNav(props) {
+				var wide = !(props && props.wide === false);
+				var s = React.useState({ files: null, recap: null, profile: null, usage: null });
+				var d = s[0], set = s[1];
+				React.useEffect(function () {
+					var alive = true;
+					function put(patch) { if (alive) set(function (o) { return mix(o, patch); }); }
+					api("/api/workspace/files").then(function (j) { put({ files: (j.files || []).filter(function (f) { return !f.dir; }).length }); }).catch(function () { put({ files: 0 }); });
+					api("/api/sessions").then(function (j) { put({ recap: (j || []).filter(function (x) { return x.report; }).length }); }).catch(function () { put({ recap: 0 }); });
+					api("/api/profile").then(function (j) { put({ profile: !!(j && j.report) }); }).catch(function () { put({ profile: false }); });
+					api("/api/usage").then(function (j) { put({ usage: (j && j.total) || 0 }); }).catch(function () { put({ usage: 0 }); });
+					return function () { alive = false; };
+				}, []);
+				if (!wide) {   // 侧栏收起时只留一个图标
+					return React.createElement("button", {
+						type: "button", title: "学习中心", onClick: toggle,
+						style: { flex: "1 1 auto", width: "100%", background: "rgba(91,140,255,.12)", border: "1px solid rgba(91,140,255,.55)",
+							color: "var(--dsw-alias-label-primary, #e8eef8)", borderRadius: "9px", padding: "7px 0", cursor: "pointer", fontFamily: "inherit" }
+					}, "★");
+				}
+				var dash = function (v, f) { return v === null ? "…" : f(v); };
+				// footer.action 是个 flex 行，根节点必须自己撑满，否则 label/value 会被挤扁、右侧数字被裁掉
+				return React.createElement("div", { style: { flex: "1 1 auto", minWidth: 0, width: "100%", margin: "0 0 6px", padding: "0 2px" } },
+					React.createElement("button", {
+						type: "button", onClick: toggle, title: "点开摘要（复盘摘录 / 用量）",
+						style: { display: "flex", alignItems: "center", gap: "8px", width: "100%",
+							background: "rgba(91,140,255,.12)", border: "1px solid rgba(91,140,255,.55)",
+							color: "var(--dsw-alias-label-primary, #e8eef8)", borderRadius: "9px", padding: "6px 9px", fontSize: "12.5px",
+							cursor: "pointer", fontFamily: "inherit" }
+					}, "★ 学习中心", React.createElement("span", { style: { marginLeft: "auto", color: "var(--dsw-alias-label-secondary, #9fb2cf)", fontSize: "11px" } }, "摘要 ›")),
+					React.createElement("div", { style: { marginTop: "5px" } },
+						React.createElement(NavRow, { emoji: "📦", label: "我的作品", tip: "我做出来的东西", value: dash(d.files, function (v) { return v + " 个"; }), onClick: function () { openTab("works"); } }),
+						React.createElement(NavRow, { emoji: "📊", label: "我的收获", tip: "每次做完，AI 写的那份复盘", value: dash(d.recap, function (v) { return v + " 次"; }), onClick: function () { openTab("recap"); } }),
+						React.createElement(NavRow, { emoji: "🧭", label: "我的习惯", tip: "你和 AI 是怎么配合的", value: d.profile === null ? "…" : (d.profile ? "已有" : "还没"), onClick: function () { openTab("profile"); } })),
+					React.createElement("div", { style: { color: "var(--dsw-alias-label-secondary, #9fb2cf)", fontSize: "11.5px", padding: "2px 7px", display: "flex", gap: "6px" } },
+						"🔋 用量", React.createElement("b", { style: { marginLeft: "auto", color: "var(--dsw-alias-label-primary, #e8eef8)", fontWeight: 600 } }, dash(d.usage, fmtTokens))),
+					React.createElement("div", { style: { color: "var(--dsw-alias-label-secondary, #9fb2cf)", fontSize: "10.5px", lineHeight: 1.6, padding: "2px 7px 0", opacity: 0.85 } },
+						"以后还会有：AI 知识地图 · 教 AI 解决问题 · 做自己的 AI 助手"));
 			};
 		}
 
@@ -407,7 +456,7 @@ window.__ModuleLoader__.load({
 			// 1) 左栏底部入口
 			ctx.effect(function () {
 				return ctx.slots.inject("sidebar.footer.action", function () {
-					return ctx.slots.register({ name: "sidebar.footer.action", id: "platform-center" }, makeCenterButton(ctx));
+					return ctx.slots.register({ name: "sidebar.footer.action", id: "platform-center" }, makeLearningNav(ctx));
 				});
 			}, "platform-ui: 学习中心入口");
 
