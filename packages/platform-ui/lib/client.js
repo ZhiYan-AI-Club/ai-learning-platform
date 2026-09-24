@@ -444,6 +444,74 @@ window.__ModuleLoader__.load({
 			};
 		}
 
+		/* ── 新手引导（设计稿第④条）：7 步，一步一步说人话 ──
+		   只在没看过的时候出现一次，看完/跳过都记在浏览器里。 */
+		var TOUR = [
+			["这是你的工作台", "一台只属于你的云上电脑。在这儿不用写代码，说人话就行。"],
+			["左边是你做过的东西", "每做完一次，东西和聊天记录都会自动攒在这儿，下次接着改。"],
+			["中间那个框", "想做什么，直接打字说。比如：「做个贪吃蛇，手机能手指滑着玩」。"],
+			["不知道说什么？", "上面那几张卡点一下，这句话就自己进输入框了。"],
+			["左下角「学习中心」", "我做出来的东西、每次的复盘、AI 用量，一眼就能看到。"],
+			["右边的复盘 / 习惯 / 作品", "做完不用跑出去看报告，右边随时能翻。"],
+			["做得不好也没关系", "东西不会丢，下次打开还是这些。改坏了再让 AI 改回来就行。"]
+		];
+		function startTour() {
+			if (document.getElementById("pui-tour")) return;
+			if (!window.localStorage) return;
+			try { if (localStorage.getItem("pui-tour-done") === "1") return; } catch (e) { return; }
+			var i = 0;
+			var box = document.createElement("div");
+			box.id = "pui-tour";
+			box.style.cssText = [
+				"position:fixed", "top:14px", "left:50%", "transform:translateX(-50%)",
+				"width:min(430px, calc(100vw - 32px))", "z-index:99998",
+				"background:var(--dsw-alias-bg-base, #fff)", "color:var(--dsw-alias-label-primary, #111)",
+				"border:1px solid var(--dsw-alias-border-l3, #ddd)", "border-radius:14px",
+				"padding:14px 16px", "box-shadow:0 18px 50px rgba(0,0,0,.35)",
+				"font:13.5px/1.75 -apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif"
+			].join(";");
+			function done() { try { localStorage.setItem("pui-tour-done", "1"); } catch (e) {} if (box.parentNode) box.parentNode.removeChild(box); }
+			function paint() {
+				var step = TOUR[i];
+				box.innerHTML = "";
+				var head = document.createElement("div");
+				head.style.cssText = "display:flex;align-items:center;gap:8px;margin-bottom:4px";
+				var t = document.createElement("b");
+				t.textContent = step[0]; t.style.fontSize = "14.5px";
+				var n = document.createElement("span");
+				n.textContent = (i + 1) + " / " + TOUR.length;
+				n.style.cssText = "margin-left:auto;color:var(--dsw-alias-label-secondary,#888);font-size:11.5px";
+				head.appendChild(t); head.appendChild(n);
+				var p = document.createElement("div");
+				p.textContent = step[1];
+				p.style.cssText = "color:var(--dsw-alias-label-secondary,#666);margin-bottom:12px";
+				var bar = document.createElement("div");
+				bar.style.cssText = "display:flex;gap:8px;align-items:center";
+				function btn(label, primary, fn) {
+					var b = document.createElement("button");
+					b.type = "button"; b.textContent = label;
+					b.style.cssText = "border-radius:9px;padding:6px 14px;font-size:12.5px;cursor:pointer;font-family:inherit;" +
+						(primary ? "background:#5b8cff;border:1px solid #5b8cff;color:#fff;font-weight:600"
+							: "background:transparent;border:1px solid var(--dsw-alias-border-l3,#ccc);color:inherit");
+					b.onclick = fn;
+					return b;
+				}
+				if (i > 0) bar.appendChild(btn("上一步", false, function () { i--; paint(); }));
+				bar.appendChild(btn(i === TOUR.length - 1 ? "知道了" : "下一步", true, function () {
+					if (i === TOUR.length - 1) done(); else { i++; paint(); }
+				}));
+				var skip = document.createElement("button");
+				skip.type = "button";
+				skip.textContent = "跳过";
+				skip.style.cssText = "margin-left:auto;background:transparent;border:0;padding:4px 2px;color:var(--dsw-alias-label-secondary,#888);cursor:pointer;font-size:12.5px;text-decoration:underline;font-family:inherit";
+				skip.onclick = done;
+				bar.appendChild(skip);
+				box.appendChild(head); box.appendChild(p); box.appendChild(bar);
+			}
+			paint();
+			document.body.appendChild(box);
+		}
+
 		function apply(ctx) {
 			// 0) 空会话起手式卡片（输入框上方那条）
 			ctx.effect(function () {
@@ -452,6 +520,12 @@ window.__ModuleLoader__.load({
 					return ctx.slots.register({ name: "conversation.input.dock", id: "platform-starters" }, StarterCards);
 				});
 			}, "platform-ui: 起手式卡片");
+
+			// 0.5) 新手引导（只在没看过时出现一次；等界面渲染完再挂）
+			ctx.effect(function () {
+				var timer = setTimeout(function () { try { startTour(); } catch (e) {} }, 2500);
+				return function () { clearTimeout(timer); var el = document.getElementById("pui-tour"); if (el && el.parentNode) el.parentNode.removeChild(el); };
+			}, "platform-ui: 新手引导");
 
 			// 1) 左栏底部入口
 			ctx.effect(function () {
