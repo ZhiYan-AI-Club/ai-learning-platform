@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>演示视频流水线 · 原理</title>
+<link rel="stylesheet" href="/theme.css">
+<style>
+  body{margin:0;background:var(--pui-bg);color:var(--pui-ink);font:15px/1.75 var(--pui-font)}
+  .wrap{max-width:960px;margin:0 auto;padding:0 20px 90px}
+  header{padding:34px 0 22px;border-bottom:1px solid var(--pui-line)}
+  header h1{margin:0 0 8px;font-size:23px;font-weight:600}
+  header p{margin:0;color:var(--pui-ink-2)}
+  a{color:var(--pui-link)}
+
+  /* 四步导航 */
+  .steps{display:flex;gap:8px;flex-wrap:wrap;margin:22px 0 6px}
+  .steps button{font:inherit;font-size:13.5px;padding:9px 15px;border-radius:99px;cursor:pointer;
+    background:var(--pui-card);border:1px solid var(--pui-line);color:var(--pui-ink-2)}
+  .steps button[aria-current="true"]{background:var(--pui-accent-fill);border-color:var(--pui-accent-fill);color:var(--pui-on-accent)}
+
+  section{padding:26px 0;border-bottom:1px solid var(--pui-line)}
+  section h2{font-size:18px;margin:0 0 6px;font-weight:600}
+  section .lede{color:var(--pui-ink-2);margin:0 0 16px}
+  code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;
+    background:var(--pui-card);border:1px solid var(--pui-line);border-radius:6px;padding:1px 6px}
+
+  /* 通用小卡片/按钮 */
+  .card{background:var(--pui-card);border:1px solid var(--pui-line);border-radius:var(--pui-r-md);padding:16px 18px}
+  .btn{font:inherit;font-size:13.5px;padding:9px 16px;border-radius:var(--pui-r-sm);cursor:pointer;border:0;
+    background:var(--pui-accent-fill);color:var(--pui-on-accent)}
+  .btn.ghost{background:transparent;border:1px solid var(--pui-line-strong);color:var(--pui-ink-2)}
+  .row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+  .tip{color:var(--pui-ink-3);font-size:13px}
+  .num{font-variant-numeric:tabular-nums}
+
+  /* ① 假光标演示舞台 */
+  .stage{position:relative;height:180px;border-radius:var(--pui-r-md);border:1px dashed var(--pui-line-strong);
+    background:radial-gradient(600px 300px at 50% 40%,#141c2a,var(--pui-bg));overflow:hidden}
+  .stage .target{position:absolute;right:56px;top:64px}
+  .ghost{position:absolute;left:44px;top:110px;width:26px;height:26px;pointer-events:none;
+    transition:transform .55s cubic-bezier(.22,.61,.36,1);
+    background:no-repeat center/26px url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='26' height='26'><path d='M4 2 L4 21 L10 15.5 L14 24 L17.5 22.2 L13.5 14.2 L21 14.2 Z' fill='%23ffffff' stroke='%23101828' stroke-width='1.4'/></svg>")}
+  .ripple{position:absolute;width:18px;height:18px;border-radius:50%;border:3px solid var(--pui-accent);
+    pointer-events:none;opacity:0}
+  .ripple.go{animation:rip .5s ease-out}
+  @keyframes rip{from{transform:scale(.6);opacity:1}to{transform:scale(2.6);opacity:0}}
+
+  /* ② 时间轴 */
+  .tl{display:flex;height:44px;border-radius:var(--pui-r-sm);overflow:hidden;border:1px solid var(--pui-line)}
+  .tl div{display:flex;align-items:center;justify-content:center;font-size:12.5px;color:var(--pui-ink-3);
+    transition:width .9s ease;white-space:nowrap;overflow:hidden}
+  .tl .a{background:var(--pui-card)}
+  .tl .b{background:color-mix(in srgb,var(--pui-warn) 22%,var(--pui-card));color:var(--pui-warn)}
+  .tl .c{background:var(--pui-card)}
+
+  /* ③ 裁剪演示 */
+  .frame{position:relative;width:100%;aspect-ratio:16/10;border-radius:var(--pui-r-md);overflow:hidden;
+    background:var(--pui-card);border:1px solid var(--pui-line)}
+  .frame .inner{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--pui-ink-3);font-size:13px}
+  .frame .mask{position:absolute;inset:0;background:rgba(4,7,14,.72);transition:opacity .5s;opacity:0}
+  .frame.cut .mask{opacity:1}
+  .frame .box{position:absolute;left:19%;top:12%;width:70%;height:70%;border:2px solid var(--pui-accent);
+    border-radius:6px;box-shadow:0 0 0 9999px rgba(0,0,0,0);transition:.5s}
+  .frame .cap{position:absolute;left:14px;bottom:10px;font-size:13px;color:var(--pui-ink-2)}
+
+  /* ③ xfade */
+  .fade{position:relative;height:60px;margin-top:12px}
+  .fade i{position:absolute;top:0;height:52px;border-radius:8px;transition:.8s cubic-bezier(.3,.7,.2,1);
+    display:flex;align-items:center;justify-content:center;font-style:normal;font-size:12.5px;color:var(--pui-ink-3)}
+  .fade i:nth-child(1){left:0;width:30%;background:var(--pui-card);border:1px solid var(--pui-line)}
+  .fade i:nth-child(2){left:34%;width:30%;background:var(--pui-card);border:1px solid var(--pui-line)}
+  .fade i:nth-child(3){left:68%;width:30%;background:var(--pui-card);border:1px solid var(--pui-line)}
+  .fade.join i:nth-child(1){left:0;width:33.5%}
+  .fade.join i:nth-child(2){left:33.25%;width:33.5%}
+  .fade.join i:nth-child(3){left:66.5%;width:33.5%}
+
+  /* 数据流 */
+  .flow{display:flex;gap:10px;flex-wrap:wrap;align-items:stretch}
+  .flow .n{flex:1 1 150px;min-width:150px;background:var(--pui-card);border:1px solid var(--pui-line);
+    border-radius:var(--pui-r-md);padding:12px 14px;font-size:13px}
+  .flow .n b{display:block;font-size:13.5px;margin-bottom:4px}
+  .flow .n.data{border-color:color-mix(in srgb,var(--pui-ok) 45%,var(--pui-line))}
+  .flow .n.code{border-color:color-mix(in srgb,var(--pui-accent) 45%,var(--pui-line))}
+  .flow .arw{display:flex;align-items:center;color:var(--pui-ink-3)}
+
+  details{background:var(--pui-card);border:1px solid var(--pui-line);border-radius:var(--pui-r-md);padding:12px 16px;margin-bottom:10px}
+  details summary{cursor:pointer;font-weight:500}
+  details ol{margin:10px 0 2px;padding-left:22px;color:var(--pui-ink-2)}
+  details li{margin:5px 0}
+  @media (max-width:640px){
+    header h1{font-size:20px}
+    .stage{height:200px}
+    .stage .target{right:24px}
+    section h2{font-size:16.5px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>演示视频流水线 · 原理</h1>
+  <p>四段真录屏 + 一份 spec → 一个带字幕、假光标、配乐的成片。这一页用演示讲清每一步<b>为什么这么设计</b>。</p>
+</header>
+
+<nav class="steps" id="steps">
+  <button data-go="s1" aria-current="true">① 录</button>
+  <button data-go="s2">② 转</button>
+  <button data-go="s3">③ 剪</button>
+  <button data-go="s4">④ 验</button>
+  <button data-go="s5">数据流</button>
+  <button data-go="s6">坑</button>
+</nav>
+
+<!-- ① 录 -->
+<section id="s1">
+  <h2>① 录：真浏览器跑一遍，把"操作"录下来</h2>
+  <p class="lede">不是截屏拼接，而是 Playwright 通过 CDP 拿浏览器<b>自己合成好的画面帧</b>（25fps，VP8 webm）。
+    由此带来三件事：headless 也能录全画面、<b>画面里没有鼠标指针</b>、没有音轨。</p>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <b style="font-size:14px">为什么必须自己画一个假光标</b>
+      <button class="btn" id="playCursor">播一次</button>
+    </div>
+    <div class="stage" id="stage">
+      <button class="btn target" id="demoBtn">点我一下</button>
+      <div class="ghost" id="ghost"></div>
+      <div class="ripple" id="ripple"></div>
+      <div class="ripple" id="ripple2"></div>
+    </div>
+    <p class="tip" id="cursorTip">真鼠标不会出现在录像里 —— 不注入假光标，观众看到的就是"按钮自己亮了"。
+      录制器用 <code>wf.click()</code>：先把光标 <b>缓动</b> 移过去 → 落一圈涟漪 → 再真点。</p>
+  </div>
+
+  <div class="card" style="margin-top:12px">
+    <div class="row" style="justify-content:space-between">
+      <b style="font-size:14px">浮层：字幕条 / 标题卡</b>
+      <span class="row">
+        <button class="btn ghost" id="playCap">字幕条</button>
+        <button class="btn ghost" id="playCard">标题卡</button>
+      </span>
+    </div>
+    <div style="position:relative;height:150px;margin-top:12px;border-radius:var(--pui-r-md);overflow:hidden;border:1px solid var(--pui-line);background:var(--pui-bg)">
+      <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--pui-ink-3);font-size:13px">应用画面</div>
+      <div id="capDemo" style="position:absolute;left:0;right:0;bottom:0;padding:12px 18px;font-weight:600;color:#fff;
+        background:linear-gradient(180deg,transparent,rgba(4,7,14,.93) 58%);opacity:0;transition:opacity .35s;text-align:center">第三步：这段等待会被剪成快放</div>
+      <div id="cardDemo" style="position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;
+        background:radial-gradient(700px 400px at 50% 38%,#17263f,#06080f 72%);color:#fff">
+        <div style="font-size:26px;font-weight:700">流水线自检</div>
+        <div style="margin-top:8px;color:#9fb2cf;font-size:14px">录 → 转 → 剪 → 验</div>
+      </div>
+    </div>
+    <p class="tip">浮层只画在<b>最外层文档</b>（<code>if (window.top !== window) return</code>）——
+      应用的 iframe 是跨域的，画在子文档里会被裁掉，盖不住工作台。</p>
+  </div>
+</section>
+
+<!-- ② 转 -->
+<section id="s2">
+  <h2>② 转：把"等 AI"那段按标记提速</h2>
+  <p class="lede">录制时在"开始等"和"结束等"各打一个标记（<code>wf.mark("aiStart")</code>），写进 <code>marks.json</code>；
+    转码时按标记把中间那段 10× 压掉 —— 片子短了，观众不用陪等。</p>
+  <div class="card">
+    <div class="tl" id="tl">
+      <div class="a" style="width:60%" id="tla">操作 <span class="num" id="pa">6.3s</span></div>
+      <div class="b" style="width:28%" id="tlb">等 AI 3.7s</div>
+      <div class="c" style="width:12%" id="tlc">收尾 1.2s</div>
+    </div>
+    <div class="row" style="margin-top:12px;justify-content:space-between">
+      <span class="tip">总长 <b class="num" id="tlTotal">13.6s</b>　→　提速后 <b class="num" id="tlAfter">7.1s</b></span>
+      <button class="btn" id="playSpeed">按标记提速 10×</button>
+    </div>
+    <p class="tip" style="margin-top:10px">顺序上的坑：<b>先 <code>ctx.close()</code> 再取录像文件</b>，反过来拿到的是 0 字节空文件；
+      录像时长 ≠ 挂钟时长，按比例校正一次再切。</p>
+  </div>
+</section>
+
+<!-- ③ 剪 -->
+<section id="s3">
+  <h2>③ 剪：两段式渲染，spec 说了算</h2>
+  <p class="lede">stage A：每个 segment 单独渲染成规整 mp4（裁剪 / 提速 / 段内文字都在这里）。
+    stage B：把规整 mp4 拼起来，做 xfade 转场、进度条、水印、配乐。分开的好处：
+    <b>分段出问题</b>和<b>拼接出问题</b>一眼分得开。</p>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <b style="font-size:14px">crop：全屏画面在手机上根本看不清</b>
+      <button class="btn ghost" id="playCrop">裁剪</button>
+    </div>
+    <div class="frame" id="frame" style="margin-top:12px">
+      <div class="inner">1600×1000 的全屏录屏</div>
+      <div class="mask"></div>
+      <div class="box"></div>
+      <div class="cap">只留"被操作的那块" → 观众才看得清</div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-top:12px">
+    <div class="row" style="justify-content:space-between">
+      <b style="font-size:14px">xfade：段与段之间叠化过去</b>
+      <button class="btn ghost" id="playFade">拼接</button>
+    </div>
+    <div class="fade" id="fade"><i>段 1</i><i>段 2</i><i>段 3</i></div>
+    <p class="tip" style="margin-top:10px">这里的坑：xfade 的偏移要用<b>实际时长</b>算 —— 每段渲染出来和标称差零点几秒，
+      累加越界后 ffmpeg 会<b>静默吞掉最后一段</b>（成片少 10 秒，日志一句错都不报）。</p>
+  </div>
+</section>
+
+<!-- ④ 验 -->
+<section id="s4">
+  <h2>④ 验：四个硬指标 + 抽帧</h2>
+  <p class="lede">"脚本跑完"和"片子对"是两件事。交付前固定看这四样，再抽 2~3 帧用眼睛确认。</p>
+  <div class="flow">
+    <div class="n"><b>时长</b>和操作时长相符，不是 0.3 秒空文件</div>
+    <div class="n"><b>体积</b>合理（示例：两分半 36MB）</div>
+    <div class="n"><b>编码</b>h264 + <code>yuv420p</code>（少它 QuickTime/微信不认）</div>
+    <div class="n"><b>响度</b>整体 ≈ −18 LUFS（无旁白）</div>
+  </div>
+  <p class="tip" style="margin-top:12px">抽帧要看的：字幕在、标题卡在、目标界面在、没有 DevTools/Vite 遮罩。
+    有写操作的产品还要<b>验数据</b>（确认的那条存在 / 取消的那条不存在）—— 把"看起来成功"和"真的成功"分开。</p>
+</section>
+
+<!-- 数据流 -->
+<section id="s5">
+  <h2>数据流：什么在流动，什么是代码</h2>
+  <p class="lede"><b>绿框 = 数据</b>（改它不碰代码）　<b>蓝框 = 代码</b>（写一次，反复用）</p>
+  <div class="flow">
+    <div class="n data"><b>config.mjs</b>录哪儿：base / 尺寸 / 输出目录</div>
+    <div class="arw">→</div>
+    <div class="n code"><b>record.mjs</b>通用录制器</div>
+    <div class="arw">+</div>
+    <div class="n code"><b>adapter.mjs</b>点什么（每个项目只写这个）</div>
+  </div>
+  <div class="flow" style="margin-top:10px">
+    <div class="n data"><b>demo.webm</b>录像</div>
+    <div class="arw">+</div>
+    <div class="n data"><b>marks.json</b>等待段的起止</div>
+    <div class="arw">→</div>
+    <div class="n code"><b>to-mp4.sh</b>提速转码</div>
+    <div class="arw">→</div>
+    <div class="n data"><b>edit-spec.json</b>裁剪/节奏/字幕/配乐</div>
+  </div>
+  <div class="flow" style="margin-top:10px">
+    <div class="n code"><b>edit.mjs</b>stage A 分段</div>
+    <div class="arw">→</div>
+    <div class="n code"><b>edit.mjs</b>stage B 拼接+配乐+水印</div>
+    <div class="arw">→</div>
+    <div class="n data"><b>成片.mp4</b></div>
+    <div class="arw">→</div>
+    <div class="n code"><b>verify.mjs</b>四个硬指标 + 抽帧</div>
+  </div>
+  <p class="tip" style="margin-top:12px">所以"改文案不用重录"来自 first 三个绿框：<b>文案在数据里</b>，不在代码里。
+    要花钱的只有第一步（真的让 AI 干活）。</p>
+</section>
+
+<!-- 坑 -->
+<section id="s6">
+  <h2>两次出片踩出来的坑</h2>
+  <details open><summary>工具链（4）</summary><ol>
+    <li>Playwright 自带的 ffmpeg 转不了 mp4（只 enable 了 VP8/webm），要装完整版；转码必须加 <code>-pix_fmt yuv420p</code>。</li>
+    <li>Playwright 自带的 chromium 常常没下载 → 录制器自己去本机缓存里找，找不到退回系统 Chrome。</li>
+    <li>取录像必须在 <code>ctx.close()</code> <b>之后</b>，顺序反了是 0 字节。</li>
+    <li><code>new URL(import.meta.url).pathname</code> 在中文目录下会变成 <code>%E5%AD%A6…</code>，要用 <code>fileURLToPath()</code>。</li>
+  </ol></details>
+  <details><summary>录（5）</summary><ol>
+    <li>长耗时步骤要"跟随式字幕"，别让画面死等。</li>
+    <li>录制会暴露产品 bug（输入框不清空、探针误拦发送…）——别当成录制器的问题。</li>
+    <li>中文按钮名会被插空格：<code>取消</code> 的可访问名是「取 消」，找按钮用正则容错。</li>
+    <li>浮层只画最外层文档，否则盖不住跨域 iframe。</li>
+    <li>凭据要显式指定演示环境，别录真实客户数据。</li>
+  </ol></details>
+  <details><summary>剪（3）</summary><ol>
+    <li>xfade 偏移按实际时长算，否则静默丢最后一段。</li>
+    <li>往有字幕的素材上叠字，位置先抽帧确认。</li>
+    <li>配乐先量 <code>input_i/lra/tp</code>，再 <code>loudnorm linear=true</code> 常数增益压到目标响度。</li>
+  </ol></details>
+  <details><summary>验（1）</summary><ol>
+    <li>验"是不是同一条曲子"用包络 + 频谱图，别用波形相关（AAC 编解码本身就改相位）。判据要盯真正要判的东西。</li>
+  </ol></details>
+</section>
+
+<p class="tip" style="margin-top:26px">包在仓库 <code>tools/video-pipeline/</code>；先跑 <code>bash tools/video-pipeline/selftest.sh</code>（不花钱，本地页录一遍全流程）。</p>
+
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// 四步导航：点一下滚过去并高亮
+const navBtns = [...document.querySelectorAll("#steps button")];
+navBtns.forEach((b) => b.onclick = () => {
+  navBtns.forEach((x) => x.setAttribute("aria-current", String(x === b)));
+  document.getElementById(b.dataset.go).scrollIntoView({ behavior: "smooth", block: "start" });
+});
+
+/* ① 假光标演示：把"没有鼠标"这件事演出来 */
+const stage = $("#stage"), ghost = $("#ghost"), btn = $("#demoBtn");
+$("#playCursor").onclick = async () => {
+  const sb = stage.getBoundingClientRect(), bb = btn.getBoundingClientRect();
+  // 先回到起点，再缓动到按钮中心（和录制器 wf.moveTo 一样的做法）
+  ghost.style.transform = "translate(0,0)";
+  const to = { x: bb.left - sb.left + bb.width / 2 - 8, y: bb.top - sb.top + bb.height / 2 - 4 };
+  await sleep(120);
+  ghost.style.transform = "translate(" + to.x + "px," + to.y + "px)";
+  await sleep(560);
+  for (const id of ["#ripple", "#ripple2"]) {
+    const r = $(id);
+    r.style.left = (to.x + 4) + "px"; r.style.top = (to.y + 8) + "px";
+    r.classList.remove("go"); void r.offsetWidth; r.classList.add("go");
+    await sleep(140);
+  }
+  btn.click();
+  $("#cursorTip").innerHTML = "刚才那一下：光标<b>缓动过去</b> → 涟漪 → 真点。观众才看得出「手在动」。";
+};
+
+/* ① 浮层演示 */
+$("#playCap").onclick = async () => { const c = $("#capDemo"); c.style.opacity = "1"; await sleep(2000); c.style.opacity = "0"; };
+$("#playCard").onclick = async () => { const c = $("#cardDemo"); c.style.display = "flex"; await sleep(1800); c.style.display = "none"; };
+
+/* ② 提速：13.6s → 7.1s（等 AI 那段按 10× 压） */
+let sped = false;
+$("#playSpeed").onclick = () => {
+  sped = !sped;
+  $("#tlb").style.width = sped ? "3.6%" : "28%";
+  $("#tla").style.width = sped ? "82%" : "60%";
+  $("#tlc").style.width = sped ? "14.4%" : "12%";
+  $("#tlb").textContent = sped ? "" : "等 AI 3.7s";
+  $("#tlAfter").textContent = sped ? "7.1s ✅" : "7.1s";
+  $("#playSpeed").textContent = sped ? "还原" : "按标记提速 10×";
+};
+
+/* ③ 裁剪 + xfade */
+$("#playCrop").onclick = () => { $("#frame").classList.toggle("cut"); $("#playCrop").textContent = $("#frame").classList.contains("cut") ? "还原" : "裁剪"; };
+$("#playFade").onclick = () => { $("#fade").classList.toggle("join"); $("#playFade").textContent = $("#fade").classList.contains("join") ? "拆开" : "拼接"; };
+</script>
+</body>
+</html>
