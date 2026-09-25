@@ -176,7 +176,7 @@
       </select>
       <label>封面（可选）</label>
       <p class="cap" style="margin:0">项目文件夹里放一张 <code>cover.png</code>（建议 16:9、≤300KB）就会自动带上 —— 也可以直接跟你的 AI 说「给我做一张封面」。<br>
-        想让作品记住进度（最高分、练到第几关）？跟 AI 说：用 <code>存档.读/写</code>（每人一份）；要大家共用一份就 <code>公共.读/写</code>。</p>
+        想让项目记住进度（最高分、练到第几关）？跟 AI 说：用 <code>存档.读/写</code>（每人一份）；要大家共用一份就 <code>公共.读/写</code>。</p>
       <div class="row" style="margin-top:16px">
         <button class="btn" id="pGo">发布</button>
         <span class="cap" id="pHint"></span>
@@ -368,7 +368,7 @@ function renderSaveBox(j) {
   if (u.shared) rows.push('<div class="cap">它还有「公共存档」：所有人共用一份（比如签到表）。</div>');
   if (u.localStorage) rows.push('<div class="cap">⚠️ 作者用了浏览器自己的存储：换个设备就没了（改成「存档.读/写」才会存在平台上）。</div>');
   if (j.isAuthor && !u.save && !u.shared) {
-    rows.push('<div class="cap">想让作品记住进度？跟你的 AI 说一句：用 <code>存档.读/写</code>（每人一份）或 ' +
+    rows.push('<div class="cap">想让项目记住进度？跟你的 AI 说一句：用 <code>存档.读/写</code>（每人一份）或 ' +
       '<code>公共.读/写</code>（大家共用一份）—— 存好了再点「更新到广场」。</div>');
   }
   $("#dSaveBox").innerHTML = rows.join("");
