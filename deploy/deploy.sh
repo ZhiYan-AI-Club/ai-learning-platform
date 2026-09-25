@@ -52,6 +52,8 @@ CODE_FILES=$(git ls-files -- server tools packages | grep -v node_modules || tru
 if [ "$MODE" = static ]; then FILES="$STATIC_FILES"; else FILES="$STATIC_FILES
 $CODE_FILES"; fi
 FILES=$(echo "$FILES" | sed '/^$/d' | tr '\n' ' ' | sed 's/ *$//')   # 空格分隔：要塞进 ssh 里的 for 循环
+# 删除同步的范围：只在本轮真正上传的根目录里做（--static 就不能删 server/ 下的东西）
+if [ "$MODE" = static ]; then ROOTS="web"; else ROOTS="web server tools packages"; fi
 COUNT=$(echo "$FILES" | wc -w | tr -d ' ')
 
 # ── 自检 0：新文件必须先 git add ──
@@ -150,10 +152,10 @@ STAMP=$(date +%Y%m%d-%H%M%S)
 say "备份现有文件 → /root/bak-$STAMP"
 $SSH "mkdir -p /root/bak-$STAMP/opt /root/bak-$STAMP/src
 for f in $FILES; do
-  cp -a $LIVE/\$f /root/bak-$STAMP/opt/ 2>/dev/null || true
-  cp -a $SRC/\$f /root/bak-$STAMP/src/ 2>/dev/null || true
+  if [ -e $LIVE/\$f ]; then mkdir -p /root/bak-$STAMP/opt/\$(dirname \$f); cp -a $LIVE/\$f /root/bak-$STAMP/opt/\$f; fi
+  if [ -e $SRC/\$f ]; then mkdir -p /root/bak-$STAMP/src/\$(dirname \$f); cp -a $SRC/\$f /root/bak-$STAMP/src/\$f; fi
 done
-find /root/bak-$STAMP -type f | wc -l | xargs echo '  备份了'"
+find /root/bak-$STAMP -type f | wc -l | xargs echo '  备份了（保留目录结构）'"
 
 say "传输 + 安装"
 $SSH "rm -rf /tmp/deploy-$STAMP; mkdir -p /tmp/deploy-$STAMP"
@@ -172,10 +174,16 @@ for f in $FILES; do
 done
 echo '  装好了'"
 
+# ── 删除同步：只删"上一次上线清单里有、这次清单里没有"的文件 ──
+# 逻辑写在 deploy/apply-deletions.sh（在服务器上执行），清单从 stdin 喂过去 ——
+# 内联在 ssh "…" 里的写法要穿越三层引号，已经连续写错三次，不再内联。
+printf '%s\n' $FILES | $SSH "cat > /tmp/deploy-$STAMP.manifest"
+$SSH "bash -s -- $LIVE $STAMP /tmp/deploy-$STAMP.manifest $ROOTS" < deploy/apply-deletions.sh
+
 if [ "$MODE" = static ]; then
   hr
   say "静态文件已上线 —— nginx 直出，同学刷新就是新版，没有重启、没人被打断"
-  say "回滚：把 /root/bak-$STAMP/opt 里的文件拷回 $LIVE"
+  say "回滚：cp -a /root/bak-$STAMP/opt/. $LIVE/"
   exit 0
 fi
 
@@ -186,4 +194,4 @@ $SSH "systemctl restart ai-platform; sleep 3; echo -n '  服务：'; systemctl i
 echo '  启动日志：'; grep -E '认领了|已回收' /var/log/ai-platform.log | tail -3 | sed 's/^/    /'
 echo -n '  主页 → '; curl -s -o /dev/null -w '%{http_code}\n' -m 8 http://127.0.0.1/api/status"
 hr
-say "回滚：把 /root/bak-$STAMP/opt 与 /root/bak-$STAMP/src 拷回去，再 systemctl restart ai-platform"
+say "回滚：cp -a /root/bak-$STAMP/opt/. $LIVE/ （再加 $SRC/），然后 systemctl restart ai-platform"
