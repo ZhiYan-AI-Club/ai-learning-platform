@@ -152,6 +152,7 @@
     <button class="btn ghost" id="stopWs" style="display:none">关掉工作台</button>
     <span class="pill"><span class="dot" id="stDot"></span><span id="stText">检查中</span></span>
   </div>
+  <p class="mine" id="mineLine" style="margin:12px 0 0;font-size:13px;color:var(--pui-ink-3)"></p>
 
   <div class="sec-t">东西都在工作台里</div>
   <div class="files"><div class="empty">做出来的东西、每次的复盘、AI 用量 —— 打开工作台，左下角「学习中心」一眼就能看到。<br>想做什么直接跟 AI 说；不知道说什么，点它上面的几张卡。</div></div>
@@ -261,6 +262,7 @@ async function enter(user) {
   $("#navUser").textContent = user.displayName || user.username;
   $("#hello").innerHTML = greet() + "，<b>" + esc(user.displayName || user.username) + "</b>";
   if (user.role === "admin") { $("#navAdmin").classList.remove("hide"); $("#sepAdmin").classList.remove("hide"); }
+  renderMineLine();
   await Promise.all([loadInstance()]);
 }
 
@@ -304,17 +306,44 @@ function wsLoad(url) {
   setTimeout(() => { if (wsLoaded) wsSay('打不开就点上面「重新加载」'); }, 100);
   setTimeout(() => { if (wsLoaded) wsSay(""); }, 30000);
 }
+/* ── 用你自己的 AI：钥匙只住在这台设备的浏览器缓存里（localStorage）──
+   打开工作台时才把它交给"服务器上属于你的那台工作台"；关工作台时服务器上那份会被删掉。 */
+const MYMODEL_LS = "ai_platform_my_model";
+function savedModel() { try { return JSON.parse(localStorage.getItem(MYMODEL_LS) || "null"); } catch { return null; } }
+async function pushModelToInstance() {
+  const m = savedModel();
+  if (!m || !m.apiKey) return;
+  try {
+    await fetch("/api/my-model", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(m) });
+  } catch (e) { /* 推不上去不该拦住打开工作台 */ }
+}
+function renderMineLine() {
+  const el = $("#mineLine"); if (!el) return;
+  const m = savedModel();
+  if (m && m.apiKey) {
+    el.innerHTML = "现在用的是<b>你自己的 AI</b>（" + esc(m.providerId) + "）　·　<a class=\"lnk\" href=\"/model.html\">换一个 / 改回平台默认</a>";
+  } else {
+    el.innerHTML = "现在用的是<b>平台自带的 AI</b>　·　<a class=\"lnk\" href=\"/model.html\">换成我自己的（填一把钥匙）</a>";
+  }
+}
+
 async function openWs() {
   const btn = $("#openWs"); btn.disabled = true;
   $("#wsView").classList.remove("hide"); $("#wsView").style.display = "flex";
   wsHelp(false); $("#wsRetry").classList.add("hide");
   try {
     let j = await (await fetch("/api/instance", { cache: "no-store" })).json();
+    const mine = savedModel();
     if (!j.url) {
       wsSay("正在给你开一台工作台…（十几秒）");
-      const r = await fetch("/api/instance/start", { method: "POST" });
+      const r = await fetch("/api/instance/start", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify(mine && mine.apiKey ? { model: mine } : {}),
+      });
       j = await r.json();
       if (!j.url) { toast(j.error || "现在开不起来，过一会儿再试"); $("#wsView").classList.add("hide"); return; }
+    } else if (mine && mine.apiKey) {
+      pushModelToInstance();   // 实例已经在跑（比如平台重启后认领回来的）→ 补推一次，保证生效
     }
     wsUrl = j.url;
     $("#wsRetry").classList.remove("hide");
