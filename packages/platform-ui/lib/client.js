@@ -445,6 +445,42 @@ window.__ModuleLoader__.load({
 						btn("跳过", false, finish, true))));
 		}
 
+		/* ── "AI 正在干活"提示条 ──
+		   为什么要它：有同学（我自己也是）遇到过"半天没动静"，分不清是在干活还是卡死了，于是点取消 ——
+		   而取消会把这一轮直接掐断。判据来自实测：干活时输入框那个按钮的 aria-label 从「发送消息」
+		   变成「停止生成」；再盯着会话正文长度，长时间不涨就说明它在跑命令 / 读网页。 */
+		function BusyBar() {
+			var st = React.useState({ busy: false, secs: 0, quiet: 0 });
+			React.useEffect(function () {
+				var startedAt = 0, lastChange = Date.now(), lastLen = -1;
+				var pick = function () { return document.querySelector('[class*=scrollBody]') || document.querySelector("main") || document.body; };
+				var iv = setInterval(function () {
+					var busy = Array.prototype.some.call(document.querySelectorAll("button"), function (b) {
+						return /停止生成/.test((b.getAttribute("aria-label") || "") + (b.getAttribute("title") || "") + (b.innerText || ""));
+					});
+					var len = (pick().innerText || "").length;
+					if (len !== lastLen) { lastLen = len; lastChange = Date.now(); }
+					if (busy && !startedAt) startedAt = Date.now();
+					if (!busy) startedAt = 0;
+					st[1]({
+						busy: busy,
+						secs: busy ? Math.round((Date.now() - startedAt) / 1000) : 0,
+						quiet: Math.round((Date.now() - lastChange) / 1000),
+					});
+				}, 500);
+				return function () { clearInterval(iv); };
+			}, []);
+			var s = st[0];
+			if (!s.busy) return null;
+			var quiet = s.quiet >= 15;
+			return React.createElement("div", { className: "pui-busy" + (quiet ? " is-quiet" : "") },
+				React.createElement("span", { className: "pui-dot" }),
+				React.createElement("span", null, quiet ? "它正在跑命令或读网页，界面会安静一会儿 —— " : "AI 正在干活 —— "),
+				React.createElement("b", null, "已 " + s.secs + " 秒"),
+				React.createElement("span", { style: { marginLeft: "auto", color: C.ink3 } },
+					quiet ? "别急着取消，取消会把这轮掐断" : ""));
+		}
+
 		/* ── 把工作台固定成暗色 ──
 		   dsh 的主题偏好在"非本机访问"时不会被沿用：ThemeRuntime 一律从 system 起，
 		   再 adopt 本机 settings scope（远端页面拿不到），于是学生看到的是"跟着手机系统走"的皮。
@@ -485,6 +521,13 @@ window.__ModuleLoader__.load({
 					return ctx.slots.register({ name: "conversation.input.dock", id: "platform-tour" }, TourCard);
 				});
 			}, "platform-ui: 新手引导");
+
+			// 0.7) "AI 正在干活"提示条（只在干活时渲染）
+			ctx.effect(function () {
+				return ctx.slots.inject("conversation.input.dock", function () {
+					return ctx.slots.register({ name: "conversation.input.dock", id: "platform-busy" }, BusyBar);
+				});
+			}, "platform-ui: 干活提示条");
 
 			// 1) 左栏底部入口
 			ctx.effect(function () {
