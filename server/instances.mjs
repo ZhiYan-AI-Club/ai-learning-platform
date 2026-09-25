@@ -103,6 +103,20 @@ export function writeSkinPatch(dir) {
     "  name: '@deepseek-ai/dsh-client-ui-settings-models'",
     "  disabled: true",
   );
+  // ⑤ 语言规矩写进 dsh 自己的「部署人格」（system-prompt 行），而不是只靠工作区的 AGENTS.md。
+  //    依据（官方 handbook: troubleshooting/response-language-and-reasoning）：
+  //      · 界面语言（locale）不影响模型说什么；
+  //      · 工作区 AGENTS.md 属于"项目说明"级，影响力弱；
+  //      · **部署人格（system-prompt 行的 persona）才是"每次请求都拼进系统提示"的那一层**；
+  //      · 但推理语言由 provider 决定，人格只能"影响"、不能"保证"——所以还要实测。
+  //    ⚠️ patch 的 config 是**整行替换**不是深合并：原来那两个字段必须原样带上，否则 cwd 就丢了。
+  lines.push(
+    "- id: system-prompt",
+    "  name: '@deepseek-ai/dsh-system-prompt'",
+    "  config:",
+    "    personaPrefix: '默认用简体中文回答和解释。**思考过程也必须用中文**（推理、计划、判断、自言自语都要中文），只有代码、命令、文件名、路径、报错原文保留英文。用户明确要求用别的语言时，按用户说的来。'",
+    "    personaSuffix: Your working directory is {{cwd}}.",
+  );
   fs.writeFileSync(patchFile, lines.join("\n") + "\n");
   return patchFile;
 }
