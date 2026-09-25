@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>广场 · 演示</title>
+<link rel="stylesheet" href="/theme.css">
+<style>
+  /* 颜色/圆角/字阶全部来自设计系统 web/theme.css */
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--pui-bg);color:var(--pui-ink);line-height:1.75;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:960px;margin:0 auto;padding:20px 18px 90px}
+  a{color:var(--pui-link)}
+  header{display:flex;align-items:center;gap:12px;padding-bottom:14px;border-bottom:1px solid var(--pui-line)}
+  header .sp{flex:1}
+  h1{font-size:23px;font-weight:600;margin:0}
+  .demo-tag{font-size:12px;border:1px solid var(--pui-warn);color:var(--pui-warn);border-radius:99px;padding:2px 10px}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .btn{font:inherit;font-size:14px;padding:9px 16px;border-radius:9px;cursor:pointer;border:0;
+    background:var(--pui-accent-fill);color:var(--pui-on-accent)}
+  .btn.ghost{background:transparent;border:1px solid var(--pui-line-strong);color:var(--pui-ink-2)}
+  .btn.sm{font-size:12.5px;padding:5px 11px}
+  .cap{color:var(--pui-caption);font-size:12.5px}
+  .note{color:var(--pui-ink-3);font-size:13.5px}
+
+  .seg{display:inline-flex;border:1px solid var(--pui-line);border-radius:99px;overflow:hidden}
+  .seg button{font:inherit;font-size:13px;padding:6px 15px;background:transparent;border:0;color:var(--pui-ink-2);cursor:pointer}
+  .seg button[aria-current="true"]{background:var(--pui-accent-fill);color:var(--pui-on-accent)}
+
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:14px;margin-top:16px}
+  .p{background:var(--pui-card);border:1px solid var(--pui-line);border-radius:14px;padding:15px 16px;cursor:pointer;transition:.16s}
+  .p:hover{border-color:var(--pui-line-strong);transform:translateY(-1px)}
+  .p .t{font-size:15.5px;font-weight:600;margin-bottom:3px}
+  .p .d{color:var(--pui-ink-3);font-size:13px;min-height:34px}
+  .p .m{display:flex;gap:10px;align-items:center;color:var(--pui-caption);font-size:12.5px;margin-top:10px;flex-wrap:wrap}
+  .p .m .who{color:var(--pui-ink-2)}
+  .p.new{border-color:var(--pui-accent)}
+
+  .overlay{position:fixed;inset:0;background:rgba(4,7,14,.72);display:none;z-index:20;padding:18px;overflow:auto}
+  .overlay.on{display:block}
+  .panel{max-width:880px;margin:0 auto;background:var(--pui-card);border:1px solid var(--pui-line-strong);
+    border-radius:16px;overflow:hidden}
+  .panel .bar{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--pui-line)}
+  .panel .bar .sp{flex:1}
+  .frame{width:100%;height:min(56vh,460px);border:0;background:#05070d;display:block}
+  .frame-wrap{border-bottom:1px solid var(--pui-line)}
+  .box{padding:14px 16px}
+  .cmt{display:flex;gap:10px;padding:9px 0;border-bottom:1px solid var(--pui-line)}
+  .cmt:last-child{border-bottom:0}
+  .cmt .av{width:26px;height:26px;flex:0 0 26px;border-radius:50%;background:var(--pui-card-on);display:flex;
+    align-items:center;justify-content:center;font-size:12px;color:var(--pui-ink-2)}
+  .cmt .bd{flex:1;min-width:0}
+  .cmt .nm{font-size:13px;color:var(--pui-ink-2)}
+  .cmt .tx{font-size:14.5px}
+  .cmt .at{font-size:12px;color:var(--pui-caption)}
+  textarea,input,select{width:100%;background:var(--pui-bg-raised,#12161f);border:1px solid var(--pui-line-strong);
+    border-radius:9px;padding:10px 12px;color:var(--pui-ink);font:inherit;font-size:14px}
+  textarea{min-height:70px;resize:vertical}
+  label{display:block;font-size:12.5px;color:var(--pui-caption);margin:12px 0 6px}
+  .like{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--pui-line-strong);border-radius:99px;
+    padding:6px 13px;font-size:13.5px;background:transparent;color:var(--pui-ink-2);cursor:pointer}
+  .like.on{border-color:var(--pui-accent);color:var(--pui-ink);background:var(--pui-accent-dim,rgba(91,140,255,.14))}
+  .toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:var(--pui-card-on);
+    border:1px solid var(--pui-line-strong);border-radius:99px;padding:9px 20px;font-size:13.5px;opacity:0;transition:.25s;z-index:30}
+  .toast.on{opacity:1}
+  details{border:1px solid var(--pui-line);border-radius:12px;padding:10px 14px;margin-top:22px;background:var(--pui-card)}
+  details summary{cursor:pointer;font-size:14px}
+  details ul{margin:8px 0 2px;padding-left:22px;color:var(--pui-ink-2);font-size:13.5px}
+  @media (max-width:640px){
+    h1{font-size:19px} .wrap{padding:14px 13px 70px}
+    .grid{grid-template-columns:1fr}
+    .frame{height:44vh}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>广场</h1>
+    <span class="demo-tag">演示 · 假数据</span>
+    <div class="sp"></div>
+    <a class="btn ghost" href="/">← 回首页</a>
+    <button class="btn" id="pubBtn">发布我的作品</button>
+  </header>
+
+  <p class="note" style="margin:14px 0 0">同学做过的东西都在这里，打开就能玩；觉得好可以点个赞、留句话。</p>
+
+  <div class="row" style="margin-top:14px">
+    <span class="cap">排序</span>
+    <span class="seg" id="sortSeg">
+      <button data-sort="new" aria-current="true">最新</button>
+      <button data-sort="hot">最热</button>
+    </span>
+    <span class="cap" id="count"></span>
+  </div>
+
+  <div class="grid" id="grid"></div>
+
+  <details>
+    <summary>这页演示了什么（点开看）</summary>
+    <ul>
+      <li><b>作品是"关起来"跑的</b>：详情里的作品放在 <code>&lt;iframe sandbox="allow-scripts"&gt;</code> 里（<b>不给</b> allow-same-origin）——
+        里面那个打砖块是真能玩的，但它读不到平台的登录状态、也调不了平台接口。</li>
+      <li><b>发布的其实是快照</b>：点「发布我的作品」时，服务端把你工作区里那个文件<b>复制一份</b>到广场自己的目录；
+        之后你再改工作区，广场上已发布的那份不变（要更新就再发布一次）。</li>
+      <li><b>治理</b>：作者能自己下架，管理员能下架任何东西、删任何留言（演示里点进详情能看到这两个按钮）。</li>
+      <li><b>为什么不放私信/群聊</b>：交流走"作品下面留言"——公开、可删、可追责；私信要配审核与举报链路才敢开。</li>
+    </ul>
+  </details>
+</div>
+
+<!-- 作品详情 -->
+<div class="overlay" id="detail">
+  <div class="panel">
+    <div class="bar">
+      <b style="font-size:15px" id="dTitle">作品</b>
+      <span class="cap" id="dMeta"></span>
+      <div class="sp"></div>
+      <button class="btn ghost sm" id="dOpen">在新标签打开</button>
+      <button class="btn ghost sm" id="dHide">下架</button>
+      <button class="btn ghost sm" id="dClose">关掉</button>
+    </div>
+    <div class="frame-wrap">
+      <iframe class="frame" id="dFrame" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>
+    </div>
+    <div class="box">
+      <div class="row">
+        <button class="like" id="dLike">👍 <span id="dLikeN">0</span></button>
+        <span class="cap" id="dViews"></span>
+        <div class="sp" style="flex:1"></div>
+        <span class="cap">这个作品是你的 → 你能下架；你也是管理员 → 能下架/删留言</span>
+      </div>
+      <div id="dCmts" style="margin-top:12px"></div>
+      <label>说点什么</label>
+      <div class="row">
+        <input id="cInput" placeholder="写一句话（回车发送）" style="flex:1;min-width:200px">
+        <button class="btn" id="cSend">发送</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 发布面板 -->
+<div class="overlay" id="pub">
+  <div class="panel" style="max-width:560px">
+    <div class="bar"><b style="font-size:15px">发布到广场</b><div class="sp"></div><button class="btn ghost sm" id="pClose">取消</button></div>
+    <div class="box">
+      <p class="note" style="margin:0">挑一个你在工作台里做出来的网页，它会复制一份到广场，别人打开就能玩。</p>
+      <label>选哪个作品</label>
+      <select id="pSel"></select>
+      <label>起个名字</label>
+      <input id="pTitle" placeholder="比如：我的打砖块">
+      <label>一句话说明（可选）</label>
+      <input id="pDesc" placeholder="比如：手机上也能玩">
+      <div class="row" style="margin-top:16px">
+        <button class="btn" id="pGo">发布</button>
+        <span class="cap">演示里不会真的上传，只是让你看看流程</span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const toast = (m) => { const t = $("#toast"); t.textContent = m; t.classList.add("on"); setTimeout(() => t.classList.remove("on"), 1900); };
+
+// ── 假数据（名字用真实的同学，方便你看效果）──
+let PROJECTS = [
+  { id: "p1", title: "打砖块", desc: "手指在屏幕上左右拖就能玩", who: "棎綿", at: Date.now() - 2 * 3600e3, views: 12, likes: ["again", "whh", "gaosongdeng"], cmts: [
+      { who: "again", text: "手机上真能玩，厉害", at: Date.now() - 100 * 60e3 },
+      { who: "whh", text: "第三关怎么过…", at: Date.now() - 40 * 60e3 } ], playable: true },
+  { id: "p2", title: "酷炫风格 2048", desc: "和原版不一样的配色", who: "again", at: Date.now() - 26 * 3600e3, views: 8, likes: ["chanmian", "666"], cmts: [] },
+  { id: "p3", title: "中国古代画风双人格斗", desc: "两个人在一个键盘上打", who: "邱", at: Date.now() - 2 * 86400e3, views: 21, likes: ["again", "whh", "chanmian", "gaosongdeng", "666"], cmts: [
+      { who: "chanmian", text: "这个画风好", at: Date.now() - 20 * 3600e3 } ] },
+  { id: "p4", title: "我的个人主页", desc: "介绍我自己 + 我喜欢的歌", who: "whh", at: Date.now() - 3 * 86400e3, views: 5, likes: [], cmts: [] },
+  { id: "p5", title: "讲一道题：导数是什么", desc: "画图讲清楚，不用公式", who: "gaosongdeng", at: Date.now() - 4 * 86400e3, views: 9, likes: ["again", "whh"], cmts: [
+      { who: "again", text: "这个讲法我第一次听懂", at: Date.now() - 3 * 86400e3 } ] },
+];
+const ME = "again";
+const MY_WORKS = ["打砖块.html", "2048.html", "双人格斗.html", "贪吃蛇.html"];
+let sort = "new", cur = null, liked = new Set();
+
+// ── 演示用的"作品本体"：打砖块真能玩；别的给个占位页 ──
+const GAME = `<!doctype html><meta charset="utf-8"><body style="margin:0;background:#05070d;color:#e6edf7;font:14px system-ui;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh">
+<canvas id="c" width="420" height="300" style="border-radius:10px;background:#0b1020;touch-action:none"></canvas>
+<p style="color:#8b9bb4;margin:10px 0 0">拖动屏幕（或 ← →）移动挡板 · 点一下发球</p>
+<script>
+const c=document.getElementById("c"),x=c.getContext("2d");let px=170,ball=[210,200],v=[2.2,-2.6],run=false,score=0;
+const bricks=[];for(let r=0;r<3;r++)for(let col=0;col<8;col++)bricks.push({x:20+col*48,y:30+r*20,w:42,h:12,on:true});
+function draw(){x.fillStyle="#0b1020";x.fillRect(0,0,420,300);
+ for(const b of bricks){if(!b.on)continue;x.fillStyle=["#ff6b6b","#ffb545","#4fd1a5"][Math.floor(b.y/20)%3];x.fillRect(b.x,b.y,b.w,b.h);}
+ x.fillStyle="#5b8cff";x.fillRect(px,280,80,10);
+ x.fillStyle="#fff";x.beginPath();x.arc(ball[0],ball[1],6,0,7);x.fill();
+ x.fillStyle="#8b9bb4";x.font="14px system-ui";x.fillText("分数 " + score,14,20);}
+function step(){if(run){ball[0]+=v[0];ball[1]+=v[1];
+ if(ball[0]<6||ball[0]>414)v[0]*=-1; if(ball[1]<6)v[1]*=-1;
+ if(ball[1]>274&&ball[1]<286&&ball[0]>px-6&&ball[0]<px+86)v[1]=-Math.abs(v[1]);
+ if(ball[1]>300){run=false;ball=[210,200];v=[2.2,-2.6];}
+ for(const b of bricks)if(b.on&&ball[0]>b.x&&ball[0]<b.x+b.w&&ball[1]>b.y-6&&ball[1]<b.y+b.h+6){b.on=false;v[1]*=-1;score+=10;}}
+ draw();requestAnimationFrame(step);}
+c.addEventListener("pointermove",e=>{const r=c.getBoundingClientRect();px=Math.max(0,Math.min(340,(e.clientX-r.left)*(420/r.width)-40));});
+c.addEventListener("pointerdown",()=>{run=true;});
+addEventListener("keydown",e=>{if(e.key==="ArrowLeft")px=Math.max(0,px-20);if(e.key==="ArrowRight")px=Math.min(340,px+20);});
+step();
+<\/script>`;
+const placeholder = (t) => '<!doctype html><meta charset="utf-8"><body style="margin:0;height:100vh;display:flex;align-items:center;justify-content:center;background:#0b0f17;color:#8b9bb4;font:15px system-ui">（演示里只有「打砖块」是真能玩的：' + t + '）';
+
+// ── 广场列表 ──
+function render() {
+  const list = PROJECTS.slice().sort((a, b) => sort === "hot" ? (b.likes.length * 3 + b.views) - (a.likes.length * 3 + a.views) : b.at - a.at);
+  $("#count").textContent = "共 " + list.length + " 个作品";
+  $("#grid").innerHTML = list.map((p) => {
+    const when = p.at > Date.now() - 3600e3 ? Math.round((Date.now() - p.at) / 60e3) + " 分钟前" : p.at > Date.now() - 86400e3 ? Math.round((Date.now() - p.at) / 3600e3) + " 小时前" : Math.round((Date.now() - p.at) / 86400e3) + " 天前";
+    return '<div class="p' + (p.id === "p-new" ? " new" : "") + '" data-id="' + p.id + '">' +
+      '<div class="t">' + esc(p.title) + "</div>" +
+      '<div class="d">' + esc(p.desc || "") + "</div>" +
+      '<div class="m"><span class="who">' + esc(p.who) + "</span><span>" + when + "</span>" +
+      "<span>👍 " + p.likes.length + "</span><span>💬 " + p.cmts.length + "</span><span>👀 " + p.views + "</span></div></div>";
+  }).join("");
+}
+$("#sortSeg").onclick = (e) => {
+  const b = e.target.closest("button[data-sort]"); if (!b) return;
+  sort = b.dataset.sort;
+  [...$("#sortSeg").children].forEach((x) => x.setAttribute("aria-current", String(x === b)));
+  render();
+};
+$("#grid").onclick = (e) => { const card = e.target.closest(".p"); if (card) openDetail(card.dataset.id); };
+
+// ── 详情 ──
+function openDetail(id) {
+  cur = PROJECTS.find((p) => p.id === id); if (!cur) return;
+  cur.views++;
+  $("#dTitle").textContent = cur.title;
+  $("#dMeta").textContent = cur.who + " 发布 · " + cur.views + " 人玩过";
+  $("#dFrame").srcdoc = cur.playable ? GAME : placeholder(cur.title);
+  $("#dLikeN").textContent = cur.likes.length;
+  $("#dLike").classList.toggle("on", cur.likes.includes(ME));
+  $("#dViews").textContent = "点赞 " + cur.likes.length + " · 留言 " + cur.cmts.length;
+  renderComments();
+  $("#detail").classList.add("on");
+  render();
+}
+function renderComments() {
+  $("#dCmts").innerHTML = cur.cmts.length ? cur.cmts.map((c) => {
+    const when = c.at > Date.now() - 3600e3 ? Math.round((Date.now() - c.at) / 60e3) + " 分钟前" : Math.round((Date.now() - c.at) / 3600e3) + " 小时前";
+    return '<div class="cmt"><div class="av">' + esc(c.who.slice(0, 1)) + '</div><div class="bd"><div class="nm">' + esc(c.who) +
+      ' <span class="at">' + when + '</span></div><div class="tx">' + esc(c.text) + "</div></div>" +
+      '<button class="btn ghost sm" data-del="1" data-at="' + c.at + '">删</button></div>';
+  }).join("") : '<p class="cap" style="margin:2px 0">还没有人留言，你可以第一个说。</p>';
+}
+$("#dCmts").onclick = (e) => {
+  const b = e.target.closest("button[data-del]"); if (!b) return;
+  cur.cmts = cur.cmts.filter((c) => String(c.at) !== b.dataset.at);
+  toast("留言已删（作者/管理员都能删）");
+  renderComments(); $("#dViews").textContent = "点赞 " + cur.likes.length + " · 留言 " + cur.cmts.length; render();
+};
+$("#dLike").onclick = () => {
+  const i = cur.likes.indexOf(ME);
+  if (i >= 0) cur.likes.splice(i, 1); else cur.likes.push(ME);
+  $("#dLikeN").textContent = cur.likes.length;
+  $("#dLike").classList.toggle("on", cur.likes.includes(ME));
+  $("#dViews").textContent = "点赞 " + cur.likes.length + " · 留言 " + cur.cmts.length;
+  render();
+};
+function sendComment() {
+  const v = $("#cInput").value.trim(); if (!v) return;
+  cur.cmts.push({ who: ME, text: v, at: Date.now() });
+  $("#cInput").value = "";
+  renderComments(); $("#dViews").textContent = "点赞 " + cur.likes.length + " · 留言 " + cur.cmts.length; render();
+  toast("留言发出去了");
+}
+$("#cSend").onclick = sendComment;
+$("#cInput").onkeydown = (e) => { if (e.key === "Enter") sendComment(); };
+$("#dHide").onclick = () => { PROJECTS = PROJECTS.filter((p) => p.id !== cur.id); $("#detail").classList.remove("on"); toast("已下架（作者/管理员）"); render(); };
+$("#dOpen").onclick = () => { const w = window.open("", "_blank"); if (w) { w.document.write(cur.playable ? GAME : placeholder(cur.title)); w.document.close(); } };
+$("#dClose").onclick = () => { $("#detail").classList.remove("on"); $("#dFrame").srcdoc = ""; };
+
+// ── 发布 ──
+$("#pubBtn").onclick = () => {
+  $("#pSel").innerHTML = MY_WORKS.map((w) => '<option>' + esc(w) + "</option>").join("");
+  $("#pTitle").value = ""; $("#pDesc").value = "";
+  $("#pub").classList.add("on");
+};
+$("#pClose").onclick = () => $("#pub").classList.remove("on");
+$("#pGo").onclick = () => {
+  const file = $("#pSel").value;
+  const title = $("#pTitle").value.trim() || file.replace(/\.html?$/i, "");
+  PROJECTS.unshift({ id: "p-new", title, desc: $("#pDesc").value.trim(), who: ME, at: Date.now(),
+    views: 0, likes: [], cmts: [], playable: false });
+  $("#pub").classList.remove("on");
+  sort = "new";
+  [...$("#sortSeg").children].forEach((x) => x.setAttribute("aria-current", String(x.dataset.sort === "new")));
+  render(); toast("已发布到广场（演示）");
+  window.scrollTo({ top: 0, behavior: "smooth" });
+};
+document.querySelectorAll(".overlay").forEach((o) => o.addEventListener("click", (e) => { if (e.target === o) { o.classList.remove("on"); if (o.id === "detail") $("#dFrame").srcdoc = ""; } }));
+
+render();
+</script>
+</body>
+</html>
