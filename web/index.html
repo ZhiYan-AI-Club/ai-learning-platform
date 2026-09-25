@@ -41,7 +41,6 @@
   .dot.on{background:var(--pui-ok);box-shadow:0 0 0 3px rgba(79,209,165,.14)}
 
   /* 区块 */
-  .sec-t{font-size:12.5px;letter-spacing:.14em;color:var(--pui-caption);text-transform:uppercase;margin:52px 0 16px}
 
   /* 统计 */
   .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--pui-line);border:1px solid var(--pui-line);border-radius:14px;overflow:hidden}
@@ -57,14 +56,6 @@
   .card .d{font-size:13px;color:var(--pui-caption);line-height:1.6}
 
   /* 文件列表 */
-  .files{border:1px solid var(--pui-line);border-radius:14px;overflow:hidden}
-  .file{display:flex;align-items:center;gap:14px;padding:12px 18px;border-bottom:1px solid var(--pui-line);font-size:13.5px}
-  .file:last-child{border-bottom:0}
-  .file .nm{flex:1;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:13px;color:var(--pui-ink-2)}
-  .file .nm.dir{color:var(--pui-accent)}
-  .file .mt{color:var(--pui-caption);font-size:12.5px;font-variant-numeric:tabular-nums}
-  .file.can{cursor:pointer;transition:background .15s}
-  .file.can:hover{background:var(--pui-bg-raised)}
   .empty{padding:34px 18px;text-align:center;color:var(--pui-caption);font-size:13.5px}
 
   /* 工作台内嵌：这一屏是"手机上最容易出事"的地方，所以有进度、有兜底、有重试 */
@@ -102,14 +93,11 @@
     .brand{font-size:12.5px;letter-spacing:.1em}
     .hello{font-size:23px}
     .lede{margin-bottom:26px;font-size:13.5px}
-    .sec-t{margin:38px 0 13px}
     .stats{grid-template-columns:repeat(2,1fr)}
     .stat{padding:15px 14px}
     .stat .n{font-size:20px}
     .stat .k{font-size:12px}
     .cards{grid-template-columns:1fr}
-    .file{gap:9px;padding:11px 13px}
-    .file .mt.hide-sm{display:none}
     .login{width:auto;margin:0 15px;padding:26px 20px}
     .wsbar{gap:8px;padding:7px 10px}     /* 手机上这条顶栏越瘦，工作台能用的地方越大 */
     .wsbar b{font-size:13px}
@@ -135,8 +123,6 @@
     <span class="sep">·</span>
     <button class="lnk" id="navSquare">项目广场</button>
     <span class="sep">·</span>
-    <span class="sep">·</span>
-    <span class="sep">·</span>
     <button class="lnk hide" id="navAdmin">管理</button>
     <span class="sep hide" id="sepAdmin">·</span>
     <button class="lnk" id="navUser"></button>
@@ -156,9 +142,6 @@
     <span class="pill"><span class="dot" id="stDot"></span><span id="stText">检查中</span></span>
   </div>
   <p class="mine" id="mineLine" style="margin:12px 0 0;font-size:13px;color:var(--pui-ink-3)"></p>
-
-  <div class="sec-t">东西都在工作台里</div>
-  <div class="files"><div class="empty">做出来的东西、每次的复盘、AI 用量 —— 打开工作台，左下角「学习中心」一眼就能看到。<br>想做什么直接跟 AI 说；不知道说什么，点它上面的几张卡。</div></div>
 </div>
 
 <div class="overlay" id="loginBox">
