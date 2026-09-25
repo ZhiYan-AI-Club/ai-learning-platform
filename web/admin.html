@@ -77,6 +77,16 @@
     <div id="statList"><div class="cap">读取中…</div></div>
   </div>
 
+  <h2>项目广场</h2>
+  <div class="card">
+    <div id="sqStats" class="cap">读取中…</div>
+    <div class="row" style="margin-top:10px">
+      <a class="pui-btn" href="/community.html" target="_blank" rel="noopener">打开广场</a>
+      <span class="cap">同学发布的项目都在那儿；隐藏 / 下架 / 删留言也在广场里点（你能动任何一条）</span>
+    </div>
+    <div id="sqList" style="margin-top:12px"></div>
+  </div>
+
   <h2>邀请码</h2>
   <div class="card">
     <p class="cap" id="invCap">读取中…</p>
@@ -224,6 +234,18 @@ async function load() {
       (j.subdomain ? " ｜ 工作台地址 <b>" + esc(j.subdomain) + "</b>" : "");
     renderUsers();
     loadStats();
+    var sq = await fetch("/api/community/stats");
+    if (sq.ok) {
+      var q = await sq.json();
+      var mb = function (b) { return b < 1024 * 1024 ? (b / 1024).toFixed(1) + " KB" : (b / 1024 / 1024).toFixed(2) + " MB"; };
+      $("#sqStats").innerHTML = "项目 <b>" + q.projects + "</b> 个（隐藏 " + q.hidden + "）· 留言 " + q.comments +
+        " 条 · 快照占用 " + mb(q.snapshotBytes) + " · 存档占用 " + mb(q.saves.total) +
+        "（" + q.saves.each.length + " 个项目有存档）";
+      $("#sqList").innerHTML = q.saves.each.filter(function (x) { return x.bytes > 512 * 1024; }).map(function (x) {
+        return '<div class="cap">⚠️ ' + x.id + " 的存档偏大：" + mb(x.bytes) + "</div>";
+      }).join("");
+    } else { $("#sqStats").textContent = "读取失败（可能没登录）"; }
+
     var r2 = await fetch("/api/admin/invites");
     var j2 = await r2.json();
     if (r2.ok) { state.codes = j2.codes; renderInvites(); }
