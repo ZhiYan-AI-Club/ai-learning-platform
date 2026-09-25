@@ -113,6 +113,22 @@
 .pui-idea { font-weight: 600; display: block; margin-bottom: 2px; font-size: var(--pui-fs-md); }
 .pui-idea-sub { color: var(--pui-ink-3); font-size: 11.5px; }
 
+/* "AI 正在干活"提示条：让"在干活"和"卡死了"能区分开（2026-09-25 加的） */
+.pui-busy {
+  display: flex; align-items: center; gap: var(--pui-sp-2);
+  max-width: 640px; margin: 0 auto var(--pui-sp-2);
+  padding: 6px var(--pui-sp-3); border-radius: var(--pui-r-sm);
+  background: var(--pui-card); border: 1px solid var(--pui-line);
+  color: var(--pui-ink-2); font-size: var(--pui-fs-sm);
+}
+.pui-busy b { color: var(--pui-ink); font-variant-numeric: tabular-nums; }
+.pui-busy .pui-dot {
+  width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto;
+  background: var(--pui-accent); animation: pui-pulse 1.2s ease-in-out infinite;
+}
+.pui-busy.is-quiet .pui-dot { background: var(--pui-warn); }
+@keyframes pui-pulse { 0%, 100% { opacity: .3 } 50% { opacity: 1 } }
+
 /* 徽标 */
 .pui-badge {
   display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 99px;

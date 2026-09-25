@@ -58,7 +58,17 @@ export async function openWorkbench(opts = {}) {
       }
       if (!wf) {
         const seen = page.frames().map((f) => f.url().replace(/token=[^&]*/, "token=***"));
-        log("第 " + (round + 1) + " 轮没拿到工作台 frame；当前 frames = " + JSON.stringify(seen));
+        // 失败时把平台页面自己的状态也打出来，不然只知道"没 frame"，不知道是没点开还是没加载
+        const st = await page.evaluate(() => {
+          const f = document.querySelector("#wsFrame");
+          const hint = document.querySelector("#wsHint");
+          return {
+            src: f ? (f.getAttribute("src") || "(空)").replace(/token=[^&]*/, "token=***") : "(没有 #wsFrame)",
+            hint: hint ? (hint.innerText || "").slice(0, 60) : "",
+            help: (document.querySelector("#wsHelp") || {}).className || "",
+          };
+        }).catch(() => ({}));
+        log("第 " + (round + 1) + " 轮没拿到工作台 frame；frames=" + JSON.stringify(seen) + " 平台状态=" + JSON.stringify(st));
       }
     }
     if (!wf) throw new Error("拿不到工作台 iframe（实例没起来？）");

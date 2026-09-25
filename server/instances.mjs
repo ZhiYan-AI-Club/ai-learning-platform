@@ -275,7 +275,7 @@ export async function pickPort(from = 3100, to = 3199) {
 
 
 /** 当前身份说明书版本：模板升级时改这里，实例下次启动会自动换成新版 */
-const AGENTS_VERSION = "platform-agents v1";
+const AGENTS_VERSION = "platform-agents v2";   // 改了 AGENTS.md 就要在这里升版本，否则老实例不会重新写入
 
 /**
  * 把平台身份说明书写进实例的 DSH_HOME。规则：
