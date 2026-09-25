@@ -43,11 +43,22 @@ try {
   const flag = await wf.evaluate(() => { try { return localStorage.getItem("pui-tour-done"); } catch (e) { return "err"; } });
   check(flag === "1", "记了「看过了」标记：" + flag);
 
-  const navWorks = wf.locator("button", { hasText: /我的作品/ }).first();
-  check(await navWorks.count() === 1, "左栏有「我的作品」这一行");
+  const navWorks = wf.locator("button", { hasText: /我的项目/ }).first();
+  check(await navWorks.count() === 1, "左栏有「我的项目」这一行");
   await navWorks.click({ timeout: 6000 }).catch(() => {});
-  const listed = await until(async () => /breakout\.html/.test(await wf.evaluate(() => document.body.innerText || "")), { label: "右侧列出作品" });
-  check(listed, "点它右侧真的列出了作品（含 breakout.html）");
+  const listed = await until(async () => /我的项目（\d+）/.test(await wf.evaluate(() => document.body.innerText || "")), { label: "右侧列出项目" });
+  check(listed, "点它右侧列出了项目（" + ((await wf.evaluate(() => (document.body.innerText.match(/我的项目（\d+）/) || [""])[0]))) + "）");
+  // 展开一个项目，看它的文件在里面
+  const proj = wf.locator("div", { hasText: /^📁|^🗂|^📄/ }).first();
+  const clicked = await wf.evaluate(() => {
+    const rows = [...document.querySelectorAll("div")].filter((d) => /^[📁🗂📄]/.test(d.innerText || "") && d.style && d.style.cursor === "pointer");
+    if (!rows.length) return null;
+    const t = rows[0].innerText.split("\n")[0];
+    rows[0].click();
+    return t;
+  });
+  await until(async () => (await wf.evaluate(() => document.body.innerText)).includes("breakout.html"), { tries: 8, label: "展开后有文件" });
+  check(!!clicked, "点开了一个项目：" + clicked);
   await page.screenshot({ path: shot("works") });
 } finally {
   console.log(fails.length ? "\n❌ 没过：" + fails.join("；") : "\n✅ 全过");
