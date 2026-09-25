@@ -133,6 +133,8 @@
     <div class="sp"></div>
     <button class="lnk" id="navAbout">关于平台</button>
     <span class="sep">·</span>
+    <button class="lnk" id="navSquare">项目广场</button>
+    <span class="sep">·</span>
     <span class="sep">·</span>
     <span class="sep">·</span>
     <button class="lnk hide" id="navAdmin">管理</button>
@@ -147,6 +149,7 @@
 
   <div class="row">
     <button class="btn" id="openWs">打开工作台</button>
+    <button class="btn ghost" id="goSquare">项目广场</button>
     <button class="btn ghost" id="uploadWs">上传文件</button>
     <input type="file" id="wsFile" multiple class="hide">
     <button class="btn ghost" id="stopWs" style="display:none">关掉工作台</button>
@@ -393,6 +396,8 @@ $("#wsBack").onclick = () => {
 };
 $("#stopWs").onclick = async () => { await fetch("/api/instance/stop", { method: "POST" }); toast("工作台已停止"); loadInstance(); };
 $("#navAbout").onclick = () => location.href = "/about.html";
+$("#navSquare").onclick = () => location.href = "/community.html";
+$("#goSquare").onclick = () => location.href = "/community.html";
 $("#navAdmin").onclick = () => location.href = "/admin.html";
 $("#uploadWs").onclick = () => $("#wsFile").click();
 $("#wsFile").onchange = async () => {

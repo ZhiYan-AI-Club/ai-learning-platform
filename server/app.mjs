@@ -14,6 +14,7 @@ import { applyUserModel, clearUserModel, readUserModel, publicProviders } from "
 import { groupProjects } from "./projects.mjs";
 import { start as startInstance, stop as stopInstance, isAlive, adoptOrReap, reapOrphans, forgetInstance, INSTANCES_ROOT, paths as instancePaths } from "./instances.mjs";
 import { syncRoutes, subdomainEnabled, subdomainOf, legacySubdomainOf } from "./nginx-routes.mjs";
+import { createCommunity } from "./community.mjs";
 
 // 正在运行的实例（内存表：账号 → {pid, port, token, url}）
 const running = new Map();
@@ -438,6 +439,14 @@ function corsOriginFor(req) {
   return null;
 }
 
+// ── 社群（项目广场）：发布 / 版本 / 存档 / /p/<id> 都在这个模块里 ──
+const community = createCommunity({
+  root: ROOT,
+  workspaceDirOf,
+  injectStorageShim,
+  safeWorkspacePath,
+});
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   try {
@@ -541,6 +550,9 @@ const server = http.createServer(async (req, res) => {
     // ── 以下都要登录 ─────────────────────────────────────────
     const me = currentUser(req);
     if (!me) return json(res, 401, { error: "未登录" });
+
+    // 社群（广场）：/p/<id> 壳页面、/p/<id>/<文件> 快照、/api/community/*
+    if (await community.handle(req, res, url, me)) return;
 
     if (url.pathname === "/api/users") {
       if (me.role !== "admin") return json(res, 403, { error: "只有管理员能看用户列表" });
