@@ -29,7 +29,7 @@
   .card{background:var(--pui-card);border:1px solid var(--pui-line);border-radius:var(--pui-r-md);padding:16px 18px}
   .btn{font:inherit;font-size:13.5px;padding:9px 16px;border-radius:var(--pui-r-sm);cursor:pointer;border:0;
     background:var(--pui-accent-fill);color:var(--pui-on-accent)}
-  .btn.ghost{background:transparent;border:1px solid var(--pui-line-strong);color:var(--pui-ink-2)}
+  .btn.line{background:transparent;border:1px solid var(--pui-line-strong);color:var(--pui-ink-2)}
   .row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
   .tip{color:var(--pui-ink-3);font-size:13px}
   .num{font-variant-numeric:tabular-nums}
@@ -38,12 +38,12 @@
   .stage{position:relative;height:180px;border-radius:var(--pui-r-md);border:1px dashed var(--pui-line-strong);
     background:radial-gradient(600px 300px at 50% 40%,#141c2a,var(--pui-bg));overflow:hidden}
   .stage .target{position:absolute;right:56px;top:64px}
-  .ghost{position:absolute;left:44px;top:110px;width:26px;height:26px;pointer-events:none;
+  .vp-cursor{position:absolute;left:44px;top:110px;width:26px;height:26px;pointer-events:none;
     transition:transform .55s cubic-bezier(.22,.61,.36,1);
     background:no-repeat center/26px url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='26' height='26'><path d='M4 2 L4 21 L10 15.5 L14 24 L17.5 22.2 L13.5 14.2 L21 14.2 Z' fill='%23ffffff' stroke='%23101828' stroke-width='1.4'/></svg>")}
-  .ripple{position:absolute;width:18px;height:18px;border-radius:50%;border:3px solid var(--pui-accent);
+  .vp-ripple{position:absolute;width:18px;height:18px;border-radius:50%;border:3px solid var(--pui-accent);
     pointer-events:none;opacity:0}
-  .ripple.go{animation:rip .5s ease-out}
+  .vp-ripple.go{animation:rip .5s ease-out}
   @keyframes rip{from{transform:scale(.6);opacity:1}to{transform:scale(2.6);opacity:0}}
 
   /* ② 时间轴 */
@@ -126,9 +126,9 @@
     </div>
     <div class="stage" id="stage">
       <button class="btn target" id="demoBtn">点我一下</button>
-      <div class="ghost" id="ghost"></div>
-      <div class="ripple" id="ripple"></div>
-      <div class="ripple" id="ripple2"></div>
+      <div class="vp-cursor" id="ghost"></div>
+      <div class="vp-ripple" id="ripple"></div>
+      <div class="vp-ripple" id="ripple2"></div>
     </div>
     <p class="tip" id="cursorTip">真鼠标不会出现在录像里 —— 不注入假光标，观众看到的就是"按钮自己亮了"。
       录制器用 <code>wf.click()</code>：先把光标 <b>缓动</b> 移过去 → 落一圈涟漪 → 再真点。</p>
@@ -138,8 +138,8 @@
     <div class="row" style="justify-content:space-between">
       <b style="font-size:14px">浮层：字幕条 / 标题卡</b>
       <span class="row">
-        <button class="btn ghost" id="playCap">字幕条</button>
-        <button class="btn ghost" id="playCard">标题卡</button>
+        <button class="btn line" id="playCap">字幕条</button>
+        <button class="btn line" id="playCard">标题卡</button>
       </span>
     </div>
     <div style="position:relative;height:150px;margin-top:12px;border-radius:var(--pui-r-md);overflow:hidden;border:1px solid var(--pui-line);background:var(--pui-bg)">
@@ -187,7 +187,7 @@
   <div class="card">
     <div class="row" style="justify-content:space-between">
       <b style="font-size:14px">crop：全屏画面在手机上根本看不清</b>
-      <button class="btn ghost" id="playCrop">裁剪</button>
+      <button class="btn line" id="playCrop">裁剪</button>
     </div>
     <div class="frame" id="frame" style="margin-top:12px">
       <div class="inner">1600×1000 的全屏录屏</div>
@@ -200,7 +200,7 @@
   <div class="card" style="margin-top:12px">
     <div class="row" style="justify-content:space-between">
       <b style="font-size:14px">xfade：段与段之间叠化过去</b>
-      <button class="btn ghost" id="playFade">拼接</button>
+      <button class="btn line" id="playFade">拼接</button>
     </div>
     <div class="fade" id="fade"><i>段 1</i><i>段 2</i><i>段 3</i></div>
     <p class="tip" style="margin-top:10px">这里的坑：xfade 的偏移要用<b>实际时长</b>算 —— 每段渲染出来和标称差零点几秒，
