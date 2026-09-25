@@ -26,6 +26,9 @@ const IMAGE_EXT = new Set(["png", "jpg", "jpeg", "gif", "webp", "svg", "avif", "
 const VIDEO_EXT = new Set(["mp4", "webm", "mov", "m4v"]);
 const MD_EXT = new Set(["md", "markdown"]);
 const SKIP_DIRS = new Set(["node_modules", ".git", ".dsh", "dist", "build", ".venv", "__pycache__", ".cache"]);
+/** 认"这个项目用没用存档 API"（只在广场上做展示用） */
+const SAVE_RE = /存档\s*\.\s*写|存档\s*\.\s*读/;
+const SHARED_RE = /公共\s*\.\s*写|公共\s*\.\s*读/;
 const COVER_NAMES = ["cover.png", "cover.jpg", "cover.jpeg", "cover.webp", "cover.svg", "cover.avif",
                      "封面.png", "封面.jpg", "封面.jpeg", "封面.webp"];
 
@@ -159,7 +162,7 @@ export function createCommunity({ root, workspaceDirOf, injectStorageShim, safeW
     }
     if (!count) throw new Error("这个项目里没有能发布的内容");
     const entry = pickEntry(top);
-    return { files: count, bytes, entry, type: typeOfEntry(entry), cover: pickCover(top) };
+    return { files: count, bytes, entry, type: typeOfEntry(entry), cover: pickCover(top), uses: scanUses(dest) };
   }
 
   /** 复制"一组散文件"（工作区里同名开头的项目）：保留相对路径，一起进快照 */
@@ -183,7 +186,33 @@ export function createCommunity({ root, workspaceDirOf, injectStorageShim, safeW
     if (!count) throw new Error("这些文件都不在");
     const names = [...top];
     const entry = names.find((n) => /(^|\/)index\.html?$/i.test(n)) ?? pickEntry(names);
-    return { files: count, bytes, entry, type: typeOfEntry(entry), cover: pickCover(names) };
+    return { files: count, bytes, entry, type: typeOfEntry(entry), cover: pickCover(names), uses: scanUses(dest) };
+  }
+
+  /**
+   * 扫一眼快照里的文本文件，看这个项目用没用平台给的存档 API。
+   * 只用来在广场上"看得见"（作者写没写、别人玩会不会记住进度），不参与任何权限判断。
+   */
+  function scanUses(dir) {
+    const uses = { save: false, shared: false, localStorage: false };
+    const seen = (text) => {
+      if (SAVE_RE.test(text)) uses.save = true;
+      if (SHARED_RE.test(text)) uses.shared = true;
+      if (/localStorage/.test(text)) uses.localStorage = true;
+    };
+    const walk = (d, depth) => {
+      for (const name of fs.readdirSync(d)) {
+        const full = path.join(d, name);
+        const st = fs.statSync(full);
+        if (st.isDirectory()) { if (depth < 5) walk(full, depth + 1); continue; }
+        if (st.size > 512 * 1024) continue;
+        const ext = path.extname(name).slice(1).toLowerCase();
+        if (!["html", "htm", "js", "mjs", "md", "txt", "json"].includes(ext)) continue;
+        try { seen(fs.readFileSync(full, "utf8")); } catch {}
+      }
+    };
+    try { walk(dir, 0); } catch {}
+    return uses;
   }
 
   /** 落一版：v<N> 目录 + db 里的 history；超上限就删最老的 */
@@ -199,7 +228,7 @@ export function createCommunity({ root, workspaceDirOf, injectStorageShim, safeW
       throw e;
     }
     p.version = v;
-    p.entry = info.entry; p.type = meta.type || info.type; p.cover = info.cover;
+    p.entry = info.entry; p.type = meta.type || info.type; p.cover = info.cover; p.uses = info.uses;
     p.files = info.files; p.bytes = info.bytes;
     p.updatedAt = Date.now();
     p.history = [{ v, at: p.updatedAt, files: info.files, bytes: info.bytes, note: clampText(note, 60) || "更新", by }, ...(p.history ?? [])];
@@ -239,7 +268,7 @@ export function createCommunity({ root, workspaceDirOf, injectStorageShim, safeW
   // ── 对外的视图 ──────────────────────────────────────────────────────────
   const coverUrl = (p) => (p.cover ? "/p/" + p.id + "/" + encodeURI(p.cover) : null);
   function cardOf(p) {
-    return { id: p.id, title: p.title, desc: p.desc, type: p.type, author: p.author,
+    return { id: p.id, title: p.title, desc: p.desc, type: p.type, author: p.author, uses: p.uses ?? null,
              authorName: p.authorName ?? p.author, cover: coverUrl(p), version: p.version,
              publishedAt: p.publishedAt, updatedAt: p.updatedAt, views: p.views, likes: p.likes.length,
              comments: db.comments.filter((c) => c.project === p.id && !c.hidden).length,
@@ -505,7 +534,7 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
         fs.cpSync(old, target, { recursive: true });        // 回滚 = 又推一版，历史不丢
         const info = snapshotInfo(target);
         Object.assign(p, { version: p.version + 1, entry: info.entry, type: info.type, cover: info.cover,
-          files: info.files, bytes: info.bytes, updatedAt: Date.now() });
+          files: info.files, bytes: info.bytes, uses: info.uses, updatedAt: Date.now() });
         p.history = [{ v: p.version, at: p.updatedAt, files: info.files, bytes: info.bytes,
           note: "回滚到 v" + v, by: me.username }, ...(p.history ?? [])].slice(0, MAX_VERSIONS);
         saveDb();
@@ -588,6 +617,11 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
       let body = {}; try { body = JSON.parse(parsed.text || "{}"); } catch { return done(400, { error: "格式不对" }); }
       const p = projectOf(body.id);
       if (!p) return done(404, { error: "没有这个项目" });
+      if (body.reset) {                                   // 重置：把"我这份"删掉（共享的只有管理员能动）
+        if (body.shared && !isAdmin(me)) return done(403, { error: "公共存档只有管理员能清" });
+        fs.rmSync(saveFile(p.id, body.shared ? "shared" : me.username), { force: true });
+        return done(200, { ok: true, reset: true });
+      }
       if (!body.data || typeof body.data !== "object" || Array.isArray(body.data)) return done(400, { error: "存档得是个对象" });
       try { writeSave(p.id, body.shared ? "shared" : me.username, body.data); }
       catch (e) { return done(413, { error: String(e.message ?? e) }); }
@@ -632,9 +666,9 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
     const count = (d) => { for (const n of fs.readdirSync(d)) { const f = path.join(d, n); const st = fs.statSync(f);
       if (st.isDirectory()) count(f); else { files++; bytes += st.size; } } };
     count(dir);
-    return { entry, type: typeOfEntry(entry), cover: pickCover(names), files, bytes };
+    return { entry, type: typeOfEntry(entry), cover: pickCover(names), files, bytes, uses: scanUses(dir) };
   }
 
-  return { handle, DATA_DIR: DATA, _test: { pinInside, typeOfEntry, pickEntry, pickCover, loadDb,
+  return { handle, DATA_DIR: DATA, _test: { pinInside, typeOfEntry, pickEntry, pickCover, loadDb, scanUses,
     projectOf, versionDir, copySnapshot, readSave, writeSave, savesUsageBytes, injectSaveApi } };
 }

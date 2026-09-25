@@ -143,7 +143,7 @@
         <div class="sp" style="flex:1"></div>
         <button class="btn ghost sm" id="dAdminHide" style="display:none">管理员隐藏</button>
       </div>
-      <p class="cap" id="dSave" style="margin:8px 0 0"></p>
+      <div id="dSaveBox" style="margin:8px 0 0"></div>
       <div id="dVers" style="display:none;margin-top:12px"></div>
       <div id="dCmts" style="margin-top:12px"></div>
       <label>说点什么</label>
@@ -175,7 +175,8 @@
         <option value="view">能看的（图集、录屏）</option>
       </select>
       <label>封面（可选）</label>
-      <p class="cap" style="margin:0">项目文件夹里放一张 <code>cover.png</code>（建议 16:9、≤300KB）就会自动带上 —— 也可以直接跟你的 AI 说「给我做一张封面」。</p>
+      <p class="cap" style="margin:0">项目文件夹里放一张 <code>cover.png</code>（建议 16:9、≤300KB）就会自动带上 —— 也可以直接跟你的 AI 说「给我做一张封面」。<br>
+        想让作品记住进度（最高分、练到第几关）？跟 AI 说：用 <code>存档.读/写</code>（每人一份）；要大家共用一份就 <code>公共.读/写</code>。</p>
       <div class="row" style="margin-top:16px">
         <button class="btn" id="pGo">发布</button>
         <span class="cap" id="pHint"></span>
@@ -287,9 +288,7 @@ async function openDetail(id) {
   $("#dLikeN").textContent = cur.likes ?? 0;
   $("#dLike").classList.toggle("on", !!j.likedByMe);
   $("#dStat").textContent = "👍 " + j.likes + " · 💬 " + j.comments.length + " · 👀 " + cur.views;
-  $("#dSave").textContent = j.isAuthor
-    ? "你的项目：改完工作台记得点「更新到广场」，线上才会变。"
-    : (Object.keys(j.save || {}).length ? "你的存档：见过 " + Object.keys(j.save).length + " 个记录" : "");
+  renderSaveBox(j);
   const mine = j.isAuthor || j.admin;
   $("#dUpd").style.display = mine ? "" : "none";
   $("#dHide").style.display = mine ? "" : "none";
@@ -349,6 +348,37 @@ $("#dCmts").onclick = async (e) => {
   try { await api("/api/community/comment?id=" + b.dataset.delc, { method: "DELETE" }); toast("留言已删"); openDetail(cur.id); }
   catch (err) { toast(err.message); }
 };
+
+/** 存档区：让"这个项目会不会记住你的进度"看得见，也让人能自己清掉 */
+const brief = (v) => {
+  const t = typeof v === "string" ? v : JSON.stringify(v);
+  return t == null ? "" : (t.length > 26 ? t.slice(0, 26) + "…" : t);
+};
+function renderSaveBox(j) {
+  const u = j.project.uses || {};
+  const mine = j.save || {};
+  const n = Object.keys(mine).length;
+  const rows = [];
+  if (n) {
+    rows.push('<div>你的存档：<b>' + n + '</b> 项 · <span class="cap">' +
+      Object.keys(mine).slice(0, 6).map((k) => esc(k) + "＝" + esc(brief(mine[k]))).join("　") +
+      '</span> <button class="btn ghost sm" id="saveReset" type="button">重置</button></div>');
+  }
+  if (u.save && !n) rows.push('<div class="cap">这个项目会记住每个人的进度 —— 你还没存过东西。</div>');
+  if (u.shared) rows.push('<div class="cap">它还有「公共存档」：所有人共用一份（比如签到表）。</div>');
+  if (u.localStorage) rows.push('<div class="cap">⚠️ 作者用了浏览器自己的存储：换个设备就没了（改成「存档.读/写」才会存在平台上）。</div>');
+  if (j.isAuthor && !u.save && !u.shared) {
+    rows.push('<div class="cap">想让作品记住进度？跟你的 AI 说一句：用 <code>存档.读/写</code>（每人一份）或 ' +
+      '<code>公共.读/写</code>（大家共用一份）—— 存好了再点「更新到广场」。</div>');
+  }
+  $("#dSaveBox").innerHTML = rows.join("");
+  const b = $("#saveReset");
+  if (b) b.onclick = async () => {
+    if (!confirm("清掉你在这个项目里的存档？（只清你自己那份）")) return;
+    try { await post("/api/community/save", { id: cur.id, reset: true }); toast("存档已清"); openDetail(cur.id); }
+    catch (e) { toast(e.message); }
+  };
+}
 
 // ── 发布 / 更新 ────────────────────────────────────────────────────────
 async function loadSources(sel) {
