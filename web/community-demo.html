@@ -131,6 +131,7 @@
         <div class="sp" style="flex:1"></div>
         <span class="cap">这个作品是你的 → 你能下架；你也是管理员 → 能下架/删留言</span>
       </div>
+      <p class="cap" id="dSave" style="margin:8px 0 0"></p>
       <div id="dCmts" style="margin-top:12px"></div>
       <label>说点什么</label>
       <div class="row">
@@ -184,11 +185,38 @@ const ME = "again";
 const MY_WORKS = ["打砖块.html", "2048.html", "双人格斗.html", "贪吃蛇.html"];
 let sort = "new", cur = null, liked = new Set();
 
+/* ── 作品存档：存在"外面这层"（平台的页面）里，沙箱里的作品通过 postMessage 存取 ──
+   为什么不让作品自己存：沙箱（不给 allow-same-origin）里拿不到 localStorage。
+   这样既保住了"作品碰不到平台的登录态"，作品又能真的存档。 */
+function saveOf(id) { try { return JSON.parse(localStorage.getItem("demoSave:" + id) || "{}"); } catch (e) { return {}; } }
+function setSave(id, k, v) { const o = saveOf(id); o[k] = v; try { localStorage.setItem("demoSave:" + id, JSON.stringify(o)); } catch (e) {} }
+window.addEventListener("message", (e) => {
+  const f = document.getElementById("dFrame");
+  if (!f || e.source !== f.contentWindow) return;      // 只认自己那个 iframe
+  const m = e.data || {};
+  if (m.t !== "projSave" || !cur) return;
+  setSave(cur.id, m.k, m.v);
+  renderSaveLine();
+});
+function renderSaveLine() {
+  if (!cur) return;
+  const o = saveOf(cur.id);
+  document.getElementById("dSave").textContent = "你的存档：来过 " + (o.visits || 0) + " 次 · 最高分 " + (o.best || 0) +
+    "　（存在你这台设备上，换设备就没了）";
+}
+
 // ── 演示用的"作品本体"：打砖块真能玩；别的给个占位页 ──
 const GAME = `<!doctype html><meta charset="utf-8"><body style="margin:0;background:#05070d;color:#e6edf7;font:14px system-ui;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh">
 <canvas id="c" width="420" height="300" style="border-radius:10px;background:#0b1020;touch-action:none"></canvas>
-<p style="color:#8b9bb4;margin:10px 0 0">拖动屏幕（或 ← →）移动挡板 · 点一下发球</p>
+<p id="info" style="color:#8b9bb4;margin:10px 0 0">拖动屏幕（或 ← →）移动挡板 · 点一下发球</p>
 <script>
+// ── 沙箱里想存档，就用平台给的这座"桥"（三行）──
+window.__SAVE__ = __SAVE_JSON__;                       // ① 打开时：平台把上次的存档送进来
+var S = Object.assign({visits:0,best:0}, window.__SAVE__ || {});
+S.visits++;
+parent.postMessage({t:"projSave",k:"visits",v:S.visits},"*");   // ② 要存：postMessage 给外面那层
+document.getElementById("info").textContent = "你第 " + S.visits + " 次打开它 · 最高分 " + S.best +
+  " · 拖动屏幕移动挡板，点一下发球";
 const c=document.getElementById("c"),x=c.getContext("2d");let px=170,ball=[210,200],v=[2.2,-2.6],run=false,score=0;
 const bricks=[];for(let r=0;r<3;r++)for(let col=0;col<8;col++)bricks.push({x:20+col*48,y:30+r*20,w:42,h:12,on:true});
 function draw(){x.fillStyle="#0b1020";x.fillRect(0,0,420,300);
@@ -199,7 +227,7 @@ function draw(){x.fillStyle="#0b1020";x.fillRect(0,0,420,300);
 function step(){if(run){ball[0]+=v[0];ball[1]+=v[1];
  if(ball[0]<6||ball[0]>414)v[0]*=-1; if(ball[1]<6)v[1]*=-1;
  if(ball[1]>274&&ball[1]<286&&ball[0]>px-6&&ball[0]<px+86)v[1]=-Math.abs(v[1]);
- if(ball[1]>300){run=false;ball=[210,200];v=[2.2,-2.6];}
+ if(ball[1]>300){ if(score>S.best){S.best=score;parent.postMessage({t:"projSave",k:"best",v:S.best},"*");document.getElementById("info").textContent="最高分刷新了："+S.best+" · 你第 "+S.visits+" 次打开它";} run=false;ball=[210,200];v=[2.2,-2.6];}
  for(const b of bricks)if(b.on&&ball[0]>b.x&&ball[0]<b.x+b.w&&ball[1]>b.y-6&&ball[1]<b.y+b.h+6){b.on=false;v[1]*=-1;score+=10;}}
  draw();requestAnimationFrame(step);}
 c.addEventListener("pointermove",e=>{const r=c.getBoundingClientRect();px=Math.max(0,Math.min(340,(e.clientX-r.left)*(420/r.width)-40));});
@@ -236,7 +264,9 @@ function openDetail(id) {
   cur.views++;
   $("#dTitle").textContent = cur.title;
   $("#dMeta").textContent = cur.who + " 发布 · " + cur.views + " 人玩过";
-  $("#dFrame").srcdoc = cur.playable ? GAME : placeholder(cur.title);
+  const saveJson = JSON.stringify(saveOf(cur.id));
+  $("#dFrame").srcdoc = cur.playable ? GAME.replace("__SAVE_JSON__", () => saveJson) : placeholder(cur.title);
+  renderSaveLine();
   $("#dLikeN").textContent = cur.likes.length;
   $("#dLike").classList.toggle("on", cur.likes.includes(ME));
   $("#dViews").textContent = "点赞 " + cur.likes.length + " · 留言 " + cur.cmts.length;
@@ -277,7 +307,7 @@ $("#cSend").onclick = sendComment;
 $("#cInput").onkeydown = (e) => { if (e.key === "Enter") sendComment(); };
 $("#dHide").onclick = () => { PROJECTS = PROJECTS.filter((p) => p.id !== cur.id); $("#detail").classList.remove("on"); toast("已下架（作者/管理员）"); render(); };
 $("#dOpen").onclick = () => { const w = window.open("", "_blank"); if (w) { w.document.write(cur.playable ? GAME : placeholder(cur.title)); w.document.close(); } };
-$("#dClose").onclick = () => { $("#detail").classList.remove("on"); $("#dFrame").srcdoc = ""; };
+$("#dClose").onclick = () => { $("#detail").classList.remove("on"); $("#dFrame").srcdoc = ""; cur = null; };
 
 // ── 发布 ──
 $("#pubBtn").onclick = () => {
