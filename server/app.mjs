@@ -598,6 +598,70 @@ const server = http.createServer(async (req, res) => {
         subdomain: SUBDOMAIN_SUFFIX || null, runningCount: running.size, users });
     }
 
+    // ── 管理端：用户总览（统计用）──
+    //   一次把每个账号的关键数字算齐：做了多少、聊了多少、花了多少、最近动没动、有没有用自己的钥匙。
+    //   管理员拿去统计；带 .csv 就是给 Excel 的表（加 BOM，中文不乱码）。
+    if (url.pathname === "/api/admin/users-stats" || url.pathname === "/api/admin/users-stats.csv") {
+      if (me.role !== "admin") return json(res, 403, { error: "只有管理员能看" });
+      aliveRunning();
+      const rows = loadUsers(USERS_FILE).users.map((u) => {
+        const wsFiles = listFiles(workspaceDirOf(u), 3).filter((f) => !f.dir);
+        const sessions = listSessions(sessionsRootOf(u));
+        const usage = usageOf(u.username);
+        const inst = running.get(u.username);
+        const mine = readUserModel(instancePaths(u.username).dshHome);
+        return {
+          username: u.username,
+          displayName: u.displayName || u.username,
+          role: u.role,
+          createdAt: u.createdAt || "",
+          running: Boolean(inst && isAlive(inst.pid)),
+          port: inst?.port ?? null,
+          files: wsFiles.length,
+          bytes: wsFiles.reduce((s, f) => s + f.size, 0),
+          sessions: sessions.length,
+          reports: sessions.filter((s) => s.report).length,
+          tokens: usage.total, tokensIn: usage.in, tokensOut: usage.out,
+          lastActive: lastActivityAt(u.username),
+          myModel: mine ? (mine.label || "自定义") : "",
+        };
+      }).sort((a, b) => b.tokens - a.tokens);
+
+      if (url.pathname.endsWith(".csv")) {
+        const day = new Date().toISOString().slice(0, 10);
+        const head = ["账号", "名字", "角色", "建号时间", "工作台", "做出来的东西", "占用MB", "对话次数", "复盘报告",
+          "用量(token)", "输入token", "输出token", "最后活跃", "自带模型"];
+        const cell = (v) => '"' + String(v ?? "").replace(/"/g, '""') + '"';
+        const csv = "\uFEFF" + head.map(cell).join(",") + "\n" + rows.map((r) => [
+          r.username, r.displayName, r.role === "admin" ? "管理员" : "学生", r.createdAt,
+          r.running ? "在跑" : "停着", r.files, (r.bytes / 1048576).toFixed(2), r.sessions, r.reports,
+          r.tokens, r.tokensIn, r.tokensOut,
+          r.lastActive ? new Date(r.lastActive).toLocaleString("zh-CN") : "", r.myModel,
+        ].map(cell).join(",")).join("\n") + "\n";
+        res.writeHead(200, {
+          "content-type": "text/csv; charset=utf-8",
+          "content-disposition": 'attachment; filename="users-stats-' + day + '.csv"',
+        });
+        return res.end(csv);
+      }
+
+      const dayAgo = Date.now() - 24 * 3600 * 1000;
+      return json(res, 200, {
+        max: MAX_INSTANCES, idleMinutes: IDLE_MINUTES, subdomain: SUBDOMAIN_SUFFIX || null,
+        totals: {
+          users: rows.length,
+          running: rows.filter((r) => r.running).length,
+          tokens: rows.reduce((s, r) => s + r.tokens, 0),
+          files: rows.reduce((s, r) => s + r.files, 0),
+          sessions: rows.reduce((s, r) => s + r.sessions, 0),
+          reports: rows.reduce((s, r) => s + r.reports, 0),
+          active24h: rows.filter((r) => r.lastActive > dayAgo).length,
+          withOwnModel: rows.filter((r) => r.myModel).length,
+        },
+        users: rows,
+      });
+    }
+
     if (url.pathname === "/api/admin/stop" && req.method === "POST") {
       if (me.role !== "admin") return json(res, 403, { error: "只有管理员能操作" });
       const target = String(JSON.parse((await readBody(req)) || "{}").username ?? "");

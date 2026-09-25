@@ -60,6 +60,23 @@
   <h2>谁在工作台里</h2>
   <div id="list"><div class="cap">读取中…</div></div>
 
+  <h2>用户总览（统计用）</h2>
+  <div class="card">
+    <p class="cap" id="sumCap">读取中…</p>
+    <div class="row" style="margin:10px 0">
+      <div><label>排序</label><select id="statSort">
+        <option value="tokens">按用量</option>
+        <option value="files">按做了多少东西</option>
+        <option value="sessions">按对话次数</option>
+        <option value="lastActive">按最近活跃</option>
+        <option value="displayName">按名字</option>
+      </select></div>
+      <button class="pui-btn" type="button" id="csvBtn">导出 CSV（拿去统计）</button>
+      <span class="cap">CSV 里是每个人一行的完整数字，带 BOM，Excel 直接打开不乱码</span>
+    </div>
+    <div id="statList"><div class="cap">读取中…</div></div>
+  </div>
+
   <h2>邀请码</h2>
   <div class="card">
     <p class="cap" id="invCap">读取中…</p>
@@ -160,6 +177,43 @@ function renderInvites() {
   };
 }
 
+/* ── 用户总览：一次把所有账号的关键数字摆出来，方便做统计 ── */
+var STATS = null;
+async function loadStats() {
+  try {
+    var r = await fetch("/api/admin/users-stats");
+    var j = await r.json();
+    if (!r.ok) { $("#statList").innerHTML = '<div class="cap">' + esc(j.error || "读取失败") + "</div>"; return; }
+    STATS = j; renderStats();
+  } catch (e) { $("#statList").innerHTML = '<div class="cap">读取失败：' + esc(e.message) + "</div>"; }
+}
+function renderStats() {
+  if (!STATS) return;
+  var t = STATS.totals;
+  $("#sumCap").innerHTML = "共 <b>" + t.users + "</b> 个账号 ｜ 24 小时内有动静 <b>" + t.active24h + "</b> 个 ｜ 工作台在跑 <b>" +
+    t.running + " / " + STATS.max + "</b> ｜ 累计用量 <b>" + fmtTokens(t.tokens) + "</b> ｜ 做出来的东西 <b>" + t.files +
+    "</b> 个 ｜ 对话 <b>" + t.sessions + "</b> 次 ｜ 复盘 <b>" + t.reports + "</b> 篇 ｜ 用自己钥匙 <b>" + t.withOwnModel + "</b> 人";
+  var key = $("#statSort").value;
+  var rows = STATS.users.slice().sort(function (a, b) {
+    if (key === "displayName") return String(a.displayName).localeCompare(String(b.displayName), "zh");
+    return (b[key] || 0) - (a[key] || 0);
+  });
+  $("#statList").innerHTML = "<table><thead><tr><th>名字</th><th>账号</th><th>角色</th><th>建号</th><th>工作台</th>" +
+    "<th>东西</th><th>对话</th><th>复盘</th><th>用量</th><th>最后活跃</th><th>自带模型</th></tr></thead><tbody>" +
+    rows.map(function (u) {
+      return "<tr><td>" + esc(u.displayName) + "</td>" +
+        '<td style="font-family:ui-monospace,Menlo,monospace;font-size:12.5px">' + esc(u.username) + "</td>" +
+        "<td>" + (u.role === "admin" ? "管理员" : "学生") + "</td>" +
+        "<td>" + (u.createdAt ? esc(String(u.createdAt).slice(0, 10)) : "—") + "</td>" +
+        "<td>" + (u.running ? '<span class="tag on">在跑</span>' : '<span class="tag off">停着</span>') + "</td>" +
+        "<td>" + u.files + "</td><td>" + u.sessions + "</td><td>" + u.reports + "</td>" +
+        "<td>" + fmtTokens(u.tokens) + "</td><td>" + fmtTime(u.lastActive) + "</td>" +
+        "<td>" + (u.myModel ? esc(u.myModel) : "—") + "</td></tr>";
+    }).join("") + "</tbody></table>";
+}
+$("#statSort").onchange = renderStats;
+$("#csvBtn").onclick = function () { location.href = "/api/admin/users-stats.csv"; };
+
 async function load() {
   try {
     var r = await fetch("/api/admin/overview");
@@ -169,6 +223,7 @@ async function load() {
     $("#cap").innerHTML = "运行中 <b>" + j.runningCount + " / " + j.max + "</b> ｜ 闲置 <b>" + j.idleMinutes + "</b> 分钟自动回收" +
       (j.subdomain ? " ｜ 工作台地址 <b>" + esc(j.subdomain) + "</b>" : "");
     renderUsers();
+    loadStats();
     var r2 = await fetch("/api/admin/invites");
     var j2 = await r2.json();
     if (r2.ok) { state.codes = j2.codes; renderInvites(); }
