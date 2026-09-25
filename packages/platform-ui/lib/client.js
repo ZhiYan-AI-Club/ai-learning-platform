@@ -6,7 +6,7 @@
  * 2) 右侧面板三种真实页签（dsh 官方两段式注册）：
  *    ctx.sidebarRightTabs.register({id, kind, title}) 定义一种页
  *    ctx.slots.register({name:'sidebar.right.pane.tab', id}) 提供它的内容
- *    浮层里点「我的作品 / 我的收获 / 我的习惯」= 打开对应页签
+ *    导航里点「我的项目 / 我的收获 / 我的习惯」= 打开对应页签
  */
 window.__ModuleLoader__.load({
 	id: "platform-ui",
@@ -156,29 +156,52 @@ window.__ModuleLoader__.load({
 		}
 
 		// ───────────────────────── 右侧页签内容 ─────────────────────────
-		/** 我的作品：列文件 → 点开直接看，HTML 用平台的预览页（沙箱 + localStorage 垫片） */
-		function WorksBody() {
-			var st = useFetch("/api/workspace/files");
+		/** 预览一个文件：图直接显示、HTML 用平台预览页（沙箱 + localStorage 垫片）、其余按文本看 */
+		function FilePreview(props) {
+			var sel = props.path;
+			if (/\.(png|jpe?g|gif|webp)$/i.test(sel)) return React.createElement("img", { src: platformBase() + "/api/workspace/raw?path=" + encodeURIComponent(sel), style: { maxWidth: "100%", borderRadius: "10px", border: "1px solid " + C.line } });
+			if (/\.html?$/i.test(sel)) return React.createElement("iframe", { src: platformBase() + "/view.html?path=" + encodeURIComponent(sel), style: { width: "100%", height: "430px", border: "1px solid " + C.line, borderRadius: "10px", background: C.bg } });
+			return React.createElement(TextView, { path: sel });
+		}
+
+		/** 我的项目：一个项目 = 一个文件夹 / 一组同名文件 / 一个单文件作品；
+		    点项目展开它的文件，点文件预览。分组由后端 server/projects.mjs 统一算。 */
+		function ProjectsBody() {
+			var st = useFetch("/api/workspace/projects");
+			var openS = React.useState(null), open = openS[0];
 			var selS = React.useState(null), sel = selS[0];
 			if (st.loading) return React.createElement("div", { style: S.wrap }, React.createElement("div", { style: S.hint }, "读取中…"));
 			if (st.error) return React.createElement("div", { style: S.wrap }, React.createElement("div", { style: S.hint }, "读取失败：" + st.error));
-			var files = ((st.data && st.data.files) || []).filter(function (f) { return !f.dir; });
-			var list = files.map(function (f, i) {
-				return React.createElement("div", { key: f.name, onClick: function () { selS[1](f.name); }, style: mix(S.row, sel === f.name ? S.rowOn : {}) },
-					React.createElement("span", { style: { flex: "1", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, f.name),
-					React.createElement("span", { style: S.meta }, fmtSize(f.size)));
+			var projects = (st.data && st.data.projects) || [];
+			var totalFiles = (st.data && st.data.files) || 0;
+			var preview = sel ? React.createElement("div", { style: { marginBottom: "10px" } }, React.createElement(FilePreview, { path: sel })) : null;
+			var list = projects.map(function (p) {
+				var on = open === p.name;
+				var head = React.createElement("div", {
+					key: p.name, onClick: function () { openS[1](on ? null : p.name); if (!on) selS[1](null); },
+					style: mix(S.row, on ? S.rowOn : {})
+				},
+					React.createElement("span", { style: { flex: "0 0 auto" } }, p.kind === "folder" ? "📁" : p.count > 1 ? "🗂" : "📄"),
+					React.createElement("span", { style: { flex: "1", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } },
+						p.name + (p.count > 1 ? "（" + p.count + " 个文件）" : "")),
+					React.createElement("span", { style: S.meta }, fmtSize(p.bytes)));
+				if (!on) return head;
+				var kids = p.files.map(function (f) {
+					var short = f.name.indexOf("/") >= 0 ? f.name.slice(f.name.indexOf("/") + 1) : f.name;
+					return React.createElement("div", {
+						key: f.name, onClick: function () { selS[1](f.name); },
+						style: mix(S.row, { marginLeft: "14px", background: "transparent" }, sel === f.name ? S.rowOn : {})
+					},
+						React.createElement("span", { style: { flex: "1", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: C.ink2 } }, short),
+						React.createElement("span", { style: S.meta }, fmtSize(f.size)));
+				});
+				return React.createElement("div", { key: p.name }, head, kids);
 			});
-			var preview = null;
-			if (sel) {
-				var url = platformBase() + "/api/workspace/raw?path=" + encodeURIComponent(sel);
-				if (/\.(png|jpe?g|gif|webp)$/i.test(sel)) preview = React.createElement("img", { src: url, style: { maxWidth: "100%", borderRadius: "10px", border: "1px solid " + C.line } });
-				else if (/\.html?$/i.test(sel)) preview = React.createElement("iframe", { src: platformBase() + "/view.html?path=" + encodeURIComponent(sel), style: { width: "100%", height: "430px", border: "1px solid " + C.line, borderRadius: "10px", background: C.bg } });
-				else preview = React.createElement(TextView, { path: sel });
-			}
 			return React.createElement("div", { style: S.wrap },
-				React.createElement("div", { style: S.title }, "📦 我的作品（" + files.length + "）"),
-				preview || React.createElement("div", { style: S.hint }, "点一个文件就能直接看，HTML 还能当场玩"),
-				React.createElement("div", { style: { marginTop: "12px" } }, list));
+				React.createElement("div", { style: S.title }, "📦 我的项目（" + projects.length + "）"),
+				React.createElement("div", { style: S.hint }, "一个项目 = 一件事。共 " + totalFiles + " 个文件，点项目展开、点文件就能看（HTML 还能当场玩）"),
+				preview,
+				React.createElement("div", { style: { marginTop: "10px" } }, list));
 		}
 		function TextView(props) {
 			var st = useFetch("/api/workspace/file?path=" + encodeURIComponent(props.path));
@@ -321,7 +344,7 @@ window.__ModuleLoader__.load({
 
 		/* ── 左栏常驻「学习中心」导航（设计稿第①条） ──
 		   设计稿要的是常驻导航，而不是藏在角落的一个按钮：
-		   我的作品 / 我的收获 / 我的习惯 三行各带数字，点一下打开右侧对应页签；
+		   我的项目 / 我的收获 / 我的习惯 三行各带数字，点一下打开右侧对应页签；
 		   下面一行小字是「以后再会有」的三门课。标题那行点一下仍然开右下角摘要浮层（带复盘摘录和用量）。 */
 		function makeLearningNav(ctx) {
 			function openTab(short) {
@@ -346,7 +369,7 @@ window.__ModuleLoader__.load({
 				React.useEffect(function () {
 					var alive = true;
 					function put(patch) { if (alive) set(function (o) { return mix(o, patch); }); }
-					api("/api/workspace/files").then(function (j) { put({ files: (j.files || []).filter(function (f) { return !f.dir; }).length }); }).catch(function () { put({ files: 0 }); });
+					api("/api/workspace/projects").then(function (j) { put({ files: (j.projects || []).length }); }).catch(function () { put({ files: 0 }); });
 					api("/api/sessions").then(function (j) { put({ recap: (j || []).filter(function (x) { return x.report; }).length }); }).catch(function () { put({ recap: 0 }); });
 					api("/api/profile").then(function (j) { put({ profile: !!(j && j.report) }); }).catch(function () { put({ profile: false }); });
 					api("/api/usage").then(function (j) { put({ usage: (j && j.total) || 0 }); }).catch(function () { put({ usage: 0 }); });
@@ -367,7 +390,7 @@ window.__ModuleLoader__.load({
 							color: C.cap, padding: "6px 8px 2px", fontSize: "11.5px", letterSpacing: ".02em" }
 					}, "★ 学习中心", React.createElement("span", { style: { marginLeft: "auto", fontSize: "11px" } }, "都开在右边 ›")),
 					React.createElement("div", { style: { marginTop: "5px" } },
-						React.createElement(NavRow, { emoji: "📦", label: "我的作品", tip: "我做出来的东西", value: dash(d.files, function (v) { return v + " 个"; }), onClick: function () { openTab("works"); } }),
+						React.createElement(NavRow, { emoji: "📦", label: "我的项目", tip: "做出来的东西，按项目收好了", value: dash(d.files, function (v) { return v + " 个"; }), onClick: function () { openTab("works"); } }),
 						React.createElement(NavRow, { emoji: "📊", label: "我的收获", tip: "每次做完，AI 写的那份复盘", value: dash(d.recap, function (v) { return v + " 次"; }), onClick: function () { openTab("recap"); } }),
 						React.createElement(NavRow, { emoji: "🧭", label: "我的习惯", tip: "你和 AI 是怎么配合的", value: d.profile === null ? "…" : (d.profile ? "已有" : "还没"), onClick: function () { openTab("profile"); } })),
 					React.createElement("div", { style: { color: C.ink2, fontSize: "11.5px", padding: "2px 8px", display: "flex", gap: "6px" } },
@@ -485,10 +508,10 @@ window.__ModuleLoader__.load({
 					}));
 				}
 				try {
-					addTab("platform-ui:works", KIND.works, "我的作品", "做出来的东西，点开就能看", WorksBody);
+					addTab("platform-ui:works", KIND.works, "我的项目", "做出来的东西按项目收好，点开就能看", ProjectsBody);
 					addTab("platform-ui:recap", KIND.recap, "复盘报告", "AI 写的每次复盘", RecapBody);
 					addTab("platform-ui:profile", KIND.profile, "AI 能力画像", "你和 AI 是怎么配合的", ProfileBody);
-					console.log("[platform-ui] 已注入右侧页签：我的作品 / 复盘报告 / AI 能力画像");
+					console.log("[platform-ui] 已注入右侧页签：我的项目 / 复盘报告 / AI 能力画像");
 				} catch (e) { try { console.warn("[platform-ui] 页签注册失败", String((e && e.message) || e)); } catch (e2) {} }
 				return function () { ds.forEach(function (d) { try { d(); } catch (e) {} }); };
 			}, "platform-ui: 右侧页签");

@@ -133,9 +133,7 @@
     <div class="sp"></div>
     <button class="lnk" id="navAbout">关于平台</button>
     <span class="sep">·</span>
-    <button class="lnk" id="navProfile">AI 个人能力</button>
     <span class="sep">·</span>
-    <button class="lnk" id="navRecap">复盘报告</button>
     <span class="sep">·</span>
     <button class="lnk hide" id="navAdmin">管理</button>
     <span class="sep hide" id="sepAdmin">·</span>
@@ -155,19 +153,8 @@
     <span class="pill"><span class="dot" id="stDot"></span><span id="stText">检查中</span></span>
   </div>
 
-  <div class="sec-t">我的情况</div>
-  <div class="stats">
-    <div class="stat"><div class="n" id="nFiles">—</div><div class="k">做出来的东西</div></div>
-    <div class="stat"><div class="n" id="nReports">—</div><div class="k">复盘报告</div></div>
-    <div class="stat"><div class="n" id="nSessions">—</div><div class="k">和 AI 聊过几次</div></div>
-    <div class="stat"><div class="n" id="nTokens">—</div><div class="k">AI 用量</div></div>
-  </div>
-
-  <div class="sec-t">想做点什么</div>
-  <div class="cards" id="cards"></div>
-
-  <div class="sec-t">我做出来的东西</div>
-  <div class="files" id="fileList"><div class="empty">读取中…</div></div>
+  <div class="sec-t">东西都在工作台里</div>
+  <div class="files"><div class="empty">做出来的东西、每次的复盘、AI 用量 —— 打开工作台，左下角「学习中心」一眼就能看到。<br>想做什么直接跟 AI 说；不知道说什么，点它上面的几张卡。</div></div>
 </div>
 
 <div class="overlay" id="loginBox">
@@ -228,9 +215,6 @@ function toast(m) { const t = $("#toast"); t.textContent = m; t.classList.add("o
 function fmtSize(b) { if (!b) return "0 B"; const u = ["B","KB","MB","GB"]; let i = 0; while (b >= 1024 && i < 3) { b /= 1024; i++; } return (i ? b.toFixed(1) : b) + " " + u[i]; }
 function fmtTime(ms) { const d = new Date(ms); const n = new Date(); return d.toDateString() === n.toDateString() ? d.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString("zh-CN", { month: "numeric", day: "numeric" }); }
 function fmtTokens(n) { n = Number(n || 0); if (n >= 1e6) return (n / 1e6).toFixed(1) + "M"; if (n >= 1e3) return (n / 1e3).toFixed(1) + "k"; return String(n); }
-async function loadUsage() {
-  try { const j = await (await fetch("/api/usage")).json(); $("#nTokens").textContent = fmtTokens(j.total); } catch (e) {}
-}
 /** 探一下这台网络能不能到达工作台（连不上就别给一块白屏）*/
 function probe(url) {
   return new Promise((res) => {
@@ -276,21 +260,10 @@ async function enter(user) {
   $("#loginBox").style.display = "none"; $("#app").classList.remove("hide");
   $("#navUser").textContent = user.displayName || user.username;
   $("#hello").innerHTML = greet() + "，<b>" + esc(user.displayName || user.username) + "</b>";
-  renderCards();
   if (user.role === "admin") { $("#navAdmin").classList.remove("hide"); $("#sepAdmin").classList.remove("hide"); }
-  await Promise.all([loadInstance(), loadOverview(), loadFiles(), loadUsage()]);
+  await Promise.all([loadInstance()]);
 }
 
-function renderCards() {
-  const box = $("#cards"); box.innerHTML = "";
-  IDEAS.forEach((it) => {
-    const el = document.createElement("div");
-    el.className = "card";
-    el.innerHTML = "<div class=\"t\">" + esc(it.t) + "</div><div class=\"d\">" + esc(it.d) + "</div>";
-    el.onclick = () => { if (it.go) location.href = it.go; else openWs(); };
-    box.appendChild(el);
-  });
-}
 
 async function loadInstance() {
   let j = {}; try { j = await (await fetch("/api/instance")).json(); } catch (e) {}
@@ -302,32 +275,7 @@ async function loadInstance() {
   $("#lede").innerHTML = "你做的每个东西都会存进自己的文件夹，随时能接着改。";
 }
 
-async function loadOverview() {
-  try {
-    const o = await (await fetch("/api/overview")).json();
-    $("#nFiles").textContent = (o.workspace && o.workspace.files) || 0;
-    $("#nReports").textContent = o.reports || 0;
-    $("#nSessions").textContent = o.sessions || 0;
-  } catch (e) {}
-}
 
-async function loadFiles() {
-  const box = $("#fileList");
-  try {
-    const j = await (await fetch("/api/workspace/files")).json();
-    const files = j.files || [];
-    if (!files.length) { box.innerHTML = "<div class=\"empty\">还没有文件 —— 在工作台里让 AI 做出点东西，这里就会出现。</div>"; return; }
-    box.innerHTML = files.slice(0, 40).map((f) =>
-      "<div class=\"file" + (f.dir ? "" : " can") + "\"" + (f.dir ? "" : " data-path=\"" + encodeURIComponent(f.name) + "\"") + ">" +
-      "<span class=\"nm" + (f.dir ? " dir" : "") + "\">" + esc(f.name) + "</span>" +
-      "<span class=\"mt\">" + (f.dir ? "" : fmtSize(f.size)) + "</span>" +
-      "<span class=\"mt\">" + fmtTime(f.mtime) + "</span></div>").join("");
-    // 点文件 → 打开查看页（只读；目录不可点）
-    box.querySelectorAll(".file.can").forEach((el) => {
-      el.onclick = () => { location.href = "/view.html?path=" + el.dataset.path; };
-    });
-  } catch (e) { box.innerHTML = "<div class=\"empty\">读取失败</div>"; }
-}
 
 /* ── 打开工作台：全程有进度、卡住了能自救 ─────────────────────────
    为什么值得这么多行：这一屏今晚翻过两次车（先是被域名解析坑，后是插件包太大），
@@ -413,13 +361,10 @@ $("#openWs").onclick = openWs;
 $("#wsBack").onclick = () => {
   wsStopTick(); wsLoaded = false; wsHelp(false); $("#wsHint").textContent = "";
   $("#wsView").classList.add("hide"); $("#wsFrame").src = "about:blank";
-  loadInstance(); loadOverview(); loadFiles();
 };
 $("#stopWs").onclick = async () => { await fetch("/api/instance/stop", { method: "POST" }); toast("工作台已停止"); loadInstance(); };
 $("#navAbout").onclick = () => location.href = "/about.html";
-$("#navProfile").onclick = () => location.href = "/profile.html";
 $("#navAdmin").onclick = () => location.href = "/admin.html";
-$("#navRecap").onclick = () => location.href = "/workbench.html";
 $("#uploadWs").onclick = () => $("#wsFile").click();
 $("#wsFile").onchange = async () => {
   const list = Array.from($("#wsFile").files || []);

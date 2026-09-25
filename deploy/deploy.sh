@@ -54,6 +54,19 @@ $CODE_FILES"; fi
 FILES=$(echo "$FILES" | sed '/^$/d' | tr '\n' ' ' | sed 's/ *$//')   # 空格分隔：要塞进 ssh 里的 for 循环
 COUNT=$(echo "$FILES" | wc -w | tr -d ' ')
 
+# ── 自检 0：新文件必须先 git add ──
+# 为什么加这条：这个脚本用 `git ls-files` 挑要传的文件，**没进 git 的新文件根本不会上线**。
+# 2026-09-25 真踩过：server/projects.mjs 是新文件没 add，平台重启后 import 不到，
+# 直接 crash-loop，主页 502（日志里只有一句 ERR_MODULE_NOT_FOUND）。
+UNTRACKED=$(git ls-files --others --exclude-standard -- server tools packages web 2>/dev/null || true)
+if [ -n "$UNTRACKED" ]; then
+  echo "──────────────────────────────────────────────"
+  echo "⛔ 有没进 git 的新文件，它们不会被上线（这个脚本按 git ls-files 挑文件）："
+  echo "$UNTRACKED" | sed 's/^/    /'
+  echo "  先 git add 它们，再跑部署（--dry-run 也一样拦，免得白跑一次）。"
+  exit 4
+fi
+
 # ── 有没有人在用 ──
 runners() {
   $SSH "python3 -c \"

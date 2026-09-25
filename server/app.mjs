@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { decodeFrames, parseEvents } from "../tools/dsh-session-export.mjs";
 import { ensureSecret, loadUsers, saveUsers, findUser, nameTaken, verifyPassword, signSession, verifySession, publicUser, hashPassword } from "./auth.mjs";
 import { consumeInvite, loadInvites, saveInvites, newCode, findInvite } from "./invites.mjs";
+import { groupProjects } from "./projects.mjs";
 import { start as startInstance, stop as stopInstance, isAlive, adoptOrReap, reapOrphans, forgetInstance, INSTANCES_ROOT, paths as instancePaths } from "./instances.mjs";
 import { syncRoutes, subdomainEnabled, subdomainOf, legacySubdomainOf } from "./nginx-routes.mjs";
 
@@ -765,6 +766,14 @@ const server = http.createServer(async (req, res) => {
       const dir = workspaceDirOf(me);
       const files = listFiles(dir, 2);
       return json(res, 200, { dir, files: files.slice(0, 400) });
+    }
+
+    // ── 我的项目：把工作区的文件归成"项目"（一个文件夹 / 一组同名文件 = 一个项目）──
+    if (url.pathname === "/api/workspace/projects") {
+      const dir = workspaceDirOf(me);
+      const files = listFiles(dir, 3);
+      const { projects } = groupProjects(files);
+      return json(res, 200, { dir, files: files.filter((f) => !f.dir).length, projects });
     }
 
     // ── 概览统计（给个人界面用）──

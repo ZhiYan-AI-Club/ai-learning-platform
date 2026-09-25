@@ -3,195 +3,24 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>零基础 AI 学习平台 · 复盘报告</title>
-<style>
-    /* 颜色不再在本页定义：见设计系统（web/theme.css） */
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--pui-bg);color:var(--pui-ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;height:100vh;display:flex;flex-direction:column}
-  header{padding:13px 22px;border-bottom:1px solid var(--pui-line);display:flex;align-items:center;gap:15px;flex:0 0 auto}
-  header h1{font-size:16px;margin:0;font-weight:600}
-  header .sub{color:var(--pui-ink-3);font-size:12.5px}
-  header .spacer{flex:1}
-  .back{color:var(--pui-ink-3);text-decoration:none;font-size:13.5px}
-  .back:hover{color:var(--pui-ink)}
-  .who{font-size:13px;color:var(--pui-ink-3)}
-  .who b{color:var(--pui-ink)}
-  .btn{background:var(--pui-accent);color:#fff;border:0;border-radius:9px;padding:8px 15px;font-size:13.5px;cursor:pointer;font-family:inherit}
-  .btn.ghost{background:transparent;border:1px solid var(--pui-line);color:var(--pui-ink-3)}
-  .btn:disabled{opacity:.5;cursor:default}
-  main{flex:1;display:flex;min-height:0}
-  aside{width:314px;flex:0 0 314px;border-right:1px solid var(--pui-line);overflow:auto;padding:10px}
-  .proj{color:var(--pui-ink-3);font-size:11.5px;margin:13px 6px 6px;letter-spacing:.4px}
-  .sess{padding:10px 12px;border-radius:10px;cursor:pointer;border:1px solid transparent;margin-bottom:4px}
-  .sess:hover{background:var(--pui-card)}
-  .sess.on{background:var(--pui-bg-raised);border-color:var(--pui-accent)}
-  .sess .t{font-size:13px;word-break:break-all}
-  .sess .m{color:var(--pui-ink-3);font-size:11.5px;margin-top:3px}
-  .dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--pui-ok);margin-right:6px}
-  section{flex:1;overflow:auto;padding:30px 36px}
-  .empty{color:var(--pui-ink-3);margin-top:80px;text-align:center;line-height:2.1;font-size:14.5px}
-  .empty .n{display:none}          /* "上面挑" 只在手机端出现 */
-  .prog{margin-top:70px;text-align:center}
-  .bar{height:6px;background:var(--pui-bg-raised);border-radius:99px;overflow:hidden;max-width:420px;margin:16px auto}
-  .bar i{display:block;height:100%;width:35%;background:linear-gradient(90deg,var(--pui-accent),var(--pui-ok));animation:run 1.3s linear infinite}
-  @keyframes run{0%{margin-left:-35%}100%{margin-left:100%}}
-  .err{color:#ff8a8a;background:rgba(255,107,107,.08);border:1px solid rgba(255,107,107,.3);padding:14px 18px;border-radius:10px}
-  .overlay{position:fixed;inset:0;background:radial-gradient(900px 500px at 50% 0%,#16243a 0%,var(--pui-bg) 65%);display:flex;align-items:center;justify-content:center;z-index:10}
-  .login{width:360px;background:var(--pui-card);border:1px solid var(--pui-line);border-radius:18px;padding:30px 28px}
-  .login h2{margin:0 0 4px;font-size:21px}
-  .login p{margin:0 0 22px;color:var(--pui-ink-3);font-size:13.5px}
-  .login label{display:block;font-size:12.5px;color:var(--pui-ink-3);margin:14px 0 6px}
-  .login input{width:100%;background:#0f1723;border:1px solid var(--pui-line);border-radius:9px;padding:10px 12px;color:var(--pui-ink);font-size:14px;font-family:inherit}
-  .login input:focus{outline:none;border-color:var(--pui-accent)}
-  .login .btn{width:100%;margin-top:22px;padding:11px}
-  .login .msg{margin-top:14px;font-size:13px;min-height:18px}
-
-  /* ── 手机端（2026-09-25 加的）：原来是"左边列表 + 右边报告"两栏，
-     390px 下右边那栏只剩十几个像素宽，提示文字被挤成一列竖排字。
-     改成上下堆叠：列表占上面 36vh（自己滚），报告占下面剩下的（自己滚）。 ── */
-  @supports (height:100dvh){ body{height:100dvh} }   /* 手机浏览器地址栏会变，100vh 会露底 */
-  @media (max-width:640px){
-    header{padding:11px 14px;gap:9px}
-    header h1{font-size:15px}
-    header .sub{display:none}          /* 那行小提示在手机上只添乱，正文里的指引已经够 */
-    .back{font-size:13px}
-    .who{font-size:12.5px}
-    main{flex-direction:column}
-    aside{width:100%;flex:0 0 auto;max-height:36vh;border-right:0;border-bottom:1px solid var(--pui-line);padding:8px}
-    section{padding:18px 15px 40px}
-    .empty{margin-top:40px;font-size:14px;line-height:2}
-    .empty .w{display:none}        /* 手机上是上下排，别再说"左边" */
-    .empty .n{display:inline}
-    .prog{margin-top:36px}
-    .login{width:auto;margin:0 16px;padding:26px 22px}
-  }
-</style>
+<title>复盘报告 · 零基础 AI 学习平台</title>
 <link rel="stylesheet" href="/theme.css">
+<style>
+  body{margin:0;background:var(--pui-bg);color:var(--pui-ink);font:15px/1.8 var(--pui-font);
+       display:flex;min-height:100vh;align-items:center;justify-content:center}
+  .card{max-width:460px;margin:20px;background:var(--pui-card);border:1px solid var(--pui-line);
+        border-radius:var(--pui-r-lg);padding:22px 24px}
+  b{display:block;font-size:17px;margin-bottom:8px}
+  p{color:var(--pui-ink-2);margin:0 0 14px}
+  a{color:var(--pui-link)}
+</style>
 </head>
 <body>
-<header>
-  <a class="back" href="/">← 回主页</a>
-  <h1>这次做得怎么样</h1>
-  <span class="sub">挑一件做过的事，让 AI 帮你复盘</span>
-  <span class="spacer"></span>
-  <span class="who" id="who"></span>
-  <button class="btn ghost" id="logout" style="display:none">退出</button>
-</header>
-<main>
-  <aside id="list"><div class="empty" style="margin-top:24px">读取中…</div></aside>
-  <section id="view"><div class="empty"><span class="w">← 左边挑一件做过的事</span><span class="n">↑ 上面挑一件做过的事</span></div></section>
-</main>
-
-<div class="overlay" id="loginBox">
-  <form class="login" id="loginForm">
-    <h2>登录</h2>
-    <p>登录后才能看你的复盘报告</p>
-    <label>用户名</label>
-    <input id="u" autocomplete="username" autofocus>
-    <label>密码</label>
-    <input id="p" type="password" autocomplete="current-password">
-    <button class="btn" type="submit" id="loginBtn">登录</button>
-    <div class="msg" id="loginMsg"></div>
-  </form>
-</div>
-
-<script src="/report.js"></script>
-<script>
-const $ = (s) => document.querySelector(s);
-let ME = null;
-const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-document.head.insertAdjacentHTML("beforeend", "<style>" + ReportKit.css + "</style>");
-
-async function api(path, opts) {
-  const r = await fetch(path, opts);
-  if (r.status === 401) { showLogin("登录已过期，请重新登录"); throw new Error("unauthenticated"); }
-  return r;
-}
-function showLogin(msg) {
-  ME = null;
-  $("#loginBox").style.display = "flex";
-  $("#logout").style.display = "none";
-  $("#who").textContent = "";
-  $("#list").innerHTML = "";
-  $("#view").innerHTML = "<div class=\"empty\"><span class=\"w\">← 左边挑一件做过的事</span><span class=\"n\">↑ 上面挑一件做过的事</span></div>";
-  if (msg) $("#loginMsg").innerHTML = "<span style=\"color:var(--pui-danger)\">" + esc(msg) + "</span>";
-}
-async function enter(user) {
-  ME = user;
-  $("#loginBox").style.display = "none";
-  $("#who").innerHTML = "<b>" + esc(user.displayName || user.username) + "</b>";
-  $("#logout").style.display = "";
-  await loadList();
-}
-
-function friendlyName(s) {
-  const p = String(s.project || "");
-  return p.length > 22 ? p.slice(0, 21) + "…" : p;
-}
-async function loadList() {
-  const list = await (await api("/api/sessions")).json();
-  const box = $("#list"); box.innerHTML = "";
-  if (!list.length) { box.innerHTML = "<div class=\"empty\" style=\"margin-top:24px\">还没有做过的事情</div>"; return; }
-  let lastProj = null;
-  for (const s of list.slice(0, 60)) {
-    if (s.project !== lastProj) {
-      lastProj = s.project;
-      const d = document.createElement("div");
-      d.className = "proj"; d.textContent = friendlyName(s);
-      box.appendChild(d);
-    }
-    const el = document.createElement("div");
-    el.className = "sess"; el.dataset.id = s.id;
-    el.innerHTML = "<div class=\"t\">" + (s.report ? "<span class=\"dot\"></span>" : "") +
-      new Date(s.mtime).toLocaleString("zh-CN", { month: "long", day: "numeric", hour: "2-digit", minute: "2-digit" }) + "</div>" +
-      "<div class=\"m\">" + (s.report ? "已经有报告" : "还没看过") + "</div>";
-    el.onclick = () => open(s.id);
-    box.appendChild(el);
-  }
-}
-function highlight(id) { document.querySelectorAll(".sess").forEach((e) => e.classList.toggle("on", e.dataset.id === id)); }
-
-async function open(id) {
-  highlight(id);
-  const r = await api("/api/report?id=" + encodeURIComponent(id));
-  if (r.ok) { const j = await r.json(); return show(j.report); }
-  $("#view").innerHTML = "<div class=\"empty\">这件事还没有报告<br><br>" +
-    "<button class=\"btn\" id=\"go\">让 AI 讲讲这次做了什么</button><br><br>" +
-    "<span style=\"font-size:12.5px\">大概要等十几秒</span></div>";
-  $("#go").onclick = () => analyze(id);
-}
-
-async function analyze(id) {
-  $("#view").innerHTML = "<div class=\"prog\"><div id=\"p\">正在准备…</div><div class=\"bar\"><i></i></div></div>";
-  await api("/api/analyze", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id }) });
-  for (let i = 0; i < 200; i++) {
-    await new Promise((s) => setTimeout(s, 1500));
-    const j = await (await api("/api/jobs/" + encodeURIComponent(id))).json();
-    const p = $("#p"); if (p) p.textContent = j.progress || j.status;
-    if (j.status === "done") { loadList(); return show(j.report); }
-    if (j.status === "error") { $("#view").innerHTML = "<div class=\"err\">没能生成报告：" + esc(j.error || "") + "</div>"; return; }
-  }
-}
-function show(text) { $("#view").innerHTML = ReportKit.render(text); }
-
-$("#logout").onclick = async () => { await fetch("/api/logout", { method: "POST" }); showLogin("已退出"); };
-$("#loginForm").onsubmit = async (e) => {
-  e.preventDefault();
-  const btn = $("#loginBtn"); btn.disabled = true; $("#loginMsg").textContent = "登录中…";
-  try {
-    const r = await fetch("/api/login", { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ username: $("#u").value.trim(), password: $("#p").value }) });
-    const j = await r.json();
-    if (!r.ok) { $("#loginMsg").innerHTML = "<span style=\"color:var(--pui-danger)\">" + esc(j.error || "登录失败") + "</span>"; return; }
-    $("#p").value = ""; await enter(j.user);
-  } catch (err) { $("#loginMsg").innerHTML = "<span style=\"color:var(--pui-danger)\">" + esc(String(err)) + "</span>"; }
-  finally { btn.disabled = false; }
-};
-
-(async () => {
-  try { const r = await fetch("/api/me"); const j = await r.json(); if (j.user) return enter(j.user); } catch (e) {}
-  showLogin("");
-})();
-</script>
+  <div class="card">
+    <b>复盘报告搬进工作台里了</b>
+    <p>打开工作台之后，右边「复盘报告」页签里就是每次做完 AI 写的那份复盘。左边「学习中心」也能一眼看到有几份。</p>
+    <p><a href="/">回首页</a>（马上会自动回去）</p>
+  </div>
+  <script>setTimeout(function(){ location.href = "/"; }, 2600);</script>
 </body>
 </html>
