@@ -214,9 +214,19 @@
 
 <div class="toast" id="toast"></div>
 
-<script src="/vendor/marked.umd.js"></script>
-<script src="/vendor/purify.min.js"></script>
 <script>
+// marked + DOMPurify 只在真要读笔记时才拉（省掉每次打开广场的 74KB）
+function needReader(ok) {
+  if (window.marked && window.DOMPurify) return ok();
+  let done = 0;
+  const tick = () => { if (++done === 2) ok(); };
+  ["/vendor/marked.umd.js", "/vendor/purify.min.js"].forEach((src) => {
+    const el = document.createElement("script");
+    el.src = src; el.onload = tick; el.onerror = () => { $("#dStage").innerHTML = '<p class="cap" style="padding:20px">渲染库没加载上来，刷新一下再试。</p>'; };
+    document.head.appendChild(el);
+  });
+}
+
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const toast = (m) => { const t = $("#toast"); t.textContent = m; t.classList.add("on"); setTimeout(() => t.classList.remove("on"), 1900); };
@@ -394,8 +404,13 @@ function openDetail(id) {
   const stage = $("#dStage");
   if (cur.type === "read") {
     // 笔记：复用平台「看文件」页那套（marked 解析 → DOMPurify 消毒 → 插进页面）
-    stage.innerHTML = '<div class="readwrap"><article class="md">' +
-      DOMPurify.sanitize(marked.parse(String(cur.text || ""))) + "</article></div>";
+    stage.innerHTML = '<p class="cap" style="padding:20px">正在排版…</p>';
+    const item = cur;
+    needReader(() => {
+      if (cur !== item) return;   // 等的过程中用户已经关掉/换人
+      stage.innerHTML = '<div class="readwrap"><article class="md">' +
+        DOMPurify.sanitize(marked.parse(String(item.text || ""))) + "</article></div>";
+    });
   } else if (cur.type === "view") {
     stage.innerHTML = '<div class="readwrap"><img src="' + cur.cover + '" alt="" style="width:100%;border-radius:12px;display:block"></div>';
   } else {
@@ -447,10 +462,19 @@ $("#dHide").onclick = () => { PROJECTS = PROJECTS.filter((p) => p.id !== cur.id)
 $("#dOpen").onclick = () => {
   const w = window.open("", "_blank"); if (!w) return;
   if (cur.type === "read") {
-    w.document.write('<!doctype html><meta charset="utf-8"><title>' + esc(cur.title) + '</title>' +
-      '<link rel="stylesheet" href="/theme.css"><body style="max-width:70ch;margin:0 auto;padding:26px 20px;background:var(--pui-bg);color:var(--pui-ink);font:16px/1.85 -apple-system,PingFang SC,sans-serif">' +
-      DOMPurify.sanitize(marked.parse(String(cur.text || ""))) + "</body>");
-  } else if (cur.type === "view") {
+    // 先同步开窗（不然会被当成弹窗拦掉），再等库到齐了写内容
+    w.document.write('<!doctype html><meta charset="utf-8"><body style="background:#0b0f17;color:#8b9bb4;font:15px system-ui;padding:24px">正在排版…</body>');
+    const item = cur;
+    needReader(() => {
+      w.document.open();
+      w.document.write('<!doctype html><meta charset="utf-8"><title>' + esc(item.title) + '</title>' +
+        '<link rel="stylesheet" href="/theme.css"><body style="max-width:70ch;margin:0 auto;padding:26px 20px;background:var(--pui-bg);color:var(--pui-ink);font:16px/1.85 -apple-system,PingFang SC,sans-serif">' +
+        DOMPurify.sanitize(marked.parse(String(item.text || ""))) + "</body>");
+      w.document.close();
+    });
+    return;
+  }
+  if (cur.type === "view") {
     w.document.write('<!doctype html><meta charset="utf-8"><body style="margin:0;background:#05070d"><img src="' + cur.cover + '" style="width:100%;display:block">');
   } else {
     w.document.write(cur.playable ? GAME : placeholder(cur.title));
