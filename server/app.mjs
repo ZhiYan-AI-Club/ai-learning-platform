@@ -10,6 +10,7 @@ import { fileURLToPath } from "node:url";
 import { decodeFrames, parseEvents } from "../tools/dsh-session-export.mjs";
 import { ensureSecret, loadUsers, saveUsers, findUser, nameTaken, verifyPassword, signSession, verifySession, publicUser, hashPassword } from "./auth.mjs";
 import { consumeInvite, loadInvites, saveInvites, newCode, findInvite } from "./invites.mjs";
+import { applyUserModel, clearUserModel, readUserModel, publicProviders } from "./mymodel.mjs";
 import { groupProjects } from "./projects.mjs";
 import { start as startInstance, stop as stopInstance, isAlive, adoptOrReap, reapOrphans, forgetInstance, INSTANCES_ROOT, paths as instancePaths } from "./instances.mjs";
 import { syncRoutes, subdomainEnabled, subdomainOf, legacySubdomainOf } from "./nginx-routes.mjs";
@@ -150,6 +151,7 @@ function sweepIdle() {
     const last = Math.max(inst.startedAt ?? 0, lastActivityAt(u));
     if (now - last > IDLE_MINUTES * 60000) {
       stopInstance(inst.pid); running.delete(u); forgetInstance(u); changed = true;
+      clearUserModel(instancePaths(u).dshHome);   // 闲置回收同样清掉自带模型的钥匙
       console.log("[instances] 闲置回收:", u, "(空闲约 " + Math.round((now - last) / 60000) + " 分钟)");
     }
   }
@@ -550,6 +552,34 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { ...usageOf(me.username), idleMinutes: IDLE_MINUTES, max: MAX_INSTANCES });
     }
 
+    // ── 学生自带模型：钥匙长期只在**他自己的浏览器**里，平台只在"工作台开着的时候"搬运 ──
+    //    写进去的是 **他自己那台工作台** 的目录；关工作台（手动关/闲置回收）立刻清掉。
+    //    平台自己的数据里没有钥匙，管理页也看不到；这里只回"用了哪家、哪个模型"。
+    if (url.pathname === "/api/model-catalog") {
+      return json(res, 200, {
+        providers: publicProviders(),
+        mine: readUserModel(instancePaths(me.username).dshHome),   // 不含钥匙
+      });
+    }
+    if (url.pathname === "/api/my-model" && req.method === "POST") {
+      try {
+        const b = JSON.parse((await readBody(req)) || "{}");
+        applyUserModel(instancePaths(me.username).dshHome, {
+          providerId: String(b.providerId ?? ""),
+          apiKey: String(b.apiKey ?? ""),
+          model: b.model ? String(b.model) : "",
+          baseURL: b.baseURL ? String(b.baseURL) : "",
+        });
+        return json(res, 200, { ok: true, mine: readUserModel(instancePaths(me.username).dshHome) });
+      } catch (e) {
+        return json(res, 400, { error: String(e.message ?? e) });
+      }
+    }
+    if (url.pathname === "/api/my-model" && req.method === "DELETE") {
+      clearUserModel(instancePaths(me.username).dshHome);
+      return json(res, 200, { ok: true, mine: null });
+    }
+
     // ── 管理端：看谁在跑、停实例、建账号 ──
     if (url.pathname === "/api/admin/overview") {
       if (me.role !== "admin") return json(res, 403, { error: "只有管理员能看" });
@@ -572,7 +602,11 @@ const server = http.createServer(async (req, res) => {
       if (me.role !== "admin") return json(res, 403, { error: "只有管理员能操作" });
       const target = String(JSON.parse((await readBody(req)) || "{}").username ?? "");
       const inst = running.get(target);
-      if (inst) { stopInstance(inst.pid); running.delete(target); forgetInstance(target); syncRoutes(running); }
+      if (inst) {
+        stopInstance(inst.pid); running.delete(target); forgetInstance(target);
+        clearUserModel(instancePaths(target).dshHome);
+        syncRoutes(running);
+      }
       return json(res, 200, { ok: true });
     }
 
@@ -677,6 +711,8 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (url.pathname === "/api/instance/start" && req.method === "POST") {
+      let body = {};
+      try { body = JSON.parse((await readBody(req)) || "{}"); } catch { body = {}; }
       // 地址按「访问者用的 Host」拼：子域模式给 <账号>.<suffix>（同一个标准端口，
       // 手机不再依赖 3100-3199 是否放行）；裸 IP 访问则退回旧的 IP:端口。
       aliveRunning();
@@ -694,6 +730,19 @@ const server = http.createServer(async (req, res) => {
         });
         running.set(me.username, inst);
         syncRoutes(running);   // 刷新 nginx 路由表（非子域模式是 no-op）
+        // 学生自带模型：**必须在 startInstance 之后写**（startInstance 里的 seedConfig 会用平台那份
+        // settings.yaml 覆盖掉实例的配置，先写就会被冲掉）。浏览器把配置带上来，平台只做搬运。
+        if (body && body.model && body.model.apiKey) {
+          try {
+            applyUserModel(instancePaths(me.username).dshHome, {
+              providerId: String(body.model.providerId ?? ""),
+              apiKey: String(body.model.apiKey ?? ""),
+              model: body.model.model ? String(body.model.model) : "",
+              baseURL: body.model.baseURL ? String(body.model.baseURL) : "",
+            });
+            console.log("[mymodel] 已把学生自带的模型写进实例:", me.username);
+          } catch (e) { console.log("[mymodel] 没写进去（不影响起工作台）:", String(e.message ?? e)); }
+        }
         return json(res, 200, { status: "running", port: inst.port,
           url: instanceOrigin(req, me.username, inst.port) + "/?token=" + inst.token, hasToken: true, managed: true, fresh: inst.fresh });
       } catch (e) {
@@ -705,6 +754,7 @@ const server = http.createServer(async (req, res) => {
       const cur = running.get(me.username);
       if (cur) { stopInstance(cur.pid); running.delete(me.username); }
       forgetInstance(me.username);
+      clearUserModel(instancePaths(me.username).dshHome);   // 工作台关了 → 钥匙也从服务器上删掉
       syncRoutes(running);
       return json(res, 200, { status: "stopped" });
     }
