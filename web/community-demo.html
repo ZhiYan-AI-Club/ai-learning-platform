@@ -67,6 +67,40 @@
   details{border:1px solid var(--pui-line);border-radius:12px;padding:10px 14px;margin-top:22px;background:var(--pui-card)}
   details summary{cursor:pointer;font-size:14px}
   details ul{margin:8px 0 2px;padding-left:22px;color:var(--pui-ink-2);font-size:13.5px}
+  /* 卡片改成"封面 + 内容"两段（封面 16:9） */
+  .p{padding:0;overflow:hidden}
+  .p .cv{width:100%;aspect-ratio:16/9;display:block;object-fit:cover;
+    background:var(--pui-card-on);border-bottom:1px solid var(--pui-line)}
+  .p .bd{padding:13px 15px 15px}
+  .badge-row{display:flex;align-items:center;gap:9px;margin-bottom:7px;min-height:18px}
+  .tag{font-size:11.5px;border-radius:99px;padding:1px 9px;border:1px solid var(--pui-line-strong);color:var(--pui-ink-2);white-space:nowrap}
+  .tag.run{border-color:var(--pui-ok);color:var(--pui-ok)}
+  .tag.read{border-color:var(--pui-accent);color:var(--pui-accent)}
+  .tag.view{border-color:var(--pui-purple);color:var(--pui-purple)}
+
+  /* 笔记阅读器（.md 的排版和「看文件」页保持一致） */
+  .readwrap{max-height:min(62vh,600px);overflow:auto;padding:22px 26px;background:var(--pui-bg-raised);
+    border-bottom:1px solid var(--pui-line)}
+  .md{max-width:64ch;margin:0 auto;font-size:15.5px;line-height:1.85}
+  .md h1{font-size:22px;margin:.1em 0 .6em}
+  .md h2{font-size:18px;margin:1.5em 0 .5em;padding-bottom:.25em;border-bottom:1px solid var(--pui-line)}
+  .md h3{font-size:16px;margin:1.2em 0 .4em}
+  .md p{margin:.7em 0}
+  .md ul,.md ol{padding-left:1.5em;margin:.6em 0}
+  .md li{margin:.25em 0}
+  .md code{background:var(--pui-code);border:1px solid var(--pui-line);border-radius:5px;
+    padding:1px 5px;font-size:13px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+  .md pre{background:var(--pui-code);border:1px solid var(--pui-line);border-radius:10px;
+    padding:12px 14px;overflow:auto;margin:1em 0}
+  .md pre code{border:0;background:transparent;padding:0}
+  .md blockquote{margin:1em 0;padding:.2em 0 .2em 14px;border-left:3px solid var(--pui-accent);color:var(--pui-ink-2)}
+  .md table{border-collapse:collapse;width:100%;font-size:14px;margin:1em 0}
+  .md th,.md td{border:1px solid var(--pui-line);padding:6px 10px;text-align:left}
+  .md th{background:var(--pui-card-on);font-weight:600}
+  .md img{max-width:100%;border-radius:10px}
+  .md a{color:var(--pui-link)}
+  .md hr{border:0;border-top:1px solid var(--pui-line);margin:1.6em 0}
+
   @media (max-width:640px){
     h1{font-size:19px} .wrap{padding:14px 13px 70px}
     .grid{grid-template-columns:1fr}
@@ -84,9 +118,16 @@
     <button class="btn" id="pubBtn">发布我的项目</button>
   </header>
 
-  <p class="note" style="margin:14px 0 0">同学做过的东西都在这里，打开就能玩；觉得好可以点个赞、留句话。</p>
+  <p class="note" style="margin:14px 0 0">同学做过的项目都在这里 —— <b>能用的</b>打开就能操作，<b>能读的</b>点开就能读，<b>能看的</b>打开就能看。觉得好可以点个赞、留句话。</p>
 
   <div class="row" style="margin-top:14px">
+    <span class="cap">看哪类</span>
+    <span class="seg" id="typeSeg">
+      <button data-type="all" aria-current="true">全部</button>
+      <button data-type="run">能用的</button>
+      <button data-type="read">能读的</button>
+      <button data-type="view">能看的</button>
+    </span>
     <span class="cap">排序</span>
     <span class="seg" id="sortSeg">
       <button data-sort="new" aria-current="true">最新</button>
@@ -100,8 +141,11 @@
   <details>
     <summary>这页演示了什么（点开看）</summary>
     <ul>
-      <li><b>项目是"关起来"跑的</b>：详情里的项目放在 <code>&lt;iframe sandbox="allow-scripts"&gt;</code> 里（<b>不给</b> allow-same-origin）——
+      <li><b>能用的项目是"关起来"跑的</b>：放在 <code>&lt;iframe sandbox="allow-scripts"&gt;</code> 里（<b>不给</b> allow-same-origin）——
         里面那个打砖块是真能玩的，但它读不到平台的登录状态、也调不了平台接口。</li>
+      <li><b>笔记是「读」的</b>：点开「导数是什么」看效果 —— 走的是平台「看文件」页同一套
+        （marked 解析 → DOMPurify 消毒），所以笔记里塞脚本也只会被当成文字。</li>
+      <li><b>封面是文件不是截图</b>：卡片上那张图存在项目文件夹里（<code>cover.png</code>），发布时一起带上来。</li>
       <li><b>发布的其实是快照</b>：点「发布我的项目」时，服务端把你工作区里那个文件<b>复制一份</b>到广场自己的目录；
         之后你再改工作区，广场上已发布的那份不变（要更新就再发布一次）。</li>
       <li><b>治理</b>：作者能自己下架，管理员能下架任何东西、删任何留言（演示里点进详情能看到这两个按钮）。</li>
@@ -121,9 +165,7 @@
       <button class="btn ghost sm" id="dHide">下架</button>
       <button class="btn ghost sm" id="dClose">关掉</button>
     </div>
-    <div class="frame-wrap">
-      <iframe class="frame" id="dFrame" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>
-    </div>
+    <div class="frame-wrap" id="dStage"></div>
     <div class="box">
       <div class="row">
         <button class="like" id="dLike">👍 <span id="dLikeN">0</span></button>
@@ -152,8 +194,16 @@
       <select id="pSel"></select>
       <label>起个名字</label>
       <input id="pTitle" placeholder="比如：我的打砖块">
+      <label>这是哪一类</label>
+      <select id="pType">
+        <option value="run">能用的（工具、程序、模拟器）</option>
+        <option value="read">能读的（笔记、总结、报告）</option>
+        <option value="view">能看的（图集、录屏）</option>
+      </select>
       <label>一句话说明（可选）</label>
       <input id="pDesc" placeholder="比如：手机上也能玩">
+      <label>封面（可选）</label>
+      <p class="cap" style="margin:0">项目文件夹里放一张 <code>cover.png</code>（16:9）就会自动带上 —— 也可以直接跟你的 AI 说「给我做一张封面」。</p>
       <div class="row" style="margin-top:16px">
         <button class="btn" id="pGo">发布</button>
         <span class="cap">演示里不会真的上传，只是让你看看流程</span>
@@ -164,26 +214,92 @@
 
 <div class="toast" id="toast"></div>
 
+<script src="/vendor/marked.umd.js"></script>
+<script src="/vendor/purify.min.js"></script>
 <script>
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const toast = (m) => { const t = $("#toast"); t.textContent = m; t.classList.add("on"); setTimeout(() => t.classList.remove("on"), 1900); };
 
 // ── 假数据（名字用真实的同学，方便你看效果）──
+// type: run 能用的 / read 能读的 / view 能看的；cover 就是项目文件夹里那张封面
+const TYPE = { run: "能用的", read: "能读的", view: "能看的" };
 let PROJECTS = [
-  { id: "p1", title: "打砖块", desc: "手指在屏幕上左右拖就能玩", who: "棎綿", at: Date.now() - 2 * 3600e3, views: 12, likes: ["again", "whh", "gaosongdeng"], cmts: [
+  { id: "p1", type: "run", title: "打砖块", desc: "手指在屏幕上左右拖就能玩", cover: "/preview/covers/brick.svg",
+    who: "棎綿", at: Date.now() - 2 * 3600e3, views: 12, likes: ["again", "whh", "gaosongdeng"], cmts: [
       { who: "again", text: "手机上真能玩，厉害", at: Date.now() - 100 * 60e3 },
       { who: "whh", text: "第三关怎么过…", at: Date.now() - 40 * 60e3 } ], playable: true },
-  { id: "p2", title: "酷炫风格 2048", desc: "和原版不一样的配色", who: "again", at: Date.now() - 26 * 3600e3, views: 8, likes: ["chanmian", "666"], cmts: [] },
-  { id: "p3", title: "中国古代画风双人格斗", desc: "两个人在一个键盘上打", who: "邱", at: Date.now() - 2 * 86400e3, views: 21, likes: ["again", "whh", "chanmian", "gaosongdeng", "666"], cmts: [
+  { id: "p2", type: "run", title: "酷炫风格 2048", desc: "和原版不一样的配色", cover: "/preview/covers/g2048.svg",
+    who: "again", at: Date.now() - 26 * 3600e3, views: 8, likes: ["chanmian", "666"], cmts: [] },
+  { id: "p3", type: "run", title: "中国古代画风双人格斗", desc: "两个人在一个键盘上打", cover: "/preview/covers/fight.svg",
+    who: "邱", at: Date.now() - 2 * 86400e3, views: 21, likes: ["again", "whh", "chanmian", "gaosongdeng", "666"], cmts: [
       { who: "chanmian", text: "这个画风好", at: Date.now() - 20 * 3600e3 } ] },
-  { id: "p4", title: "我的个人主页", desc: "介绍我自己 + 我喜欢的歌", who: "whh", at: Date.now() - 3 * 86400e3, views: 5, likes: [], cmts: [] },
-  { id: "p5", title: "讲一道题：导数是什么", desc: "画图讲清楚，不用公式", who: "gaosongdeng", at: Date.now() - 4 * 86400e3, views: 9, likes: ["again", "whh"], cmts: [
-      { who: "again", text: "这个讲法我第一次听懂", at: Date.now() - 3 * 86400e3 } ] },
+  { id: "p4", type: "run", title: "我的个人主页", desc: "介绍我自己 + 我喜欢的歌", cover: "/preview/covers/home.svg",
+    who: "whh", at: Date.now() - 3 * 86400e3, views: 5, likes: [], cmts: [] },
+  { id: "p5", type: "read", title: "讲一道题：导数是什么", desc: "画图讲清楚，不背公式", cover: "/preview/covers/derivative.svg",
+    who: "gaosongdeng", at: Date.now() - 4 * 86400e3, views: 9, likes: ["again", "whh"], cmts: [
+      { who: "again", text: "这个讲法我第一次听懂", at: Date.now() - 3 * 86400e3 } ],
+    text: [
+      "# 导数是什么",
+      "",
+      "先别背公式。想象你在开车，**速度表**上的数字就是「位置」的变化率。",
+      "",
+      "## 一句话直觉",
+      "",
+      "> 导数是「这一瞬间变化得有多快」。",
+      "",
+      "## 从平均走到瞬时",
+      "",
+      "1. 平均速度 = 走的路 ÷ 花的时间（一段路的整体情况）",
+      "2. 把这段路缩到无限短，就得到**瞬时**速度",
+      "",
+      "```js",
+      "// 让 h 越来越小，看它逼近谁",
+      "const f = (x) => x * x;",
+      "for (const h of [0.1, 0.01, 0.001])",
+      "  console.log(((f(3 + h) - f(3)) / h).toFixed(4));   // → 6.0001 6.0000 6.0000",
+      "```",
+      "",
+      "## 常用的一小张表",
+      "",
+      "| 函数 | 导数 |",
+      "|---|---|",
+      "| x² | 2x |",
+      "| sin x | cos x |",
+      "| eˣ | eˣ |",
+      "",
+      "最后一句：**导数把「快慢」变成了一个能算的数**。",
+    ].join("\n") },
+  { id: "p6", type: "read", title: "RL 三小时速通", desc: "从马尔可夫到 PPO 的路线图", cover: "/preview/covers/rl-notes.svg",
+    who: "again", at: Date.now() - 30 * 3600e3, views: 17, likes: ["whh", "666", "chanmian"], cmts: [
+      { who: "666", text: "路线图很清楚，收藏了", at: Date.now() - 12 * 3600e3 } ],
+    text: [
+      "# RL 三小时速通",
+      "",
+      "把强化学习拆成四块，每块只问一个问题：",
+      "",
+      "| 块 | 问的问题 | 关键词 |",
+      "|---|---|---|",
+      "| 问题定义 | 什么算「好」？ | 回报、折扣 |",
+      "| 值函数 | 现在这个局面值多少？ | V、Q |",
+      "| 策略 | 该做什么动作？ | π、策略梯度 |",
+      "| 训练技巧 | 怎么让它别崩？ | 基线、裁剪、GAE |",
+      "",
+      "## 最小可跑的顺序",
+      "",
+      "1. 先用表格法把 GridWorld 跑通（不用神经网络）",
+      "2. 换成 DQN，玩 CartPole",
+      "3. 再上 PPO，因为它对超参没那么敏感",
+      "",
+      "> 别一上来就 PPO。**先把「回报」这件事算对**，比换算法重要得多。",
+    ].join("\n") },
+  { id: "p7", type: "view", title: "手绘思维导图集", desc: "这学期攒的 12 张图", cover: "/preview/covers/gallery.svg",
+    who: "chanmian", at: Date.now() - 5 * 86400e3, views: 6, likes: ["again"], cmts: [] },
 ];
 const ME = "again";
-const MY_WORKS = ["打砖块.html", "2048.html", "双人格斗.html", "贪吃蛇.html"];
-let sort = "new", cur = null, liked = new Set();
+const MY_WORKS = ["打砖块.html", "2048.html", "双人格斗.html", "贪吃蛇.html", "导数笔记.md", "RL 三小时速通.md", "我的图集/"];
+let sort = "new", filter = "all", cur = null;
+const COVER_OF = { run: "/preview/covers/g2048.svg", read: "/preview/covers/rl-notes.svg", view: "/preview/covers/gallery.svg" };
 
 /* ── 项目存档：存在"外面这层"（平台的页面）里，沙箱里的项目通过 postMessage 存取 ──
    为什么不让项目自己存：沙箱（不给 allow-same-origin）里拿不到 localStorage。
@@ -239,17 +355,28 @@ const placeholder = (t) => '<!doctype html><meta charset="utf-8"><body style="ma
 
 // ── 广场列表 ──
 function render() {
-  const list = PROJECTS.slice().sort((a, b) => sort === "hot" ? (b.likes.length * 3 + b.views) - (a.likes.length * 3 + a.views) : b.at - a.at);
+  const list = PROJECTS.filter((p) => filter === "all" || p.type === filter)
+    .sort((a, b) => sort === "hot" ? (b.likes.length * 3 + b.views) - (a.likes.length * 3 + a.views) : b.at - a.at);
   $("#count").textContent = "共 " + list.length + " 个项目";
   $("#grid").innerHTML = list.map((p) => {
     const when = p.at > Date.now() - 3600e3 ? Math.round((Date.now() - p.at) / 60e3) + " 分钟前" : p.at > Date.now() - 86400e3 ? Math.round((Date.now() - p.at) / 3600e3) + " 小时前" : Math.round((Date.now() - p.at) / 86400e3) + " 天前";
     return '<div class="p' + (p.id === "p-new" ? " new" : "") + '" data-id="' + p.id + '">' +
-      '<div class="t">' + esc(p.title) + "</div>" +
-      '<div class="d">' + esc(p.desc || "") + "</div>" +
-      '<div class="m"><span class="who">' + esc(p.who) + "</span><span>" + when + "</span>" +
-      "<span>👍 " + p.likes.length + "</span><span>💬 " + p.cmts.length + "</span><span>👀 " + p.views + "</span></div></div>";
-  }).join("");
+      '<img class="cv" src="' + p.cover + '" alt="">' +
+      '<div class="bd">' +
+        '<div class="badge-row"><span class="tag ' + p.type + '">' + TYPE[p.type] + "</span>" +
+          '<span class="cap">' + esc(p.who) + " · " + when + "</span></div>" +
+        '<div class="t">' + esc(p.title) + "</div>" +
+        '<div class="d">' + esc(p.desc || "") + "</div>" +
+        '<div class="m"><span>👍 ' + p.likes.length + "</span><span>💬 " + p.cmts.length + "</span><span>👀 " + p.views + "</span></div>" +
+      "</div></div>";
+  }).join("") || '<p class="cap">这一类还没有项目。</p>';
 }
+$("#typeSeg").onclick = (e) => {
+  const b = e.target.closest("button[data-type]"); if (!b) return;
+  filter = b.dataset.type;
+  [...$("#typeSeg").children].forEach((x) => x.setAttribute("aria-current", String(x === b)));
+  render();
+};
 $("#sortSeg").onclick = (e) => {
   const b = e.target.closest("button[data-sort]"); if (!b) return;
   sort = b.dataset.sort;
@@ -263,10 +390,21 @@ function openDetail(id) {
   cur = PROJECTS.find((p) => p.id === id); if (!cur) return;
   cur.views++;
   $("#dTitle").textContent = cur.title;
-  $("#dMeta").textContent = cur.who + " 发布 · " + cur.views + " 人玩过";
-  const saveJson = JSON.stringify(saveOf(cur.id));
-  $("#dFrame").srcdoc = cur.playable ? GAME.replace("__SAVE_JSON__", () => saveJson) : placeholder(cur.title);
+  $("#dMeta").textContent = cur.who + " 发布 · " + TYPE[cur.type] + " · " + cur.views + " 人打开过";
+  const stage = $("#dStage");
+  if (cur.type === "read") {
+    // 笔记：复用平台「看文件」页那套（marked 解析 → DOMPurify 消毒 → 插进页面）
+    stage.innerHTML = '<div class="readwrap"><article class="md">' +
+      DOMPurify.sanitize(marked.parse(String(cur.text || ""))) + "</article></div>";
+  } else if (cur.type === "view") {
+    stage.innerHTML = '<div class="readwrap"><img src="' + cur.cover + '" alt="" style="width:100%;border-radius:12px;display:block"></div>';
+  } else {
+    stage.innerHTML = '<iframe class="frame" id="dFrame" sandbox="allow-scripts" referrerpolicy="no-referrer"></iframe>';
+    const f = $("#dFrame");
+    f.srcdoc = cur.playable ? GAME.replace("__SAVE_JSON__", () => JSON.stringify(saveOf(cur.id))) : placeholder(cur.title);
+  }
   renderSaveLine();
+  if (cur.type !== "run") $("#dSave").textContent = "";
   $("#dLikeN").textContent = cur.likes.length;
   $("#dLike").classList.toggle("on", cur.likes.includes(ME));
   $("#dViews").textContent = "点赞 " + cur.likes.length + " · 留言 " + cur.cmts.length;
@@ -306,8 +444,20 @@ function sendComment() {
 $("#cSend").onclick = sendComment;
 $("#cInput").onkeydown = (e) => { if (e.key === "Enter") sendComment(); };
 $("#dHide").onclick = () => { PROJECTS = PROJECTS.filter((p) => p.id !== cur.id); $("#detail").classList.remove("on"); toast("已下架（作者/管理员）"); render(); };
-$("#dOpen").onclick = () => { const w = window.open("", "_blank"); if (w) { w.document.write(cur.playable ? GAME : placeholder(cur.title)); w.document.close(); } };
-$("#dClose").onclick = () => { $("#detail").classList.remove("on"); $("#dFrame").srcdoc = ""; cur = null; };
+$("#dOpen").onclick = () => {
+  const w = window.open("", "_blank"); if (!w) return;
+  if (cur.type === "read") {
+    w.document.write('<!doctype html><meta charset="utf-8"><title>' + esc(cur.title) + '</title>' +
+      '<link rel="stylesheet" href="/theme.css"><body style="max-width:70ch;margin:0 auto;padding:26px 20px;background:var(--pui-bg);color:var(--pui-ink);font:16px/1.85 -apple-system,PingFang SC,sans-serif">' +
+      DOMPurify.sanitize(marked.parse(String(cur.text || ""))) + "</body>");
+  } else if (cur.type === "view") {
+    w.document.write('<!doctype html><meta charset="utf-8"><body style="margin:0;background:#05070d"><img src="' + cur.cover + '" style="width:100%;display:block">');
+  } else {
+    w.document.write(cur.playable ? GAME : placeholder(cur.title));
+  }
+  w.document.close();
+};
+$("#dClose").onclick = () => { $("#detail").classList.remove("on"); $("#dStage").innerHTML = ""; cur = null; };
 
 // ── 发布 ──
 $("#pubBtn").onclick = () => {
@@ -318,8 +468,9 @@ $("#pubBtn").onclick = () => {
 $("#pClose").onclick = () => $("#pub").classList.remove("on");
 $("#pGo").onclick = () => {
   const file = $("#pSel").value;
-  const title = $("#pTitle").value.trim() || file.replace(/\.html?$/i, "");
-  PROJECTS.unshift({ id: "p-new", title, desc: $("#pDesc").value.trim(), who: ME, at: Date.now(),
+  const title = $("#pTitle").value.trim() || file.replace(/\.(html?|md)$/i, "");
+  const type = $("#pType").value;
+  PROJECTS.unshift({ id: "p-new", type, title, desc: $("#pDesc").value.trim(), cover: COVER_OF[type], who: ME, at: Date.now(),
     views: 0, likes: [], cmts: [], playable: false });
   $("#pub").classList.remove("on");
   sort = "new";
@@ -327,7 +478,7 @@ $("#pGo").onclick = () => {
   render(); toast("已发布到广场（演示）");
   window.scrollTo({ top: 0, behavior: "smooth" });
 };
-document.querySelectorAll(".overlay").forEach((o) => o.addEventListener("click", (e) => { if (e.target === o) { o.classList.remove("on"); if (o.id === "detail") $("#dFrame").srcdoc = ""; } }));
+document.querySelectorAll(".overlay").forEach((o) => o.addEventListener("click", (e) => { if (e.target === o) { o.classList.remove("on"); if (o.id === "detail") $("#dStage").innerHTML = ""; } }));
 
 render();
 </script>

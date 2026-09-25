@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360">
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#33240c"/><stop offset="1" stop-color="#0b0f17"/>
+    </linearGradient>
+    <radialGradient id="r" cx="0.78" cy="0.22" r="0.6">
+      <stop offset="0" stop-color="#ffb545" stop-opacity="0.30"/><stop offset="1" stop-color="#ffb545" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="640" height="360" fill="url(#g)"/>
+  <g stroke="#ffb545" stroke-opacity="0.10">
+    <line x1="40" y1="0" x2="40" y2="360"/>
+    <line x1="80" y1="0" x2="80" y2="360"/>
+    <line x1="120" y1="0" x2="120" y2="360"/>
+    <line x1="160" y1="0" x2="160" y2="360"/>
+    <line x1="200" y1="0" x2="200" y2="360"/>
+    <line x1="240" y1="0" x2="240" y2="360"/>
+    <line x1="280" y1="0" x2="280" y2="360"/>
+    <line x1="320" y1="0" x2="320" y2="360"/>
+    <line x1="360" y1="0" x2="360" y2="360"/>
+    <line x1="400" y1="0" x2="400" y2="360"/>
+    <line x1="440" y1="0" x2="440" y2="360"/>
+    <line x1="480" y1="0" x2="480" y2="360"/>
+    <line x1="520" y1="0" x2="520" y2="360"/>
+    <line x1="560" y1="0" x2="560" y2="360"/>
+    <line x1="600" y1="0" x2="600" y2="360"/>
+  </g>
+  <rect width="640" height="360" fill="url(#r)"/>
+  <text x="40" y="196" font-size="104" font-family="system-ui,Segoe UI Emoji">⚔️</text>
+  <text x="40" y="300" font-size="30" font-weight="600" fill="#e6edf7" font-family="system-ui,PingFang SC,Microsoft YaHei">双人格斗</text>
+  <text x="40" y="332" font-size="16" fill="#8b9bb4" font-family="system-ui,PingFang SC">封面由作者（和他的 AI）放好 · 16:9</text>
+</svg>
