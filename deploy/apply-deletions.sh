@@ -20,7 +20,7 @@ STAMP=${2:?}
 MANIFEST=${3:?}
 shift 3
 [ $# -gt 0 ] || { echo "  · 没有指定根目录，跳过删除同步"; exit 0; }
-[ -f "$MANIFEST" ] || { echo "  · 没找到清单 $MANIFEST，跳过删除同步"; exit 0; }
+[ -f "$MANIFEST" ] || { echo "  · 没找到清单 ${MANIFEST}，跳过删除同步"; exit 0; }
 
 cd "$LIVE"
 for R in "$@"; do
