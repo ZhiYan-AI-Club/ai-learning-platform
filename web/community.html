@@ -364,12 +364,22 @@ async function loadSources(sel) {
     : '<option value="-1">（工作台里还没有项目）</option>';
   return sources;
 }
-$("#pubBtn").onclick = async () => {
+async function openPublish(prefill) {
   $("#pub").classList.add("on");
   $("#pGo").disabled = true; $("#pTitle").value = ""; $("#pDesc").value = ""; $("#pType").value = "";
-  try { await loadSources($("#pSel")); $("#pGo").disabled = sources.length === 0; }
-  catch (e) { toast(e.message); }
-};
+  try {
+    await loadSources($("#pSel"));
+    $("#pGo").disabled = sources.length === 0;
+    if (prefill && sources.length) {
+      const idx = sources.findIndex((s) => prefill.path
+        ? s.path === prefill.path
+        : (s.paths && prefill.files && s.paths.join(",") === prefill.files.join(",")));
+      if (idx >= 0) { $("#pSel").value = String(idx); $("#pSel").onchange(); }
+      if (prefill.title) $("#pTitle").value = prefill.title;
+    }
+  } catch (e) { toast(e.message); }
+}
+$("#pubBtn").onclick = () => openPublish(null);
 $("#pSel").onchange = () => { const s = sources[Number($("#pSel").value)]; if (s) $("#pTitle").value = s.label.replace(/（.*$/, "").replace(/\/$/, ""); };
 $("#pClose").onclick = () => $("#pub").classList.remove("on");
 $("#pGo").onclick = async () => {
@@ -416,6 +426,12 @@ document.querySelectorAll(".overlay").forEach((o) => o.addEventListener("click",
     ME = j.user; ADMIN = j.user.role === "admin";
     $("#who").textContent = "我是 " + (ME.displayName || ME.username) + (ADMIN ? "（管理员）" : "");
     await load();
+    // 从工作台「我的项目」点「发布到项目广场」跳过来：直接摊开发布面板并选中那个项目
+    const qs = new URLSearchParams(location.search);
+    const pubPath = qs.get("publish"), pubFiles = qs.get("files");
+    if (pubPath || pubFiles) {
+      await openPublish({ path: pubPath || null, files: pubFiles ? pubFiles.split(",") : null, title: qs.get("title") || "" });
+    }
   } catch (e) {
     $("#grid").innerHTML = '<p class="empty">要先登录才能看广场。<br><a href="/">去登录 →</a></p>';
   }

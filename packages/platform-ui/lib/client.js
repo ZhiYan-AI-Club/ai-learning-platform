@@ -195,6 +195,14 @@ window.__ModuleLoader__.load({
 						React.createElement("span", { style: { flex: "1", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: C.ink2 } }, short),
 						React.createElement("span", { style: S.meta }, fmtSize(f.size)));
 				});
+				kids.push(React.createElement("div", { key: "__pub", style: { marginLeft: "14px", padding: "2px 0 4px" } },
+					React.createElement("a", {
+						href: platformBase() + "/community.html?" + (p.kind === "folder"
+							? "publish=" + encodeURIComponent(p.name + "/")
+							: "files=" + encodeURIComponent((p.files || []).map(function (f) { return f.name; }).join(","))),
+						target: "_blank", rel: "noopener",
+						style: { fontSize: "12px", color: C.ink2, textDecoration: "underline" }
+					}, "🚀 发布到项目广场")));
 				return React.createElement("div", { key: p.name }, head, kids);
 			});
 			return React.createElement("div", { style: S.wrap },
@@ -392,7 +400,9 @@ window.__ModuleLoader__.load({
 					React.createElement("div", { style: { marginTop: "5px" } },
 						React.createElement(NavRow, { emoji: "📦", label: "我的项目", tip: "做出来的东西，按项目收好了", value: dash(d.files, function (v) { return v + " 个"; }), onClick: function () { openTab("works"); } }),
 						React.createElement(NavRow, { emoji: "📊", label: "我的收获", tip: "每次做完，AI 写的那份复盘", value: dash(d.recap, function (v) { return v + " 次"; }), onClick: function () { openTab("recap"); } }),
-						React.createElement(NavRow, { emoji: "🧭", label: "我的习惯", tip: "你和 AI 是怎么配合的", value: d.profile === null ? "…" : (d.profile ? "已有" : "还没"), onClick: function () { openTab("profile"); } })),
+						React.createElement(NavRow, { emoji: "🧭", label: "我的习惯", tip: "你和 AI 是怎么配合的", value: d.profile === null ? "…" : (d.profile ? "已有" : "还没"), onClick: function () { openTab("profile"); } }),
+						React.createElement(NavRow, { emoji: "🏛", label: "项目广场", tip: "同学做过的项目都在这儿；也能把自己的作品发上去", value: "去看看 ›",
+							onClick: function () { window.open(platformBase() + "/community.html", "_blank", "noopener"); } })),
 					React.createElement("div", { style: { color: C.ink2, fontSize: "11.5px", padding: "2px 8px", display: "flex", gap: "6px" } },
 						"🔋 用量", React.createElement("b", { style: { marginLeft: "auto", color: C.ink, fontWeight: 600 } }, dash(d.usage, fmtTokens))),
 					React.createElement("div", { style: { color: C.cap, fontSize: "10.5px", lineHeight: 1.6, padding: "2px 8px 0" } },
