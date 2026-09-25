@@ -1,0 +1,9 @@
+<!doctype html><meta charset="utf-8"><title>流水线自检页</title>
+<body style="margin:0;background:#0b0f17;color:#e8eef8;font:16px/1.7 system-ui;display:flex;align-items:center;justify-content:center;height:100vh">
+<div style="text-align:center">
+  <h1 style="font-size:34px;margin:0 0 10px">流水线自检页</h1>
+  <p style="color:#9fb2cf;margin:0 0 22px">录 → 转 → 剪 → 验，一条龙自检</p>
+  <button id="go" style="font:16px system-ui;padding:12px 22px;border-radius:10px;border:0;background:#5b8cff;color:#fff;cursor:pointer">点我一下</button>
+  <p id="r" style="margin-top:18px;color:#4fd1a5"></p>
+</div>
+<script>document.getElementById("go").onclick=()=>{document.getElementById("r").textContent="点击已生效 ✅ 假光标应该落在这里";};</script>
