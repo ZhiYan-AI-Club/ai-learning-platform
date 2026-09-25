@@ -4,45 +4,44 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>管理 · 零基础 AI 学习平台</title>
+<link rel="stylesheet" href="/theme.css">
 <style>
-  :root{
-    --bg:#0a0c11; --panel:#11141b; --panel-2:#151922; --line:#1c222d; --line-2:#252c39;
-    --ink:#e8ecf3; --ink-2:#a8b3c4; --ink-3:#7a869a; --ink-4:#5b6577;
-    --accent:#6b93ff; --ok:#4fd1a5; --warn:#e8b263; --bad:#e08b8b;
-  }
   *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--ink);line-height:1.7;
-    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
-  .shell{max-width:940px;margin:0 auto;padding:0 26px 96px}
-  header{display:flex;align-items:center;gap:16px;padding:22px 0;border-bottom:1px solid var(--line);margin-bottom:40px}
-  .brand{font-size:14.5px;letter-spacing:.12em;color:var(--ink-2);text-transform:uppercase}
-  .brand b{color:var(--ink);font-weight:500}
+  body{margin:0;background:var(--pui-bg);color:var(--pui-ink);line-height:1.7;font-family:var(--pui-font);-webkit-font-smoothing:antialiased}
+  .shell{max-width:980px;margin:0 auto;padding:0 24px 96px}
+  header{display:flex;align-items:center;gap:16px;padding:20px 0;border-bottom:1px solid var(--pui-line);margin-bottom:26px}
+  .brand{font-size:14px;letter-spacing:.1em;color:var(--pui-ink-3)}
+  .brand b{color:var(--pui-ink);font-weight:600}
   header .sp{flex:1}
-  .lnk{font-size:13.5px;color:var(--ink-3);cursor:pointer;background:none;border:0;padding:5px 0;text-decoration:none}
-  .lnk:hover{color:var(--ink)}
-  .btn{background:var(--accent);color:#0a0c11;border:0;border-radius:9px;padding:9px 16px;font-size:13.5px;font-weight:500;cursor:pointer;font-family:inherit}
-  .btn:hover{opacity:.88}
-  .btn.ghost{background:transparent;border:1px solid var(--line-2);color:var(--ink-2)}
-  .btn.tiny{padding:5px 12px;font-size:12.5px;border-radius:8px}
-  .sec-t{font-size:12.5px;letter-spacing:.14em;color:var(--ink-4);text-transform:uppercase;margin:40px 0 14px}
-  .cap{color:var(--ink-3);font-size:13.5px;margin:0 0 14px}
-  .cap b{color:var(--ink)}
-  table{width:100%;border-collapse:collapse;border:1px solid var(--line);border-radius:12px;overflow:hidden}
-  th,td{text-align:left;padding:11px 13px;border-bottom:1px solid var(--line);font-size:13.5px}
-  th{background:var(--panel);color:var(--ink-4);font-weight:500;font-size:12px;letter-spacing:.06em;text-transform:uppercase}
+  .lnk{font-size:13.5px;color:var(--pui-ink-3);cursor:pointer;background:none;border:0;padding:5px 0;text-decoration:none;font-family:inherit}
+  .lnk:hover{color:var(--pui-ink)}
+  h2{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--pui-caption);margin:32px 0 12px;font-weight:600}
+  .cap{color:var(--pui-ink-2);font-size:13.5px;margin:0 0 12px}
+  .cap b{color:var(--pui-ink)}
+  .card{background:var(--pui-card);border:1px solid var(--pui-line);border-radius:var(--pui-r-md);padding:14px 16px;margin-bottom:12px}
+  table{width:100%;border-collapse:collapse;border:1px solid var(--pui-line);border-radius:var(--pui-r-md);overflow:hidden}
+  th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--pui-line);font-size:13.5px}
+  th{background:var(--pui-bg-raised);color:var(--pui-ink-3);font-weight:500;font-size:11.5px;letter-spacing:.06em;text-transform:uppercase}
   tr:last-child td{border-bottom:0}
-  td.num{font-variant-numeric:tabular-nums;color:var(--ink-2)}
-  .tag{display:inline-block;border-radius:99px;padding:2px 10px;font-size:12px;border:1px solid var(--line-2);color:var(--ink-3)}
-  .tag.on{border-color:rgba(79,209,165,.4);color:var(--ok)}
-  .tag.off{color:var(--ink-4)}
-  form{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;align-items:end;border:1px solid var(--line);border-radius:12px;padding:16px}
-  form label{display:block;font-size:11.5px;letter-spacing:.06em;color:var(--ink-4);text-transform:uppercase;margin-bottom:5px}
-  form input,form select{width:100%;background:#0d1016;border:1px solid var(--line-2);border-radius:9px;padding:9px 11px;color:var(--ink);font-size:13.5px;font-family:inherit}
-  .msg{color:var(--ink-3);font-size:13px;margin-top:10px;min-height:18px}
+  td.num{font-variant-numeric:tabular-nums;color:var(--pui-ink-2)}
+  .tag{display:inline-block;border-radius:99px;padding:1px 9px;font-size:11.5px;border:1px solid var(--pui-line-strong);color:var(--pui-ink-3)}
+  .tag.on{border-color:var(--pui-ok);color:var(--pui-ok)}
+  .tag.off{color:var(--pui-ink-3)}
+  .tag.free{border-color:var(--pui-ok);color:var(--pui-ok)}
+  form.row{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+  label{display:block;font-size:11px;letter-spacing:.06em;color:var(--pui-caption);text-transform:uppercase;margin-bottom:5px}
+  input,select{background:var(--pui-bg-raised);border:1px solid var(--pui-line-strong);border-radius:var(--pui-r-sm);
+    padding:8px 11px;color:var(--pui-ink);font-size:13.5px;font-family:inherit}
+  input:focus,select:focus{outline:none;border-color:var(--pui-accent)}
+  .codes{display:flex;flex-wrap:wrap;gap:7px;margin-top:10px}
+  .code{font-family:ui-monospace,Menlo,monospace;font-size:14px;letter-spacing:.04em;background:var(--pui-card-on);
+    border:1px solid var(--pui-line-strong);border-radius:var(--pui-r-sm);padding:6px 11px;cursor:pointer}
+  .msg{color:var(--pui-ink-2);font-size:13px;margin-top:10px;min-height:18px}
+  .ok{color:var(--pui-ok)} .bad{color:var(--pui-warn)}
+  .hide{display:none}
   @media (max-width:720px){
-    .shell{padding:0 15px 72px}
+    .shell{padding:0 14px 72px}
     header{flex-wrap:wrap;gap:8px 12px}
-    form{grid-template-columns:1fr;gap:12px}
     table{display:block;overflow-x:auto;white-space:nowrap}
   }
 </style>
@@ -57,62 +56,160 @@
   </header>
 
   <p class="cap" id="cap">读取中…</p>
+
+  <h2>谁在工作台里</h2>
   <div id="list"><div class="cap">读取中…</div></div>
 
-  <div class="sec-t">加一个同学</div>
-  <form id="addForm">
-    <div><label>用户名</label><input id="nu" placeholder="字母/数字/下划线"></div>
-    <div><label>密码</label><input id="np" type="password" placeholder="至少 6 位"></div>
-    <div><label>显示名</label><input id="nn" placeholder="可留空"></div>
-    <div><label>角色</label><select id="nr"><option value="student">学生</option><option value="admin">管理员</option></select></div>
-    <div style="grid-column:1/-1"><button class="btn" type="submit">创建账号</button></div>
-  </form>
-  <div class="msg" id="msg"></div>
+  <h2>邀请码</h2>
+  <div class="card">
+    <p class="cap" id="invCap">读取中…</p>
+    <form class="row" id="invForm">
+      <div><label>生成几个</label><input id="invN" type="number" min="1" max="50" value="10" style="width:110px"></div>
+      <button class="pui-btn pui-btn--primary" type="submit">生成新码</button>
+      <button class="pui-btn" type="button" id="copyAll">复制全部可用</button>
+    </form>
+    <div class="codes" id="newCodes"></div>
+    <div class="msg" id="invMsg"></div>
+  </div>
+  <div id="invList"></div>
+
+  <h2>加一个同学</h2>
+  <div class="card">
+    <form class="row" id="addForm">
+      <div><label>登录名</label><input id="nu" placeholder="xiaoming"></div>
+      <div><label>密码</label><input id="np" type="password" placeholder="至少 6 位"></div>
+      <div><label>显示名</label><input id="nn" placeholder="可留空"></div>
+      <div><label>角色</label><select id="nr"><option value="student">学生</option><option value="admin">管理员</option></select></div>
+      <button class="pui-btn pui-btn--primary" type="submit">创建账号</button>
+    </form>
+    <div class="msg" id="msg"></div>
+  </div>
+
+  <h2>改密码</h2>
+  <div class="card">
+    <form class="row" id="pwForm">
+      <div><label>给谁改</label><select id="pwu"></select></div>
+      <div><label>新密码</label><input id="pwp" type="password" placeholder="至少 6 位"></div>
+      <button class="pui-btn" type="submit">改掉</button>
+    </form>
+    <div class="msg" id="pwMsg"></div>
+  </div>
 </div>
+
 <script>
-const $ = (s) => document.querySelector(s);
-const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;");
+var $ = function (s) { return document.querySelector(s); };
+var esc = function (s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;"); };
+var state = { users: [], codes: [] };
+
 function fmtTokens(n) { n = Number(n || 0); if (n >= 1e6) return (n / 1e6).toFixed(1) + "M"; if (n >= 1e3) return (n / 1e3).toFixed(1) + "k"; return String(n); }
-function fmtTime(ms) { if (!ms) return "—"; const d = new Date(ms); return d.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" }); }
+function fmtTime(ms) { if (!ms) return "—"; return new Date(ms).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }); }
+function fmtDate(s) { if (!s) return "—"; return String(s).slice(5, 16).replace("T", " "); }
+
+function renderUsers() {
+  var box = $("#list");
+  if (!state.users.length) { box.innerHTML = '<div class="cap">还没有账号</div>'; return; }
+  var rows = state.users.map(function (u) {
+    var roleSel = '<select data-role="' + esc(u.username) + '" style="padding:4px 8px;font-size:12.5px">' +
+      '<option value="student"' + (u.role === "admin" ? "" : " selected") + '>学生</option>' +
+      '<option value="admin"' + (u.role === "admin" ? " selected" : "") + '>管理员</option></select>';
+    return "<tr>" +
+      "<td>" + esc(u.displayName || u.username) + '<br><span class="tag">' + esc(u.username) + "</span></td>" +
+      "<td>" + roleSel + "</td>" +
+      "<td>" + (u.running ? '<span class="tag on">运行中 :' + u.port + "</span>" : '<span class="tag off">已停</span>') + "</td>" +
+      '<td class="num">' + (u.idleMinutes === null ? "—" : u.idleMinutes + " 分钟") + "</td>" +
+      '<td class="num">' + fmtTokens(u.usage && u.usage.total) + "</td>" +
+      "<td>" + (u.running ? '<button class="pui-btn" data-stop="' + esc(u.username) + '" style="padding:3px 10px;font-size:12px">停掉</button>' : "") + "</td>" +
+      "</tr>";
+  }).join("");
+  box.innerHTML = "<table><thead><tr><th>账号</th><th>角色</th><th>状态</th><th>空闲</th><th>用量</th><th></th></tr></thead><tbody>" + rows + "</tbody></table>";
+  box.querySelectorAll("[data-stop]").forEach(function (b) {
+    b.onclick = async function () {
+      b.disabled = true;
+      await fetch("/api/admin/stop", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username: b.dataset.stop }) });
+      load();
+    };
+  });
+  box.querySelectorAll("[data-role]").forEach(function (sel) {
+    sel.onchange = async function () {
+      var r = await fetch("/api/admin/role", { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ username: sel.dataset.role, role: sel.value }) });
+      var j = await r.json();
+      if (!r.ok) { alert(j.error || "改不动"); load(); }
+    };
+  });
+  var sel2 = $("#pwu");
+  var keep = sel2.value;
+  sel2.innerHTML = state.users.map(function (u) { return '<option value="' + esc(u.username) + '">' + esc(u.username) + "</option>"; }).join("");
+  if (keep) sel2.value = keep;
+}
+
+function renderInvites() {
+  var free = state.codes.filter(function (c) { return !c.usedBy; });
+  $("#invCap").innerHTML = "共 <b>" + state.codes.length + "</b> 个，可用 <b>" + free.length + "</b> 个，已用 <b>" + (state.codes.length - free.length) + "</b> 个";
+  var rows = state.codes.map(function (c) {
+    return "<tr><td><span class=\"code\">" + esc(c.code) + "</span></td>" +
+      "<td>" + (c.usedBy ? '<span class="tag off">已用 · ' + esc(c.usedBy) + "</span>" : '<span class="tag free">可用</span>') + "</td>" +
+      '<td class="num">' + fmtDate(c.createdAt) + "</td>" +
+      '<td class="num">' + (c.usedBy ? fmtDate(c.usedAt) : "—") + "</td></tr>";
+  }).join("");
+  $("#invList").innerHTML = "<table><thead><tr><th>邀请码</th><th>状态</th><th>生成</th><th>使用</th></tr></thead><tbody>" + rows + "</tbody></table>";
+  $("#copyAll").onclick = function () {
+    var text = free.map(function (c) { return c.code; }).join("\n");
+    navigator.clipboard.writeText(text).then(function () { $("#invMsg").textContent = "已复制 " + free.length + " 个可用邀请码"; },
+      function () { $("#invMsg").textContent = "复制失败，手动选吧：" + text; });
+  };
+}
 
 async function load() {
-  const box = $("#list");
   try {
-    const r = await fetch("/api/admin/overview");
-    const j = await r.json();
-    if (!r.ok) { box.innerHTML = '<div class="cap">' + esc(j.error || "读取失败") + '</div>'; return; }
+    var r = await fetch("/api/admin/overview");
+    var j = await r.json();
+    if (!r.ok) { $("#list").innerHTML = '<div class="cap">' + esc(j.error || "读取失败") + "</div>"; return; }
+    state.users = j.users;
     $("#cap").innerHTML = "运行中 <b>" + j.runningCount + " / " + j.max + "</b> ｜ 闲置 <b>" + j.idleMinutes + "</b> 分钟自动回收" +
-      (j.subdomain ? " ｜ 工作台地址 <b>" + esc(j.subdomain) + "</b>（子域名模式）" : "");
-    const rows = j.users.map((u) =>
-      "<tr>" +
-      "<td>" + esc(u.displayName || u.username) + "<br><span class=\"tag\">" + esc(u.username) + "</span></td>" +
-      "<td>" + esc(u.role === "admin" ? "管理员" : "学生") + "</td>" +
-      "<td>" + (u.running ? '<span class="tag on">运行中 :' + u.port + "</span>" : '<span class="tag off">已停</span>') + "</td>" +
-      "<td class=\"num\">" + (u.running ? fmtTime(u.startedAt) : "—") + "</td>" +
-      "<td class=\"num\">" + (u.idleMinutes === null ? "—" : u.idleMinutes + " 分钟") + "</td>" +
-      "<td class=\"num\">" + fmtTokens(u.usage && u.usage.total) + "</td>" +
-      "<td>" + (u.running ? '<button class="btn ghost tiny" data-stop="' + esc(u.username) + '">停掉</button>' : "") + "</td>" +
-      "</tr>").join("");
-    box.innerHTML = "<table><thead><tr><th>账号</th><th>角色</th><th>状态</th><th>开始于</th><th>空闲</th><th>Token</th><th></th></tr></thead><tbody>" + rows + "</tbody></table>";
-    box.querySelectorAll("[data-stop]").forEach((b) => {
-      b.onclick = async () => {
-        b.disabled = true;
-        await fetch("/api/admin/stop", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username: b.dataset.stop }) });
-        load();
-      };
-    });
-  } catch (e) { box.innerHTML = '<div class="cap">读取失败：' + esc(e.message) + '</div>'; }
+      (j.subdomain ? " ｜ 工作台地址 <b>" + esc(j.subdomain) + "</b>" : "");
+    renderUsers();
+    var r2 = await fetch("/api/admin/invites");
+    var j2 = await r2.json();
+    if (r2.ok) { state.codes = j2.codes; renderInvites(); }
+    else { $("#invCap").textContent = j2.error || "邀请码读取失败"; }
+  } catch (e) { $("#list").innerHTML = '<div class="cap">读取失败：' + esc(e.message) + "</div>"; }
 }
 
 $("#refresh").onclick = load;
-$("#addForm").onsubmit = async (e) => {
+
+$("#invForm").onsubmit = async function (e) {
   e.preventDefault();
-  const body = { username: $("#nu").value.trim(), password: $("#np").value, displayName: $("#nn").value.trim() || undefined, role: $("#nr").value };
-  const r = await fetch("/api/admin/user", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-  const j = await r.json();
+  var n = Number($("#invN").value) || 10;
+  var r = await fetch("/api/admin/invites", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ count: n }) });
+  var j = await r.json();
+  if (!r.ok) { $("#invMsg").innerHTML = '<span class="bad">' + esc(j.error || "失败") + "</span>"; return; }
+  $("#newCodes").innerHTML = j.codes.map(function (c) { return '<span class="code" title="点一下复制">' + esc(c) + "</span>"; }).join("");
+  $("#newCodes").querySelectorAll(".code").forEach(function (el) {
+    el.onclick = function () { navigator.clipboard.writeText(el.textContent); $("#invMsg").textContent = "复制了 " + el.textContent; };
+  });
+  $("#invMsg").innerHTML = '<span class="ok">生成了 ' + j.codes.length + " 个，点一下能单独复制</span>";
+  load();
+};
+
+$("#addForm").onsubmit = async function (e) {
+  e.preventDefault();
+  var body = { username: $("#nu").value.trim(), password: $("#np").value, displayName: $("#nn").value.trim() || undefined, role: $("#nr").value };
+  var r = await fetch("/api/admin/user", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  var j = await r.json();
   $("#msg").textContent = r.ok ? "已创建：" + body.username : ("失败：" + (j.error || r.status));
   if (r.ok) { $("#nu").value = ""; $("#np").value = ""; $("#nn").value = ""; load(); }
 };
+
+$("#pwForm").onsubmit = async function (e) {
+  e.preventDefault();
+  var r = await fetch("/api/admin/password", { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ username: $("#pwu").value, password: $("#pwp").value }) });
+  var j = await r.json();
+  $("#pwMsg").textContent = r.ok ? ("已改：" + j.username + "（告诉他新密码就行）") : ("失败：" + (j.error || r.status));
+  if (r.ok) $("#pwp").value = "";
+};
+
 load();
 </script>
 </body>

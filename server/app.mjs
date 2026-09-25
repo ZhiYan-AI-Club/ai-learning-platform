@@ -9,7 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { decodeFrames, parseEvents } from "../tools/dsh-session-export.mjs";
 import { ensureSecret, loadUsers, saveUsers, findUser, nameTaken, verifyPassword, signSession, verifySession, publicUser, hashPassword } from "./auth.mjs";
-import { consumeInvite } from "./invites.mjs";
+import { consumeInvite, loadInvites, saveInvites, newCode, findInvite } from "./invites.mjs";
 import { start as startInstance, stop as stopInstance, isAlive, adoptOrReap, reapOrphans, forgetInstance, INSTANCES_ROOT, paths as instancePaths } from "./instances.mjs";
 import { syncRoutes, subdomainEnabled, subdomainOf, legacySubdomainOf } from "./nginx-routes.mjs";
 
@@ -592,6 +592,65 @@ const server = http.createServer(async (req, res) => {
       });
       saveUsers(USERS_FILE, data);
       return json(res, 200, { ok: true, user: { username: nu, role } });
+    }
+
+    // ── 管理端：邀请码（以前只能登服务器敲 new-invite.mjs，现在管理页里就能发）──
+    if (url.pathname === "/api/admin/invites" && req.method !== "POST") {
+      if (me.role !== "admin") return json(res, 403, { error: "只有管理员能看邀请码" });
+      const data = loadInvites(INVITES_FILE);
+      const codes = data.codes.map((c) => ({
+        code: c.code, createdAt: c.createdAt ?? null,
+        usedBy: c.usedBy ?? null, usedAt: c.usedAt ?? null,
+      })).reverse();   // 新的在前
+      const used = codes.filter((c) => c.usedBy).length;
+      return json(res, 200, { total: codes.length, used, free: codes.length - used, codes });
+    }
+
+    if (url.pathname === "/api/admin/invites" && req.method === "POST") {
+      if (me.role !== "admin") return json(res, 403, { error: "只有管理员能发邀请码" });
+      const body = JSON.parse((await readBody(req)) || "{}");
+      const n = Math.min(Math.max(Math.round(Number(body.count) || 5), 1), 50);
+      const data = loadInvites(INVITES_FILE);
+      const made = [];
+      for (let i = 0; i < n; i++) {
+        let code = "", guard = 0;
+        do { code = newCode(); } while (findInvite(data, code) && ++guard < 50);
+        data.codes.push({ code, createdAt: new Date().toISOString() });
+        made.push(code);
+      }
+      saveInvites(INVITES_FILE, data);
+      return json(res, 200, { ok: true, codes: made });
+    }
+
+    // ── 管理端：改密码（管理员给别人重置；任何人可以改自己的）──
+    if (url.pathname === "/api/admin/password" && req.method === "POST") {
+      const body = JSON.parse((await readBody(req)) || "{}");
+      const target = String(body.username ?? "").trim() || me.username;
+      const np = String(body.password ?? "");
+      if (target !== me.username && me.role !== "admin") return json(res, 403, { error: "只能改自己的密码" });
+      if (np.length < 6) return json(res, 400, { error: "密码至少 6 位" });
+      const data = loadUsers(USERS_FILE);
+      const u = findUser(data, target);
+      if (!u) return json(res, 404, { error: "没有这个账号" });
+      u.passwordHash = hashPassword(np);
+      saveUsers(USERS_FILE, data);
+      return json(res, 200, { ok: true, username: u.username });
+    }
+
+    // ── 管理端：改角色（留一个管理员兜底，别把最后一个降级）──
+    if (url.pathname === "/api/admin/role" && req.method === "POST") {
+      if (me.role !== "admin") return json(res, 403, { error: "只有管理员能改角色" });
+      const body = JSON.parse((await readBody(req)) || "{}");
+      const target = String(body.username ?? "").trim();
+      const role = body.role === "admin" ? "admin" : "student";
+      const data = loadUsers(USERS_FILE);
+      const u = findUser(data, target);
+      if (!u) return json(res, 404, { error: "没有这个账号" });
+      const admins = data.users.filter((x) => x.role === "admin").length;
+      if (u.role === "admin" && role !== "admin" && admins <= 1) return json(res, 400, { error: "至少得留一个管理员" });
+      u.role = role;
+      saveUsers(USERS_FILE, data);
+      return json(res, 200, { ok: true, username: u.username, role });
     }
 
     // ── 工作台实例：由平台按账号现场启动，不依赖任何手动起的进程 ──
