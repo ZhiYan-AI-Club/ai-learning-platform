@@ -103,12 +103,33 @@
   <h1>演示视频流水线 · 原理</h1>
   <p>四段真录屏 + 一份 spec → 一个带字幕、假光标、配乐的成片。这一页用演示讲清每一步<b>为什么这么设计</b>。</p>
 </header>
+<div class="card" style="margin:6px 0 4px;border-color:var(--pui-line-strong)">
+  <b style="font-size:15px">这玩意儿到底在干嘛？（大白话）</b>
+  <p style="margin:8px 0 0;color:var(--pui-ink-2)">
+    想象你请了一个实习生，他<b>只会照着清单点鼠标</b> —— 但你不用教他，你写下来他就照做，
+    而且他<b>自带录屏和剪辑</b>。
+  </p>
+  <p style="margin:10px 0 0;color:var(--pui-ink-2)">你要写的清单只有五件事：</p>
+  <ol style="margin:8px 0 0;padding-left:22px;color:var(--pui-ink-2)">
+    <li><b>打开哪个网址</b></li>
+    <li><b>找到哪个元素</b>（输入框、按钮…）</li>
+    <li><b>打字还是点击</b></li>
+    <li><b>等结果出现</b>（这段等待会被剪成快放）</li>
+    <li><b>收尾说句什么</b>（字幕/标题卡）</li>
+  </ol>
+  <p style="margin:10px 0 0;color:var(--pui-ink-2)">
+    所以 <b>换一个网站 = 改一个地址 + 改几个选择器</b>，别的（录制、光标、字幕、提速、配乐、验收）一行都不用动。
+    下面这一页就是把这五件事拆开讲清楚。
+  </p>
+</div>
+
 
 <nav class="steps" id="steps">
   <button data-go="s1" aria-current="true">① 录</button>
   <button data-go="s2">② 转</button>
   <button data-go="s3">③ 剪</button>
   <button data-go="s4">④ 验</button>
+  <button data-go="s7">任意网页</button>
   <button data-go="s5">数据流</button>
   <button data-go="s6">坑</button>
 </nav>
@@ -220,6 +241,43 @@
   </div>
   <p class="tip" style="margin-top:12px">抽帧要看的：字幕在、标题卡在、目标界面在、没有 DevTools/Vite 遮罩。
     有写操作的产品还要<b>验数据</b>（确认的那条存在 / 取消的那条不存在）—— 把"看起来成功"和"真的成功"分开。</p>
+</section>
+
+
+<!-- 任意网页 -->
+<section id="s7">
+  <h2>换个网站也能用：真录了一个（百度）</h2>
+  <p class="lede">为了证明"不是只能录我们自己那个平台"，我拿一个<b>毫不相干</b>的网站录了一段：
+    只写了下面这 20 行适配器，其余全是包里现成的。</p>
+  <video controls preload="metadata" playsinline style="width:100%;border-radius:var(--pui-r-md);border:1px solid var(--pui-line);background:#000">
+    <source src="/preview/demo-any-website.mp4" type="video/mp4">
+    你的浏览器不支持视频标签
+  </video>
+  <p class="tip" style="margin-top:8px">原始录像 35 秒 → 出片 19 秒（"等结果"那段按标记压成 10×）。
+    片子里的假光标、字幕条、标题卡都是当场画的，不是后期叠的。</p>
+
+  <div class="card" style="margin-top:12px">
+    <b style="font-size:14px">适配器就这么多（这是这次真用的那份的简化版）</b>
+<pre style="margin:10px 0 0;overflow:auto;font-size:12.5px;line-height:1.7;color:var(--pui-ink-2)"><code>export async function run(wf) {
+  const page = wf.page;
+  await page.goto(wf.base);                          // ① 打开网址
+  await wf.card("任何一个网页", "百度 · 20 行适配器");
+  const input = await pick(page, ["#chat-textarea", "#kw", "textarea"]);  // ② 找元素
+  await wf.click(input);
+  await input.pressSequentially("AI 学习平台");        // ③ 打字
+  wf.mark("aiStart");
+  await wf.click(await pick(page, ["#chat-submit-button", "#su"]));
+  await wf.hold(4000);                                // ④ 等结果
+  wf.mark("aiEnd");
+  await wf.card("换个网站，就改一个地址", "");          // ⑤ 收尾
+}</code></pre>
+    <p class="tip" style="margin-top:10px">注意 <code>pick([…])</code> 那串候选：<b>写第三方网站要先探测</b> ——
+      百度首页 2026 年已经改成 AI 对话式了，老的 <code>#kw</code> / <code>#su</code> 早没了
+      （实测卡在 "element is not visible" 上重试了几十秒）。包里有探测工具：</p>
+    <pre style="margin:8px 0 0;overflow:auto;font-size:12.5px"><code>node tools/video-pipeline/probe.mjs https://www.baidu.com
+  #chat-textarea       TEXTAREA  770x28   游本昌弟子发文悼念恩师
+  #chat-submit-button  BUTTON    108x44   百度一下</code></pre>
+  </div>
 </section>
 
 <!-- 数据流 -->
