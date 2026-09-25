@@ -396,11 +396,25 @@ export function start(username, opts = {}) {
       stdio: ["ignore", "pipe", "pipe"],
     });
 
+    // 实例自己的输出落盘 —— 出问题（卡住 / 崩了）时唯一能查的现场。
+    // 2026-09-25 有同学反馈"卡了"，结果实例的 stdout/stderr 只进了内存，什么线索都没留下。
+    const logFile = path.join(paths(username).dir, "instance.log");
+    let logStream = null;
+    try {
+      if (fs.existsSync(logFile) && fs.statSync(logFile).size > 2 * 1024 * 1024) fs.renameSync(logFile, logFile + ".1");
+      logStream = fs.createWriteStream(logFile, { flags: "a", mode: 0o600 });
+    } catch (e) { logStream = null; }
+    const stamp = () => new Date().toISOString().slice(11, 19);
+    const writeLog = (line) => { if (logStream) { try { logStream.write("[" + stamp() + "] " + line); } catch (e) {} } };
+    writeLog("=== 启动 " + username + "  pid=" + child.pid + "  port=" + port + "  " + new Date().toISOString() + " ===\n");
+
     let buf = "";
     const timer = setTimeout(() => { try { process.kill(-child.pid, "SIGKILL"); } catch {} reject(new Error("实例 90 秒没起来，日志尾部：\n" + buf.slice(-500))); }, 90000);
 
     const onData = (d) => {
+      writeLog(d.toString());
       buf += d.toString();
+      if (buf.length > 200000) buf = buf.slice(-100000);   // 只留尾部，别把内存吃光
       const m = buf.match(/token=([A-Za-z0-9_-]+)/);
       if (m) {
         clearTimeout(timer);
@@ -411,7 +425,15 @@ export function start(username, opts = {}) {
     };
     child.stdout.on("data", onData);
     child.stderr.on("data", onData);
-    child.on("exit", (code) => { clearTimeout(timer); reject(new Error("实例进程退出（code " + code + "）：\n" + buf.slice(-500))); });
+    child.on("exit", (code, signal) => {
+      clearTimeout(timer);
+      // 退出也要留痕：以前只有 promise reject，promise 已经 resolve 过就什么都不剩了
+      const why = "实例进程退出（code " + code + (signal ? ", signal " + signal : "") + "）";
+      writeLog(why + "\n");
+      if (logStream) { try { logStream.end(); } catch (e) {} }
+      console.log("[instances] " + username + " " + why);
+      reject(new Error(why + "：\n" + buf.slice(-500)));
+    });
   });
 }
 
