@@ -81,7 +81,7 @@
     <span class="demo-tag">演示 · 假数据</span>
     <div class="sp"></div>
     <a class="btn ghost" href="/">← 回首页</a>
-    <button class="btn" id="pubBtn">发布我的作品</button>
+    <button class="btn" id="pubBtn">发布我的项目</button>
   </header>
 
   <p class="note" style="margin:14px 0 0">同学做过的东西都在这里，打开就能玩；觉得好可以点个赞、留句话。</p>
@@ -100,21 +100,21 @@
   <details>
     <summary>这页演示了什么（点开看）</summary>
     <ul>
-      <li><b>作品是"关起来"跑的</b>：详情里的作品放在 <code>&lt;iframe sandbox="allow-scripts"&gt;</code> 里（<b>不给</b> allow-same-origin）——
+      <li><b>项目是"关起来"跑的</b>：详情里的项目放在 <code>&lt;iframe sandbox="allow-scripts"&gt;</code> 里（<b>不给</b> allow-same-origin）——
         里面那个打砖块是真能玩的，但它读不到平台的登录状态、也调不了平台接口。</li>
-      <li><b>发布的其实是快照</b>：点「发布我的作品」时，服务端把你工作区里那个文件<b>复制一份</b>到广场自己的目录；
+      <li><b>发布的其实是快照</b>：点「发布我的项目」时，服务端把你工作区里那个文件<b>复制一份</b>到广场自己的目录；
         之后你再改工作区，广场上已发布的那份不变（要更新就再发布一次）。</li>
       <li><b>治理</b>：作者能自己下架，管理员能下架任何东西、删任何留言（演示里点进详情能看到这两个按钮）。</li>
-      <li><b>为什么不放私信/群聊</b>：交流走"作品下面留言"——公开、可删、可追责；私信要配审核与举报链路才敢开。</li>
+      <li><b>为什么不放私信/群聊</b>：交流走"项目下面留言"——公开、可删、可追责；私信要配审核与举报链路才敢开。</li>
     </ul>
   </details>
 </div>
 
-<!-- 作品详情 -->
+<!-- 项目详情 -->
 <div class="overlay" id="detail">
   <div class="panel">
     <div class="bar">
-      <b style="font-size:15px" id="dTitle">作品</b>
+      <b style="font-size:15px" id="dTitle">项目</b>
       <span class="cap" id="dMeta"></span>
       <div class="sp"></div>
       <button class="btn ghost sm" id="dOpen">在新标签打开</button>
@@ -129,7 +129,7 @@
         <button class="like" id="dLike">👍 <span id="dLikeN">0</span></button>
         <span class="cap" id="dViews"></span>
         <div class="sp" style="flex:1"></div>
-        <span class="cap">这个作品是你的 → 你能下架；你也是管理员 → 能下架/删留言</span>
+        <span class="cap">这个项目是你的 → 你能下架；你也是管理员 → 能下架/删留言</span>
       </div>
       <p class="cap" id="dSave" style="margin:8px 0 0"></p>
       <div id="dCmts" style="margin-top:12px"></div>
@@ -148,7 +148,7 @@
     <div class="bar"><b style="font-size:15px">发布到广场</b><div class="sp"></div><button class="btn ghost sm" id="pClose">取消</button></div>
     <div class="box">
       <p class="note" style="margin:0">挑一个你在工作台里做出来的网页，它会复制一份到广场，别人打开就能玩。</p>
-      <label>选哪个作品</label>
+      <label>选哪个项目</label>
       <select id="pSel"></select>
       <label>起个名字</label>
       <input id="pTitle" placeholder="比如：我的打砖块">
@@ -185,9 +185,9 @@ const ME = "again";
 const MY_WORKS = ["打砖块.html", "2048.html", "双人格斗.html", "贪吃蛇.html"];
 let sort = "new", cur = null, liked = new Set();
 
-/* ── 作品存档：存在"外面这层"（平台的页面）里，沙箱里的作品通过 postMessage 存取 ──
-   为什么不让作品自己存：沙箱（不给 allow-same-origin）里拿不到 localStorage。
-   这样既保住了"作品碰不到平台的登录态"，作品又能真的存档。 */
+/* ── 项目存档：存在"外面这层"（平台的页面）里，沙箱里的项目通过 postMessage 存取 ──
+   为什么不让项目自己存：沙箱（不给 allow-same-origin）里拿不到 localStorage。
+   这样既保住了"项目碰不到平台的登录态"，项目又能真的存档。 */
 function saveOf(id) { try { return JSON.parse(localStorage.getItem("demoSave:" + id) || "{}"); } catch (e) { return {}; } }
 function setSave(id, k, v) { const o = saveOf(id); o[k] = v; try { localStorage.setItem("demoSave:" + id, JSON.stringify(o)); } catch (e) {} }
 window.addEventListener("message", (e) => {
@@ -205,7 +205,7 @@ function renderSaveLine() {
     "　（存在你这台设备上，换设备就没了）";
 }
 
-// ── 演示用的"作品本体"：打砖块真能玩；别的给个占位页 ──
+// ── 演示用的"项目本体"：打砖块真能玩；别的给个占位页 ──
 const GAME = `<!doctype html><meta charset="utf-8"><body style="margin:0;background:#05070d;color:#e6edf7;font:14px system-ui;display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh">
 <canvas id="c" width="420" height="300" style="border-radius:10px;background:#0b1020;touch-action:none"></canvas>
 <p id="info" style="color:#8b9bb4;margin:10px 0 0">拖动屏幕（或 ← →）移动挡板 · 点一下发球</p>
@@ -240,7 +240,7 @@ const placeholder = (t) => '<!doctype html><meta charset="utf-8"><body style="ma
 // ── 广场列表 ──
 function render() {
   const list = PROJECTS.slice().sort((a, b) => sort === "hot" ? (b.likes.length * 3 + b.views) - (a.likes.length * 3 + a.views) : b.at - a.at);
-  $("#count").textContent = "共 " + list.length + " 个作品";
+  $("#count").textContent = "共 " + list.length + " 个项目";
   $("#grid").innerHTML = list.map((p) => {
     const when = p.at > Date.now() - 3600e3 ? Math.round((Date.now() - p.at) / 60e3) + " 分钟前" : p.at > Date.now() - 86400e3 ? Math.round((Date.now() - p.at) / 3600e3) + " 小时前" : Math.round((Date.now() - p.at) / 86400e3) + " 天前";
     return '<div class="p' + (p.id === "p-new" ? " new" : "") + '" data-id="' + p.id + '">' +
