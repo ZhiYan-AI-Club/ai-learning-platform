@@ -5,72 +5,70 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>这个平台到底怎么跑起来的 · 大白话版</title>
 <style>
-  :root{
-    --bg:#0b0f17; --card:#141b26; --card2:#1b2433; --line:#243044;
-    --ink:#e6edf7; --dim:#8b9bb4; --green:#3ddc97; --blue:#4d8dff; --amber:#ffb545; --red:#ff6b6b;
-  }
+    /* 颜色不再在本页定义：见设计系统（web/theme.css） */
   *{box-sizing:border-box}
   body{
-    margin:0; background:radial-gradient(1200px 600px at 50% -10%, #16243a 0%, var(--bg) 60%);
-    color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    margin:0; background:radial-gradient(1200px 600px at 50% -10%, #16243a 0%, var(--pui-bg) 60%);
+    color:var(--pui-ink); font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
     line-height:1.75; -webkit-font-smoothing:antialiased; padding:48px 20px 80px;
   }
   .wrap{max-width:920px;margin:0 auto}
   h1{font-size:34px;line-height:1.3;margin:0 0 10px;letter-spacing:-.5px}
-  h1 .em{background:linear-gradient(90deg,var(--green),var(--blue));-webkit-background-clip:text;background-clip:text;color:transparent}
-  .sub{color:var(--dim);font-size:16px;margin:0 0 44px}
+  h1 .em{background:linear-gradient(90deg,var(--pui-ok),var(--pui-accent));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .sub{color:var(--pui-ink-3);font-size:16px;margin:0 0 44px}
   h2{font-size:21px;margin:52px 0 6px;display:flex;align-items:center;gap:10px}
-  h2 .n{display:inline-flex;width:26px;height:26px;border-radius:8px;background:var(--card2);
-        color:var(--blue);font-size:14px;align-items:center;justify-content:center;border:1px solid var(--line)}
-  .hint{color:var(--dim);font-size:14px;margin:0 0 18px}
-  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 22px;margin:14px 0}
+  h2 .n{display:inline-flex;width:26px;height:26px;border-radius:8px;background:var(--pui-bg-raised);
+        color:var(--pui-accent);font-size:14px;align-items:center;justify-content:center;border:1px solid var(--pui-line)}
+  .hint{color:var(--pui-ink-3);font-size:14px;margin:0 0 18px}
+  .card{background:var(--pui-card);border:1px solid var(--pui-line);border-radius:16px;padding:20px 22px;margin:14px 0}
   .big{font-size:19px;line-height:1.85}
-  .big b{color:var(--green)}
-  .layer{display:flex;gap:16px;align-items:flex-start;background:var(--card);border:1px solid var(--line);
+  .big b{color:var(--pui-ok)}
+  .layer{display:flex;gap:16px;align-items:flex-start;background:var(--pui-card);border:1px solid var(--pui-line);
          border-radius:14px;padding:16px 18px;transition:.18s;position:relative}
-  .layer:hover{border-color:var(--blue);transform:translateX(4px)}
+  .layer:hover{border-color:var(--pui-accent);transform:translateX(4px)}
   .layer .ico{font-size:26px;width:44px;height:44px;flex:0 0 44px;display:flex;align-items:center;justify-content:center;
-              background:var(--card2);border-radius:12px}
+              background:var(--pui-bg-raised);border-radius:12px}
   .layer .t{font-weight:700;font-size:17px}
-  .layer .d{color:var(--dim);font-size:14.5px}
-  .layer .tag{position:absolute;right:16px;top:16px;font-size:12px;padding:3px 9px;border-radius:999px;border:1px solid var(--line);color:var(--dim)}
-  .have{color:var(--green);border-color:rgba(61,220,151,.35)!important}
-  .miss{color:var(--amber);border-color:rgba(255,181,69,.35)!important}
+  .layer .d{color:var(--pui-ink-3);font-size:14.5px}
+  .layer .tag{position:absolute;right:16px;top:16px;font-size:12px;padding:3px 9px;border-radius:999px;border:1px solid var(--pui-line);color:var(--pui-ink-3)}
+  .have{color:var(--pui-ok);border-color:rgba(61,220,151,.35)!important}
+  .miss{color:var(--pui-warn);border-color:rgba(255,181,69,.35)!important}
   .arrow{text-align:center;color:#33465f;font-size:20px;line-height:1;margin:6px 0}
   table{width:100%;border-collapse:collapse;margin:8px 0;font-size:15px}
-  th,td{text-align:left;padding:11px 12px;border-bottom:1px solid var(--line)}
-  th{color:var(--dim);font-weight:600;font-size:13.5px}
-  td:first-child{color:var(--dim)}
-  code{background:#0f1723;border:1px solid var(--line);border-radius:6px;padding:1.5px 6px;font-size:13.5px;
+  th,td{text-align:left;padding:11px 12px;border-bottom:1px solid var(--pui-line)}
+  th{color:var(--pui-ink-3);font-weight:600;font-size:13.5px}
+  td:first-child{color:var(--pui-ink-3)}
+  code{background:#0f1723;border:1px solid var(--pui-line);border-radius:6px;padding:1.5px 6px;font-size:13.5px;
        font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:#a9c7ff}
   .two{display:grid;grid-template-columns:1fr 1fr;gap:14px}
   @media(max-width:700px){.two{grid-template-columns:1fr}}
   .pill{display:inline-block;font-size:12.5px;padding:3px 10px;border-radius:999px;margin:0 6px 6px 0;
-        border:1px solid var(--line);color:var(--dim)}
+        border:1px solid var(--pui-line);color:var(--pui-ink-3)}
   .steps{position:relative;padding-left:26px}
-  .steps:before{content:"";position:absolute;left:7px;top:6px;bottom:6px;width:2px;background:linear-gradient(var(--green),var(--blue))}
+  .steps:before{content:"";position:absolute;left:7px;top:6px;bottom:6px;width:2px;background:linear-gradient(var(--pui-ok),var(--pui-accent))}
   .step{position:relative;margin:0 0 16px}
   .step:before{content:"";position:absolute;left:-23px;top:9px;width:10px;height:10px;border-radius:50%;
-               background:var(--bg);border:2px solid var(--green)}
-  .step .q{color:var(--dim);font-size:14px}
+               background:var(--pui-bg);border:2px solid var(--pui-ok)}
+  .step .q{color:var(--pui-ink-3);font-size:14px}
   .step .a{font-size:15.5px}
   .bars{margin:10px 0}
   .bar{display:flex;align-items:center;gap:14px;margin:10px 0}
   .bar .lab{flex:0 0 190px;font-size:14.5px}
-  .bar .track{flex:1;height:12px;border-radius:999px;background:#0f1723;border:1px solid var(--line);overflow:hidden}
+  .bar .track{flex:1;height:12px;border-radius:999px;background:#0f1723;border:1px solid var(--pui-line);overflow:hidden}
   .bar .fill{height:100%;border-radius:999px}
-  .bar .who{flex:0 0 108px;font-size:12.5px;color:var(--dim);text-align:right}
-  .f1{width:25%;background:linear-gradient(90deg,#2b6f5b,var(--green))}
-  .f2{width:50%;background:linear-gradient(90deg,#2b6f5b,var(--green))}
-  .f3{width:75%;background:linear-gradient(90deg,#3a5c9c,var(--blue))}
+  .bar .who{flex:0 0 108px;font-size:12.5px;color:var(--pui-ink-3);text-align:right}
+  .f1{width:25%;background:linear-gradient(90deg,#2b6f5b,var(--pui-ok))}
+  .f2{width:50%;background:linear-gradient(90deg,#2b6f5b,var(--pui-ok))}
+  .f3{width:75%;background:linear-gradient(90deg,#3a5c9c,var(--pui-accent))}
   .f4{width:100%;background:linear-gradient(90deg,#7a4fa0,#c07bff)}
-  .quote{border-left:3px solid var(--amber);background:rgba(255,181,69,.07);padding:14px 18px;border-radius:0 12px 12px 0;
+  .quote{border-left:3px solid var(--pui-warn);background:rgba(255,181,69,.07);padding:14px 18px;border-radius:0 12px 12px 0;
          font-size:15px;color:#f0dcb8;margin:14px 0}
-  .quote .who{display:block;color:var(--dim);font-size:13px;margin-top:6px}
-  footer{margin-top:64px;padding-top:22px;border-top:1px solid var(--line);color:var(--dim);font-size:13.5px}
+  .quote .who{display:block;color:var(--pui-ink-3);font-size:13px;margin-top:6px}
+  footer{margin-top:64px;padding-top:22px;border-top:1px solid var(--pui-line);color:var(--pui-ink-3);font-size:13.5px}
   .kvs{display:grid;grid-template-columns:auto 1fr;gap:8px 18px;font-size:15px}
-  .kvs div:nth-child(odd){color:var(--dim)}
+  .kvs div:nth-child(odd){color:var(--pui-ink-3)}
 </style>
+<link rel="stylesheet" href="/theme.css">
 </head>
 <body>
 <div class="wrap">
@@ -127,7 +125,7 @@
 
   <div class="card" style="margin-top:22px">
     <b>一句话</b>：前三层 dsh 白送，唯一要自己解决的是第四层 ——
-    <span style="color:var(--dim)">怎么让每个学生各有一台"自己的"执行环境，而不是共用你这一台。</span>
+    <span style="color:var(--pui-ink-3)">怎么让每个学生各有一台"自己的"执行环境，而不是共用你这一台。</span>
   </div>
 
   <h2><span class="n">2</span>这不是设想，是今晚真的发生过的</h2>
@@ -147,8 +145,8 @@
         <div class="a">→ 我去翻了 dsh 的包清单，发现<b>工作区文件树早就自带了</b>，右侧栏就能看。</div>
       </div>
     </div>
-    <div style="color:var(--dim);font-size:14.5px;margin-top:4px">
-      整个过程里，你只做了一件事：<b style="color:var(--ink)">在网页里说话</b>。剩下的都在那个文件夹里发生。
+    <div style="color:var(--pui-ink-3);font-size:14.5px;margin-top:4px">
+      整个过程里，你只做了一件事：<b style="color:var(--pui-ink)">在网页里说话</b>。剩下的都在那个文件夹里发生。
       —— 这就是"网页即电脑"的样子。
     </div>
   </div>
@@ -156,25 +154,25 @@
   <h2><span class="n">3</span>现在 vs 目标</h2>
   <div class="two">
     <div class="card">
-      <div style="color:var(--red);font-weight:700;margin-bottom:6px">现在：只有一台"电脑"</div>
-      <div style="font-size:15px;color:var(--dim)">
+      <div style="color:var(--pui-danger);font-weight:700;margin-bottom:6px">现在：只有一台"电脑"</div>
+      <div style="font-size:15px;color:var(--pui-ink-3)">
         谁连上来，用的都是同一台 Mac。<br>
         同一个 shell、同一个文件夹、同一个 API Key。<br>
         <b style="color:#ff8a8a">互相能看见文件，一个人手滑所有人都遭殃。</b>
       </div>
     </div>
     <div class="card">
-      <div style="color:var(--green);font-weight:700;margin-bottom:6px">目标：每人一台</div>
-      <div style="font-size:15px;color:var(--dim)">
+      <div style="color:var(--pui-ok);font-weight:700;margin-bottom:6px">目标：每人一台</div>
+      <div style="font-size:15px;color:var(--pui-ink-3)">
         每个人打开网页，得到自己的那台电脑。<br>
         有自己的硬盘、自己的账号、自己的额度。<br>
-        <b style="color:var(--green)">看不见别人，也弄不坏别人。</b>
+        <b style="color:var(--pui-ok)">看不见别人，也弄不坏别人。</b>
       </div>
     </div>
   </div>
   <div class="card" style="font-size:15px">
     这件事的学名是 <b>多租户（multi-tenant）</b>。<br>
-    <span style="color:var(--dim)">"租户"= 一个用户；"多"= 很多个；"租"= 一人一份、互不打扰。就像一栋楼里的一间间房，而不是所有人共用一张床。</span>
+    <span style="color:var(--pui-ink-3)">"租户"= 一个用户；"多"= 很多个；"租"= 一人一份、互不打扰。就像一栋楼里的一间间房，而不是所有人共用一张床。</span>
   </div>
 
   <h2><span class="n">4</span>隔离的四个强度（这张图最重要）</h2>
@@ -204,8 +202,8 @@
   <div class="card" style="font-size:15px">
     第 2 档（一人一个独立实例）在你 Mac 上就能验证：dsh 的 <code>DSH_HOME</code> 一改，
     就能长出一整套只属于自己的配置、会话和密码。<br>
-    <span style="color:var(--dim)">但它防不住"人"——同一个 macOS 用户下，一句 <code>cd ..</code> 还是能看到邻居。所以真给学生用，必须上第 3 档。</span><br>
-    <span style="color:var(--dim)">而你 Mac 只有 8GB 内存（现在空闲约 30%），跑不动容器 —— 容器是学校 Linux 服务器上的事。这就是"先在电脑跑通、后面接服务器"的真正原因。</span>
+    <span style="color:var(--pui-ink-3)">但它防不住"人"——同一个 macOS 用户下，一句 <code>cd ..</code> 还是能看到邻居。所以真给学生用，必须上第 3 档。</span><br>
+    <span style="color:var(--pui-ink-3)">而你 Mac 只有 8GB 内存（现在空闲约 30%），跑不动容器 —— 容器是学校 Linux 服务器上的事。这就是"先在电脑跑通、后面接服务器"的真正原因。</span>
   </div>
 
   <h2><span class="n">5</span>为什么 dsh 不肯直接开给网络</h2>
@@ -225,17 +223,17 @@
     <tr><th>你想要</th><th>状态</th><th>说明</th></tr>
     <tr>
       <td>网页当操作台</td>
-      <td style="color:var(--green)">✅ 已有</td>
+      <td style="color:var(--pui-ok)">✅ 已有</td>
       <td>dsh web 本身就是网页</td>
     </tr>
     <tr>
       <td>查看工作区文件</td>
-      <td style="color:var(--green)">✅ 已有</td>
+      <td style="color:var(--pui-ok)">✅ 已有</td>
       <td>右侧栏文件树 + 点开预览，默认就开着</td>
     </tr>
     <tr>
       <td>每人一台、互不干扰</td>
-      <td style="color:var(--amber)">❌ 要自己做</td>
+      <td style="color:var(--pui-warn)">❌ 要自己做</td>
       <td>独立实例 + 统一登录 + 路由分配</td>
     </tr>
   </table>

@@ -5,55 +5,56 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>零基础 AI 学习平台 · 设想流程</title>
 <style>
-  :root{--bg:#0b0f17;--card:#141b26;--card2:#1b2433;--line:#243044;--ink:#e6edf7;--dim:#8b9bb4;--green:#3ddc97;--blue:#4d8dff;--amber:#ffb545;--red:#ff6b6b;--purple:#c07bff}
+    /* 颜色不再在本页定义：见设计系统（web/theme.css） */
   *{box-sizing:border-box}
-  body{margin:0;background:radial-gradient(1100px 560px at 50% -10%,#16243a 0%,var(--bg) 62%);color:var(--ink);
+  body{margin:0;background:radial-gradient(1100px 560px at 50% -10%,#16243a 0%,var(--pui-bg) 62%);color:var(--pui-ink);
     font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;line-height:1.75;padding:44px 22px 90px}
   .wrap{max-width:960px;margin:0 auto}
   h1{font-size:32px;margin:0 0 8px;letter-spacing:-.5px}
-  h1 .em{background:linear-gradient(90deg,var(--green),var(--blue));-webkit-background-clip:text;background-clip:text;color:transparent}
-  .sub{color:var(--dim);font-size:15px;margin:0 0 14px}
-  .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--dim);margin:18px 0 34px}
-  .legend b{color:var(--ink)}
+  h1 .em{background:linear-gradient(90deg,var(--pui-ok),var(--pui-accent));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .sub{color:var(--pui-ink-3);font-size:15px;margin:0 0 14px}
+  .legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--pui-ink-3);margin:18px 0 34px}
+  .legend b{color:var(--pui-ink)}
   h2{font-size:20px;margin:52px 0 4px;display:flex;align-items:center;gap:10px}
-  h2 .n{display:inline-flex;width:26px;height:26px;border-radius:8px;background:var(--card2);color:var(--blue);
-    font-size:13px;align-items:center;justify-content:center;border:1px solid var(--line)}
-  .hint{color:var(--dim);font-size:14px;margin:0 0 20px}
+  h2 .n{display:inline-flex;width:26px;height:26px;border-radius:8px;background:var(--pui-bg-raised);color:var(--pui-accent);
+    font-size:13px;align-items:center;justify-content:center;border:1px solid var(--pui-line)}
+  .hint{color:var(--pui-ink-3);font-size:14px;margin:0 0 20px}
   /* 流程时间线 */
   .flow{position:relative;padding-left:34px}
-  .flow:before{content:"";position:absolute;left:11px;top:12px;bottom:12px;width:2px;background:linear-gradient(var(--green),var(--blue),var(--purple))}
-  .step{position:relative;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 20px;margin-bottom:16px}
-  .step:before{content:"";position:absolute;left:-29px;top:22px;width:12px;height:12px;border-radius:50%;background:var(--bg);border:2px solid var(--blue)}
-  .step.done:before{border-color:var(--green)}
-  .step.part:before{border-color:var(--amber)}
-  .step.todo:before{border-color:var(--dim)}
+  .flow:before{content:"";position:absolute;left:11px;top:12px;bottom:12px;width:2px;background:linear-gradient(var(--pui-ok),var(--pui-accent),var(--pui-purple))}
+  .step{position:relative;background:var(--pui-card);border:1px solid var(--pui-line);border-radius:14px;padding:16px 20px;margin-bottom:16px}
+  .step:before{content:"";position:absolute;left:-29px;top:22px;width:12px;height:12px;border-radius:50%;background:var(--pui-bg);border:2px solid var(--pui-accent)}
+  .step.done:before{border-color:var(--pui-ok)}
+  .step.part:before{border-color:var(--pui-warn)}
+  .step.todo:before{border-color:var(--pui-ink-3)}
   .step .top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
-  .step .no{font-size:12px;color:var(--dim);border:1px solid var(--line);border-radius:6px;padding:1px 7px}
+  .step .no{font-size:12px;color:var(--pui-ink-3);border:1px solid var(--pui-line);border-radius:6px;padding:1px 7px}
   .step .t{font-size:16.5px;font-weight:600}
-  .step .d{color:var(--dim);font-size:14.5px;margin-top:6px}
-  .badge{margin-left:auto;font-size:12.5px;padding:3px 11px;border-radius:99px;border:1px solid var(--line);white-space:nowrap}
-  .b-done{color:var(--green);border-color:rgba(61,220,151,.4);background:rgba(61,220,151,.08)}
-  .b-part{color:var(--amber);border-color:rgba(255,181,69,.4);background:rgba(255,181,69,.08)}
-  .b-todo{color:var(--dim)}
+  .step .d{color:var(--pui-ink-3);font-size:14.5px;margin-top:6px}
+  .badge{margin-left:auto;font-size:12.5px;padding:3px 11px;border-radius:99px;border:1px solid var(--pui-line);white-space:nowrap}
+  .b-done{color:var(--pui-ok);border-color:rgba(61,220,151,.4);background:rgba(61,220,151,.08)}
+  .b-part{color:var(--pui-warn);border-color:rgba(255,181,69,.4);background:rgba(255,181,69,.08)}
+  .b-todo{color:var(--pui-ink-3)}
   .tech{font-size:13px;color:#8fa6c9;margin-top:8px}
-  .tech code{background:#0f1723;border:1px solid var(--line);border-radius:5px;padding:1px 6px;font-size:12.5px;color:#a9c7ff}
+  .tech code{background:#0f1723;border:1px solid var(--pui-line);border-radius:5px;padding:1px 6px;font-size:12.5px;color:#a9c7ff}
   /* 数据流图 */
-  .diagram{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px;margin:18px 0;overflow:auto}
+  .diagram{background:var(--pui-card);border:1px solid var(--pui-line);border-radius:16px;padding:24px;margin:18px 0;overflow:auto}
   .row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:10px 0}
-  .box{background:var(--card2);border:1px solid var(--line);border-radius:11px;padding:10px 15px;font-size:14px;white-space:nowrap}
-  .box small{display:block;color:var(--dim);font-size:11.5px;margin-top:2px}
+  .box{background:var(--pui-bg-raised);border:1px solid var(--pui-line);border-radius:11px;padding:10px 15px;font-size:14px;white-space:nowrap}
+  .box small{display:block;color:var(--pui-ink-3);font-size:11.5px;margin-top:2px}
   .box.g{border-color:rgba(61,220,151,.45)}
   .box.b{border-color:rgba(77,141,255,.45)}
   .box.a{border-color:rgba(255,181,69,.45)}
   .box.p{border-color:rgba(192,123,255,.45)}
   .arw{color:#33465f;font-size:19px}
-  .note{color:var(--dim);font-size:13px;margin-top:10px}
+  .note{color:var(--pui-ink-3);font-size:13px;margin-top:10px}
   table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14.5px}
-  th,td{border-bottom:1px solid var(--line);padding:10px 12px;text-align:left}
-  th{color:var(--dim);font-size:13px;font-weight:600}
-  td:first-child{color:var(--dim)}
-  footer{margin-top:64px;padding-top:22px;border-top:1px solid var(--line);color:var(--dim);font-size:13.5px}
+  th,td{border-bottom:1px solid var(--pui-line);padding:10px 12px;text-align:left}
+  th{color:var(--pui-ink-3);font-size:13px;font-weight:600}
+  td:first-child{color:var(--pui-ink-3)}
+  footer{margin-top:64px;padding-top:22px;border-top:1px solid var(--pui-line);color:var(--pui-ink-3);font-size:13.5px}
 </style>
+<link rel="stylesheet" href="/theme.css">
 </head>
 <body>
 <div class="wrap">
