@@ -2,6 +2,7 @@
   "name": "platform-ui",
   "version": "0.0.2",
   "private": true,
+  "type": "module",
   "main": "lib/index.js",
   "exports": {
     ".": "./lib/index.js",
