@@ -34,6 +34,9 @@
   --pui-on-accent: var(--dsw-alias-label-primary-inverted, #ffffff);
   --pui-ok:        var(--dsw-alias-state-success-primary, #4fd1a5);
   --pui-warn:      var(--dsw-alias-state-warn-label, #ffd479);
+  --pui-danger:    var(--dsw-alias-state-error-primary, #e08b8b);
+  --pui-purple:    var(--dsw-alias-state-business-primary, #b18cff);
+  --pui-accent-dim: rgba(91, 140, 255, .16);   /* 强调底色（选中/标签底） */
   --pui-link:      var(--dsw-alias-link, #5b8cff);
 
   /* ── 尺寸（8px 栅格，只有这几档） ── */

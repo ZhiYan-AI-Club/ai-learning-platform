@@ -5,35 +5,35 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>怎么让你的想法变成真的</title>
 <style>
-  :root{--bg:#080a0f;--panel:#0f131b;--panel2:#141a25;--line:#1b2331;--line2:#26313f;
-    --ink:#e8eef8;--ink2:#a9b6c8;--ink3:#7c8a9e;--ink4:#5a6779;--accent:#5b8cff;--accent2:#7c5bff;--ok:#3ddc97;--warn:#ffb545}
+    /* 颜色不再在本页定义：见设计系统（web/theme.css） */
   *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--ink);line-height:1.85;
+  body{margin:0;background:var(--pui-bg);color:var(--pui-ink);line-height:1.85;
     font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
   .wrap{max-width:760px;margin:0 auto;padding:26px 20px 80px}
   h1{font-size:27px;font-weight:600;margin:0 0 8px;line-height:1.4}
-  .sub{color:var(--ink3);font-size:15px;margin:0 0 8px}
-  .big{font-size:17px;color:var(--ink2);background:linear-gradient(135deg,rgba(91,140,255,.14),rgba(124,91,255,.1));
-    border:1px solid var(--accent);border-radius:16px;padding:18px 20px;margin:22px 0}
+  .sub{color:var(--pui-ink-3);font-size:15px;margin:0 0 8px}
+  .big{font-size:17px;color:var(--pui-ink-2);background:linear-gradient(135deg,rgba(91,140,255,.14),rgba(124,91,255,.1));
+    border:1px solid var(--pui-accent);border-radius:16px;padding:18px 20px;margin:22px 0}
   .big b{color:#fff}
-  .step{display:flex;gap:15px;background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:17px 18px;margin:13px 0}
-  .step .n{flex:0 0 32px;height:32px;border-radius:10px;background:linear-gradient(135deg,var(--accent),var(--accent2));
+  .step{display:flex;gap:15px;background:var(--pui-card);border:1px solid var(--pui-line);border-radius:16px;padding:17px 18px;margin:13px 0}
+  .step .n{flex:0 0 32px;height:32px;border-radius:10px;background:linear-gradient(135deg,var(--pui-accent),var(--pui-accent));
     color:#fff;display:flex;align-items:center;justify-content:center;font-size:14px;font-weight:700}
   .step h3{margin:0 0 5px;font-size:16.5px}
-  .step p{margin:5px 0;font-size:14.5px;color:var(--ink2)}
-  .e{display:block;background:#0c1119;border:1px solid var(--line2);border-radius:10px;padding:10px 13px;margin:8px 0;font-size:14px}
+  .step p{margin:5px 0;font-size:14.5px;color:var(--pui-ink-2)}
+  .e{display:block;background:#0c1119;border:1px solid var(--pui-line-strong);border-radius:10px;padding:10px 13px;margin:8px 0;font-size:14px}
   .e.bad{border-color:#5a2b2b}.e.good{border-color:#26543f}
-  .e i{font-style:normal;font-size:12px;color:var(--ink4);display:block;margin-bottom:3px}
-  .e.good i{color:var(--ok)} .e.bad i{color:#e08b8b}
-  .card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px 20px;margin:22px 0}
+  .e i{font-style:normal;font-size:12px;color:var(--pui-caption);display:block;margin-bottom:3px}
+  .e.good i{color:var(--pui-ok)} .e.bad i{color:#e08b8b}
+  .card{background:var(--pui-card);border:1px solid var(--pui-line);border-radius:16px;padding:18px 20px;margin:22px 0}
   .card h3{margin:0 0 10px;font-size:16.5px}
   .card ol{margin:0;padding-left:22px}
-  .card li{margin:9px 0;font-size:15px;color:var(--ink2)}
-  .card li b{color:var(--ink)}
-  .tip{font-size:13.5px;color:var(--ink4);margin-top:10px}
-  .foot{margin-top:34px;padding-top:16px;border-top:1px solid var(--line);color:var(--ink4);font-size:13px;text-align:center}
+  .card li{margin:9px 0;font-size:15px;color:var(--pui-ink-2)}
+  .card li b{color:var(--pui-ink)}
+  .tip{font-size:13.5px;color:var(--pui-caption);margin-top:10px}
+  .foot{margin-top:34px;padding-top:16px;border-top:1px solid var(--pui-line);color:var(--pui-caption);font-size:13px;text-align:center}
   @media (max-width:640px){ .wrap{padding:20px 15px 60px} h1{font-size:23px} .big{font-size:15.5px} }
 </style>
+<link rel="stylesheet" href="/theme.css">
 </head>
 <body>
 <div class="wrap">

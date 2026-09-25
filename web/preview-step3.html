@@ -5,50 +5,51 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>第三步 · 效果预览与实现方案</title>
 <style>
-  :root{--bg:#0b0f17;--card:#141b26;--card2:#1b2433;--line:#243044;--ink:#e6edf7;--dim:#8b9bb4;--green:#3ddc97;--blue:#4d8dff;--amber:#ffb545;--purple:#c07bff;--red:#ff6b6b}
+    /* 颜色不再在本页定义：见设计系统（web/theme.css） */
   *{box-sizing:border-box}
-  body{margin:0;background:radial-gradient(1100px 560px at 50% -10%,#16243a 0%,var(--bg) 62%);color:var(--ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;line-height:1.75;padding:44px 22px 90px}
+  body{margin:0;background:radial-gradient(1100px 560px at 50% -10%,#16243a 0%,var(--pui-bg) 62%);color:var(--pui-ink);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;line-height:1.75;padding:44px 22px 90px}
   .wrap{max-width:1060px;margin:0 auto}
   h1{font-size:31px;margin:0 0 8px}
-  h1 .em{background:linear-gradient(90deg,var(--green),var(--blue));-webkit-background-clip:text;background-clip:text;color:transparent}
-  .sub{color:var(--dim);font-size:15px;margin:0 0 34px}
+  h1 .em{background:linear-gradient(90deg,var(--pui-ok),var(--pui-accent));-webkit-background-clip:text;background-clip:text;color:transparent}
+  .sub{color:var(--pui-ink-3);font-size:15px;margin:0 0 34px}
   h2{font-size:20px;margin:50px 0 6px;display:flex;align-items:center;gap:10px}
-  h2 .n{display:inline-flex;width:26px;height:26px;border-radius:8px;background:var(--card2);color:var(--blue);font-size:13px;align-items:center;justify-content:center;border:1px solid var(--line)}
-  .hint{color:var(--dim);font-size:14px;margin:0 0 18px}
+  h2 .n{display:inline-flex;width:26px;height:26px;border-radius:8px;background:var(--pui-bg-raised);color:var(--pui-accent);font-size:13px;align-items:center;justify-content:center;border:1px solid var(--pui-line)}
+  .hint{color:var(--pui-ink-3);font-size:14px;margin:0 0 18px}
   /* ── 模拟界面 ── */
-  .mock{background:#0d1119;border:1px solid var(--line);border-radius:16px;overflow:hidden;margin:16px 0}
-  .mock .topbar{display:flex;align-items:center;gap:14px;padding:11px 18px;border-bottom:1px solid var(--line);background:#101722}
-  .mock .topbar .btn{background:transparent;border:1px solid var(--line);color:var(--dim);border-radius:8px;padding:5px 12px;font-size:12.5px}
+  .mock{background:#0d1119;border:1px solid var(--pui-line);border-radius:16px;overflow:hidden;margin:16px 0}
+  .mock .topbar{display:flex;align-items:center;gap:14px;padding:11px 18px;border-bottom:1px solid var(--pui-line);background:#101722}
+  .mock .topbar .btn{background:transparent;border:1px solid var(--pui-line);color:var(--pui-ink-3);border-radius:8px;padding:5px 12px;font-size:12.5px}
   .mock .topbar b{font-size:14px}
-  .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin-right:6px}
+  .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--pui-ok);margin-right:6px}
   .body{display:flex;min-height:430px}
   .chat{flex:1;padding:22px 26px;display:flex;flex-direction:column;gap:14px}
   .msg{max-width:78%;font-size:14px;line-height:1.7;padding:11px 15px;border-radius:13px}
-  .me{align-self:flex-end;background:var(--blue);color:#fff;border-bottom-right-radius:4px}
-  .ai{align-self:flex-start;background:var(--card2);border:1px solid var(--line);border-bottom-left-radius:4px}
-  .tool{align-self:flex-start;font-size:12.5px;color:var(--dim);border:1px dashed var(--line);border-radius:9px;padding:7px 12px;font-family:ui-monospace,Menlo,monospace}
-  .input{margin-top:auto;background:#0f1723;border:1px solid var(--line);border-radius:11px;padding:12px 15px;color:var(--dim);font-size:14px;display:flex;align-items:center}
-  .input .send{margin-left:auto;background:var(--blue);color:#fff;border-radius:8px;padding:4px 12px;font-size:12.5px}
-  .files{width:230px;flex:0 0 230px;border-left:1px solid var(--line);padding:16px 14px;font-size:13px;color:var(--dim);background:#101722}
-  .files .hd{color:var(--ink);font-size:12.5px;margin-bottom:10px}
+  .me{align-self:flex-end;background:var(--pui-accent);color:#fff;border-bottom-right-radius:4px}
+  .ai{align-self:flex-start;background:var(--pui-bg-raised);border:1px solid var(--pui-line);border-bottom-left-radius:4px}
+  .tool{align-self:flex-start;font-size:12.5px;color:var(--pui-ink-3);border:1px dashed var(--pui-line);border-radius:9px;padding:7px 12px;font-family:ui-monospace,Menlo,monospace}
+  .input{margin-top:auto;background:#0f1723;border:1px solid var(--pui-line);border-radius:11px;padding:12px 15px;color:var(--pui-ink-3);font-size:14px;display:flex;align-items:center}
+  .input .send{margin-left:auto;background:var(--pui-accent);color:#fff;border-radius:8px;padding:4px 12px;font-size:12.5px}
+  .files{width:230px;flex:0 0 230px;border-left:1px solid var(--pui-line);padding:16px 14px;font-size:13px;color:var(--pui-ink-3);background:#101722}
+  .files .hd{color:var(--pui-ink);font-size:12.5px;margin-bottom:10px}
   .files .f{padding:4px 0;font-family:ui-monospace,Menlo,monospace;font-size:12.5px}
   .files .f.act{color:#a9c7ff}
-  .tagline{font-size:12.5px;padding:8px 18px;border-top:1px solid var(--line);color:var(--dim);background:#0d1119}
-  .tagline b{color:var(--ink)}
+  .tagline{font-size:12.5px;padding:8px 18px;border-top:1px solid var(--pui-line);color:var(--pui-ink-3);background:#0d1119}
+  .tagline b{color:var(--pui-ink)}
   /* ── 对比表 ── */
   table{width:100%;border-collapse:collapse;margin:12px 0;font-size:14px}
-  th,td{border-bottom:1px solid var(--line);padding:11px 12px;text-align:left;vertical-align:top}
-  th{color:var(--dim);font-size:13px;font-weight:600}
-  td:first-child{color:var(--dim);white-space:nowrap}
-  .pill{display:inline-block;font-size:12px;padding:2px 10px;border-radius:99px;border:1px solid var(--line);color:var(--dim)}
-  .ok{color:var(--green);border-color:rgba(61,220,151,.4);background:rgba(61,220,151,.08)}
-  .warn{color:var(--amber);border-color:rgba(255,181,69,.4);background:rgba(255,181,69,.08)}
-  .rec{color:var(--blue);border-color:rgba(77,141,255,.45);background:rgba(77,141,255,.1)}
-  code{background:#0f1723;border:1px solid var(--line);border-radius:5px;padding:1px 6px;font-size:12.5px;color:#a9c7ff;font-family:ui-monospace,Menlo,monospace}
-  pre{background:#0f1723;border:1px solid var(--line);border-radius:12px;padding:15px 17px;overflow:auto;font-size:13px;line-height:1.7;color:#c8d8f0}
+  th,td{border-bottom:1px solid var(--pui-line);padding:11px 12px;text-align:left;vertical-align:top}
+  th{color:var(--pui-ink-3);font-size:13px;font-weight:600}
+  td:first-child{color:var(--pui-ink-3);white-space:nowrap}
+  .pill{display:inline-block;font-size:12px;padding:2px 10px;border-radius:99px;border:1px solid var(--pui-line);color:var(--pui-ink-3)}
+  .ok{color:var(--pui-ok);border-color:rgba(61,220,151,.4);background:rgba(61,220,151,.08)}
+  .warn{color:var(--pui-warn);border-color:rgba(255,181,69,.4);background:rgba(255,181,69,.08)}
+  .rec{color:var(--pui-accent);border-color:rgba(77,141,255,.45);background:rgba(77,141,255,.1)}
+  code{background:#0f1723;border:1px solid var(--pui-line);border-radius:5px;padding:1px 6px;font-size:12.5px;color:#a9c7ff;font-family:ui-monospace,Menlo,monospace}
+  pre{background:#0f1723;border:1px solid var(--pui-line);border-radius:12px;padding:15px 17px;overflow:auto;font-size:13px;line-height:1.7;color:#c8d8f0}
   pre code{background:none;border:0;padding:0;color:inherit}
-  footer{margin-top:60px;padding-top:22px;border-top:1px solid var(--line);color:var(--dim);font-size:13.5px}
+  footer{margin-top:60px;padding-top:22px;border-top:1px solid var(--pui-line);color:var(--pui-ink-3);font-size:13.5px}
 </style>
+<link rel="stylesheet" href="/theme.css">
 </head>
 <body>
 <div class="wrap">
@@ -61,7 +62,7 @@
     <div class="topbar">
       <span class="btn">← 返回</span>
       <b>我的工作台</b>
-      <span style="font-size:12.5px;color:var(--green)"><span class="dot"></span>运行中</span>
+      <span style="font-size:12.5px;color:var(--pui-ok)"><span class="dot"></span>运行中</span>
       <span style="flex:1"></span>
       <span class="btn">在新标签打开</span>
     </div>
