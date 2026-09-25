@@ -1,0 +1,15 @@
+{
+  "sources": ["OUTDIR/demo.webm"],
+  "out": "OUTDIR/cut.mp4",
+  "width": 1280, "height": 800, "fps": 25,
+  "transition": 0.4,
+  "watermark": "流水线自检",
+  "segments": [
+    { "src": 0, "from": 1.0, "to": 3.4,
+      "crop": { "w": 900, "h": 560, "x": 190, "y": 120 },
+      "trans": "fade",
+      "callouts": [{ "text": "第一段：裁剪 + 段内文字", "at": 0.2, "until": 1.7 }] },
+    { "src": 0, "from": 8.8, "to": 11.2, "speed": 2, "trans": "fade",
+      "callouts": [{ "text": "第二段：2× 提速", "at": 0.2, "until": 1.1 }] }
+  ]
+}
