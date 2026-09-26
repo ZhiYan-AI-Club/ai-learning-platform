@@ -496,7 +496,12 @@ const server = http.createServer(async (req, res) => {
       });
     }
     if (url.pathname === "/api/me") {
-      const u = currentUser(req);
+      // 也认工作台 AI 的钥匙：它拿 Bearer 调这个接口时应当返回"就是这个学生"
+      let u = currentUser(req);
+      if (!u) {
+        const viaToken = userFromToken(ROOT, req);
+        if (viaToken) u = findUser(loadUsers(USERS_FILE), viaToken) ?? null;
+      }
       if (u) {
         // 顺手把登录态补成"平台子域共用"的：老用户手里只有单主机 cookie，
         // 不补的话他打开工作台子域会被要求重新登录一次。
