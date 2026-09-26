@@ -527,6 +527,8 @@ $("#loginForm").onsubmit = async (e) => {
         '<div class="d">' + p.count + " 个文件 · " + fmt(p.bytes) + " · " + when(p.newest) + "</div>" +
         '<div style="margin-top:10px;display:flex;gap:8px;align-items:center">' +
           '<button class="lnk" data-act="open">打开工作台 ›</button>' +
+          // 卡片上直接能带走：不用先打开工作台、再摸到"我的文件"页去打包（2026-09-27）
+          '<a class="lnk" href="/api/workspace/download?path=' + encodeURIComponent(p.name) + '" download style="opacity:.8">打包带走</a>' +
           '<a class="lnk" href="' + pub + '" style="opacity:.8">发布到广场</a>' +
         "</div></div>";
     }).join("") || '<div class="cap">还没有"打包好"的项目 —— 在工作台里让 AI 把作品放进一个文件夹，它就会出现在这里。</div>';
@@ -541,7 +543,7 @@ $("#loginForm").onsubmit = async (e) => {
       var card = e.target.closest("[data-path]");
       if (!card) return;
       if (e.target.closest("[data-act=open]")) { var b = document.getElementById("openWs"); if (b) b.click(); return; }
-      if (e.target.tagName === "A") return;                       // 「发布到广场」让它自己跳
+      if (e.target.tagName === "A") return;                       // 「打包带走」/「发布到广场」这类链接让它自己走，别当成"点卡片打开项目"
       location.href = "/project.html?path=" + encodeURIComponent(card.dataset.path + "/");
     });
   } catch (e) { /* 首页不该因为这块坏了整页 */ }
