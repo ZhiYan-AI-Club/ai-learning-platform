@@ -56,9 +56,25 @@ export function loadPool(root) {
   return { ...DEFAULT_POOL, file: f };
 }
 
+/**
+ * 某条通道的钥匙：优先环境变量（/etc/ai-platform.env），其次 data/platform/llm-keys.json。
+ * 为什么要有文件这一路：**加一把免费 key 不该需要重启平台** —— 文件每次请求现读
+ * （环境变量那路只在进程启动时读一次）。
+ */
+export function keyOf(root, ch, env = process.env) {
+  const fromEnv = env[ch.apiKeyEnv];
+  if (fromEnv) return String(fromEnv).trim();
+  try {
+    const f = path.join(root, "data", "platform", "llm-keys.json");
+    const j = JSON.parse(fs.readFileSync(f, "utf8"));
+    const v = j[ch.id] ?? j[ch.apiKeyEnv];
+    return v ? String(v).trim() : "";
+  } catch { return ""; }
+}
+
 /** 这次可用的通道（有钥匙 + 没被显式关掉）*/
-export function liveChannels(pool, env = process.env) {
-  return pool.channels.filter((c) => c.enabled !== false && c.model && env[c.apiKeyEnv]);
+export function liveChannels(pool, root, env = process.env) {
+  return pool.channels.filter((c) => c.enabled !== false && c.model && keyOf(root, c, env));
 }
 
 /**
@@ -111,14 +127,14 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
 
     const url = new URL(req.url, "http://x");
     const pool = loadPool(root);
-    const live = liveChannels(pool);
+    const live = liveChannels(pool, root);
 
     if (url.pathname === "/v1/pool" || url.pathname === "/pool") {
       res.writeHead(200, { "content-type": "application/json; charset=utf-8" }).end(JSON.stringify({
         channels: pool.channels.map((c) => ({
           id: c.id, kind: c.kind, label: c.label, model: c.model,
           ready: live.includes(c),
-          why: c.enabled === false ? "配置里关着" : (!c.model ? "还没填模型名" : (!process.env[c.apiKeyEnv] ? "没有钥匙（" + c.apiKeyEnv + "）" : "可用")),
+          why: c.enabled === false ? "配置里关着" : (!c.model ? "还没填模型名" : (!keyOf(root, c) ? "没有钥匙（环境变量 " + c.apiKeyEnv + " 或 data/platform/llm-keys.json 的 " + c.id + "）" : "可用")),
         })),
         live: live.map((c) => c.id), routes: pool.routes, file: pool.file,
       }, null, 2));
@@ -158,7 +174,7 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
       try {
         const r = await fetch(upstream, {
           method: "POST", signal: ac.signal,
-          headers: { "content-type": "application/json", authorization: "Bearer " + process.env[ch.apiKeyEnv] },
+          headers: { "content-type": "application/json", authorization: "Bearer " + keyOf(root, ch) },
           body: JSON.stringify({ ...body, model: ch.model }),
         });
         if (pool.failoverStatus.includes(r.status)) {
