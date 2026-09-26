@@ -61,7 +61,11 @@ export const DEFAULT_POOL = {
     // 模型名从它自己的 /models 里抄的，不是我编的。
     { id: "modelscope", kind: "free", label: "魔搭 ModelScope（每日免费额度）", enabled: true,
       baseURL: "https://api-inference.modelscope.cn/v1", apiKeyEnv: "MODELSCOPE_API_KEY",
-      model: "Qwen/Qwen3.8-Flash-Next",
+      // 实测（2026-09-26，绑定阿里云+实名后）：模型全部可用（此前 401 要求绑定阿里云），
+      // 但**只有 DeepSeek-V4.1-Flash 真会调工具**（强制 tool_choice=required 也照调）；
+      // 更快的 EA-29B-A4B(360ms)/LongCat-Flash-Lite(378ms) 都拒绝调工具 → agent 用不了。
+      // 它 3.5s 比智谱慢 8 倍，所以定位是**大额度备胎**（每天约 2000 次），不是主泳道。
+      model: "deepseek-ai/DeepSeek-V4.1-Flash",
       applyUrl: "https://modelscope.cn/my/myaccesstoken" },
     // ✅ 2026-09-26 实测：/models 未带 key 就返回 200（可达）。免费额度按它自己的政策。
     { id: "nvidia", kind: "free", label: "NVIDIA NIM（免费额度）", enabled: true,
@@ -84,7 +88,7 @@ export const DEFAULT_POOL = {
     // 免费通道显式记 0：账上"点数 0"比 null 清楚（null 说不清是免费还是没算出来）
     "glm-4-flash-250414": { hit: 0, miss: 0, out: 0 },
     "glm-4-flash": { hit: 0, miss: 0, out: 0 },
-    "Qwen/Qwen3.8-Flash-Next": { hit: 0, miss: 0, out: 0 },
+    "deepseek-ai/DeepSeek-V4.1-Flash": { hit: 0, miss: 0, out: 0 },
     "qwen/qwen3.8-27b:free": { hit: 0, miss: 0, out: 0 },
   },
   // 这些状态码视为"这家不行，换下一家"（免费额度用光通常是 429）
