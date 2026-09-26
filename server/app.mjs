@@ -192,7 +192,9 @@ function sessionUsage(file) {
       totTok += u.totalTokens ?? (i + o + c);
     }
   } catch { return null; }
-  const rec = { mtimeMs: st.mtimeMs, in: inTok, out: outTok };
+  // 四个数都要放进缓存记录里 —— 少放一个，usageOf 那边 u.total/u.cached 就永远是 undefined，
+  // 于是又退回 in+out（这正是"改了却没生效"的原因：算了不返回 = 没算）
+  const rec = { mtimeMs: st.mtimeMs, in: inTok, out: outTok, total: totTok, cached: cacheTok };
   usageCache.set(file, rec);
   return rec;
 }
