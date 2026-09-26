@@ -126,6 +126,10 @@ const IDLE_MINUTES = Number(process.env.IDLE_MINUTES ?? 20);
 // 灰度名单为空 = 谁都不用池子（默认，安全）；写成 again 就是只有他走池子。
 const LLM_PORT = Number(process.env.PLATFORM_LLM_PORT ?? 9002);
 const POOL_USERS = String(process.env.PLATFORM_LLM_POOL_USERS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+/** 名单里的账号**连默认模型一起**换成模型池（默认空 = 谁也不换，只把"省钱/稳快模式"摆进选手框）。
+ *  为什么必须分开两件事（2026-09-26 我自己踩的）：加一条通道是"多一个选项"，
+ *  改 agent-default-model 是"把人家正在用的模型换掉" —— 他的原话是"你把我主模型搞坏了"。 */
+const POOL_DEFAULT_USERS = String(process.env.PLATFORM_LLM_POOL_DEFAULT_USERS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
 /** 容器里连宿主要走网桥网关（见 instances.mjs 的 ensureApiBridge）；native 直接连本机 */
 function poolBaseURL(username) {
   const host = runnerFor(username) === "docker" ? "host.docker.internal" : "127.0.0.1";
@@ -965,13 +969,16 @@ const server = http.createServer(async (req, res) => {
         syncRoutes(running);   // 刷新 nginx 路由表（非子域模式是 no-op）
         // 模型池（灰度名单）：把模型请求指向平台网关 —— 免费优先、挂了自动兜底付费。
         // 只在**学生没自带钥匙**时写，免得白写一次又被下面覆盖。
+        // 注意：默认**不动** agent-default-model（他要的默认模型不能被我们顺手换掉），
+        // 只有 POOL_DEFAULT_USERS 名单里的人才会连默认模型一起换成"省钱模式"。
         const broughtKey = Boolean(body && body.model && body.model.apiKey);
         if (!broughtKey && POOL_USERS.includes(me.username)) {
           try {
             const key = platformKeyOf(me.username);
             if (!key) throw new Error("还没有平台钥匙");
-            applyPoolModel(instancePaths(me.username).dshHome, { baseURL: poolBaseURL(me.username), apiKey: key, model: "pool" });
-            console.log("[pool] 已把 " + me.username + " 的模型指向网关：" + poolBaseURL(me.username));
+            const setDefault = POOL_DEFAULT_USERS.includes(me.username);
+            applyPoolModel(instancePaths(me.username).dshHome, { baseURL: poolBaseURL(me.username), apiKey: key, model: "pool", setDefault });
+            console.log("[pool] 已把 " + me.username + " 的模型指向网关：" + poolBaseURL(me.username) + (setDefault ? "（含默认模型）" : "（只摆选项，默认模型不动）"));
           } catch (e) { console.log("[pool] 没写进去（不影响起工作台）:", String(e.message ?? e)); }
         }
         // 学生自带模型：**必须在 startInstance 之后写**（startInstance 里的 seedConfig 会用平台那份

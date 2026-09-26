@@ -1,8 +1,18 @@
 {
-  "generatedAt": "2026-09-26T14:06:31.657Z",
-  "total": 224,
+  "generatedAt": "2026-09-26T14:11:49.135Z",
+  "total": 226,
   "note": "由 tools/gen-changelog.mjs 从 git 提交历史自动生成，别手改；关于平台的「技术细节」里显示的就是它。",
   "commits": [
+    {
+      "sha": "c925288",
+      "date": "2026-09-26",
+      "subject": "chore(复盘)+tool(实例自查): 这一轮 8 次失败归成 3 类，A 类「凭记忆猜环境」占一半 → 沉淀 tools/instance-page.mjs"
+    },
+    {
+      "sha": "5d68ab6",
+      "date": "2026-09-26",
+      "subject": "chore(更新日志): 重新生成 changelog-log（含本届那条修复提交）"
+    },
     {
       "sha": "1304c71",
       "date": "2026-09-26",
