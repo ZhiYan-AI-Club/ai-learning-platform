@@ -28,6 +28,14 @@ const MAIN_URL = "http://" + SUFFIX + (LISTEN_PORT && LISTEN_PORT !== "80" ? ":"
 /** 是否启用了"子域名 + 单端口"模式 */
 export const subdomainEnabled = Boolean(SUFFIX);
 
+// ── 工作台实时通道的压缩中转（灰度）──
+// 为什么：dsh 的 /api/remote.mux 不压缩，打开一次工作台要原样搬 1.6-2.3MB 会话历史过跨境线路。
+// 名单里的账号把这条通道指向本机的压缩中转（server/ws-compress.mjs + PLATFORM_WS_COMPRESS=1）。
+// 名单为空 = 一个字都不变（所有人走原路）。
+const WS_COMPRESS_PORT = process.env.PLATFORM_WS_COMPRESS_PORT ?? "9003";
+const WS_COMPRESS_USERS = String(process.env.PLATFORM_WS_COMPRESS_USERS ?? "")
+  .split(",").map((x) => x.trim().toLowerCase()).filter(Boolean);
+
 /**
  * 某账号的工作台子域名（统一小写 —— nginx 的 $host 是小写的）。
  *
@@ -62,6 +70,17 @@ export function renderRoutes(entries) {
     if (legacy !== subdomainOf(username)) lines.push('    "' + legacy + '" ' + port + ";   # 老地址兼容");
   }
   lines.push("}", "");
+  // 压缩中转：哪些子域名的实时通道要拐到本机中转（不在名单里的 host 命中 default ""，走原路）
+  if (WS_COMPRESS_USERS.length) {
+    lines.push("map $host $mux_compress_target {");
+    lines.push('    default "";');
+    for (const username of WS_COMPRESS_USERS) {
+      lines.push('    "' + subdomainOf(username) + '" "127.0.0.1:' + WS_COMPRESS_PORT + '";');
+      const legacy = legacySubdomainOf(username);
+      if (legacy !== subdomainOf(username)) lines.push('    "' + legacy + '" "127.0.0.1:' + WS_COMPRESS_PORT + '";   # 老地址兼容');
+    }
+    lines.push("}", "");
+  }
   lines.push("server {");
   lines.push("    listen " + LISTEN_PORT + ";");
   lines.push("    listen [::]:" + LISTEN_PORT + ";");
@@ -83,6 +102,26 @@ export function renderRoutes(entries) {
   lines.push("    }");
   lines.push("    error_page 401 = @platform_login;");
   lines.push("    location @platform_login { return 302 " + MAIN_URL + "; }");
+  // 工作台实时通道：名单里的账号拐到本机压缩中转（浏览器那段开 permessage-deflate，实测省 3-4 倍）
+  if (WS_COMPRESS_USERS.length) {
+    lines.push("    # 工作台实时通道：名单里的账号走本机压缩中转（dsh 自己没开 ws 压缩，跨境搬 1.6-2.3MB 太久）");
+    lines.push("    location = /api/remote.mux {");
+    lines.push("        auth_request /__platform_auth;");
+    lines.push('        set $mux_target "127.0.0.1:$instance_port";');
+    lines.push('        if ($mux_compress_target != "") { set $mux_target $mux_compress_target; }');
+    lines.push("        proxy_pass http://$mux_target;");
+    lines.push("        proxy_http_version 1.1;");
+    lines.push("        proxy_set_header Host              $http_host;");
+    lines.push("        proxy_set_header X-Real-IP         $remote_addr;");
+    lines.push("        proxy_set_header X-Forwarded-For   $proxy_add_x_forwarded_for;");
+    lines.push("        proxy_set_header X-Forwarded-Proto $scheme;");
+    lines.push("        proxy_set_header Upgrade           $http_upgrade;");
+    lines.push("        proxy_set_header Connection        $connection_upgrade;");
+    lines.push("        proxy_set_header X-Instance-Port   $instance_port;");   // 中转靠它找上游工作台
+    lines.push("        proxy_read_timeout 3600s;");
+    lines.push("        proxy_buffering off;");
+    lines.push("    }");
+  }
   lines.push("    location / {");
   lines.push("        auth_request /__platform_auth;");
   lines.push("        proxy_pass http://127.0.0.1:$instance_port;");
