@@ -12,7 +12,7 @@ import { ensureSecret, loadUsers, saveUsers, findUser, nameTaken, verifyPassword
 import { consumeInvite, loadInvites, saveInvites, newCode, findInvite } from "./invites.mjs";
 import { applyUserModel, clearUserModel, readUserModel, publicProviders } from "./mymodel.mjs";
 import { groupProjects } from "./projects.mjs";
-import { start as startInstance, stop as stopInstance, isAlive, adoptOrReap, reapOrphans, forgetInstance, INSTANCES_ROOT, paths as instancePaths } from "./instances.mjs";
+import { start as startInstance, stop as stopInstance, isAlive, adoptOrReap, reapOrphans, forgetInstance, refreshDockerAlive, runnerInfo, INSTANCES_ROOT, paths as instancePaths } from "./instances.mjs";
 import { syncRoutes, subdomainEnabled, subdomainOf, legacySubdomainOf } from "./nginx-routes.mjs";
 import { createCommunity } from "./community.mjs";
 
@@ -24,7 +24,8 @@ const running = new Map();
 {
   const { adopted, killed } = await adoptOrReap();
   for (const rec of adopted) {
-    running.set(rec.username, { pid: rec.pid, port: rec.port, token: rec.token, startedAt: rec.startedAt });
+    running.set(rec.username, { username: rec.username, pid: rec.pid, port: rec.port, token: rec.token,
+      startedAt: rec.startedAt, runner: rec.runner, container: rec.container });
   }
   if (adopted.length) console.log("[instances] 认领了还在跑的工作台:", adopted.map((r) => r.username).join(", "));
   if (killed.length) console.log("[instances] 已回收上次遗留的实例:", killed.join(", "));
@@ -84,7 +85,7 @@ const COOKIE_DOMAIN = SUBDOMAIN_SUFFIX ? "; Domain=." + SUBDOMAIN_SUFFIX : "";
 /** 清掉内存表里已经死掉的实例，返回活着的表 */
 function aliveRunning() {
   for (const [u, inst] of [...running]) {
-    if (!isAlive(inst.pid)) { running.delete(u); forgetInstance(u); }
+    if (!isAlive(inst)) { running.delete(u); forgetInstance(u); }
   }
   return running;
 }
@@ -147,11 +148,12 @@ function lastActivityAt(username) {
 function sweepIdle() {
   const now = Date.now();
   let changed = false;
+  refreshDockerAlive().catch(() => {});   // docker 的存活是异步查的，刷新给同步判断用
   for (const [u, inst] of [...running]) {
-    if (!isAlive(inst.pid)) { running.delete(u); forgetInstance(u); changed = true; continue; }
+    if (!isAlive(inst)) { running.delete(u); forgetInstance(u); changed = true; continue; }
     const last = Math.max(inst.startedAt ?? 0, lastActivityAt(u));
     if (now - last > IDLE_MINUTES * 60000) {
-      stopInstance(inst.pid); running.delete(u); forgetInstance(u); changed = true;
+      stopInstance(inst); running.delete(u); forgetInstance(u); changed = true;
       clearUserModel(instancePaths(u).dshHome);   // 闲置回收同样清掉自带模型的钥匙
       console.log("[instances] 闲置回收:", u, "(空闲约 " + Math.round((now - last) / 60000) + " 分钟)");
     }
@@ -473,6 +475,7 @@ const server = http.createServer(async (req, res) => {
     }
     // 服务器现状（公开，登录页要显示；不暴露任何用户信息）
     if (url.pathname === "/api/status") {
+      // runnerInfo 让"灰度/全量到底生效没有"一眼可查（也是验收脚本要读的）
       aliveRunning();
       return json(res, 200, {
         running: running.size,
@@ -598,7 +601,7 @@ const server = http.createServer(async (req, res) => {
       aliveRunning();
       const users = loadUsers(USERS_FILE).users.map((u) => {
         const inst = running.get(u.username);
-        const on = Boolean(inst && isAlive(inst.pid));
+        const on = Boolean(inst && isAlive(inst));
         return {
           username: u.username, displayName: u.displayName, role: u.role,
           running: on, port: inst?.port ?? null, startedAt: inst?.startedAt ?? null,
@@ -627,7 +630,7 @@ const server = http.createServer(async (req, res) => {
           displayName: u.displayName || u.username,
           role: u.role,
           createdAt: u.createdAt || "",
-          running: Boolean(inst && isAlive(inst.pid)),
+          running: Boolean(inst && isAlive(inst)),
           port: inst?.port ?? null,
           files: wsFiles.length,
           bytes: wsFiles.reduce((s, f) => s + f.size, 0),
@@ -679,7 +682,7 @@ const server = http.createServer(async (req, res) => {
       const target = String(JSON.parse((await readBody(req)) || "{}").username ?? "");
       const inst = running.get(target);
       if (inst) {
-        stopInstance(inst.pid); running.delete(target); forgetInstance(target);
+        stopInstance(inst); running.delete(target); forgetInstance(target);
         clearUserModel(instancePaths(target).dshHome);
         syncRoutes(running);
       }
@@ -769,7 +772,7 @@ const server = http.createServer(async (req, res) => {
       const { host } = hostPort(req);
       aliveRunning();
       const cur = running.get(me.username);
-      if (cur && isAlive(cur.pid)) {
+      if (cur && isAlive(cur)) {
         return json(res, 200, {
           managed: true, status: "running", port: cur.port, startedAt: cur.startedAt ?? null,
           // 子域模式返回 <账号>.<suffix>；裸 IP 访问则退回旧的 IP:端口
@@ -793,7 +796,7 @@ const server = http.createServer(async (req, res) => {
       // 手机不再依赖 3100-3199 是否放行）；裸 IP 访问则退回旧的 IP:端口。
       aliveRunning();
       const cur = running.get(me.username);
-      const mine = cur && isAlive(cur.pid);
+      const mine = cur && isAlive(cur);
       if (!mine && running.size >= MAX_INSTANCES) {
         return json(res, 429, { error: "现在满员了（最多 " + MAX_INSTANCES + " 个工作台同时在线）。请稍后再开，或让先开的同学点「关掉工作台」。" });
       }
@@ -804,7 +807,7 @@ const server = http.createServer(async (req, res) => {
           workspaceDir: me.instance?.workspaceDir,
           trustedHosts: trustedHostsFor(req, me.username),
         });
-        running.set(me.username, inst);
+        running.set(me.username, { ...inst, username: me.username });
         syncRoutes(running);   // 刷新 nginx 路由表（非子域模式是 no-op）
         // 学生自带模型：**必须在 startInstance 之后写**（startInstance 里的 seedConfig 会用平台那份
         // settings.yaml 覆盖掉实例的配置，先写就会被冲掉）。浏览器把配置带上来，平台只做搬运。
@@ -828,7 +831,7 @@ const server = http.createServer(async (req, res) => {
 
     if (url.pathname === "/api/instance/stop" && req.method === "POST") {
       const cur = running.get(me.username);
-      if (cur) { stopInstance(cur.pid); running.delete(me.username); }
+      if (cur) { stopInstance(cur); running.delete(me.username); }
       forgetInstance(me.username);
       clearUserModel(instancePaths(me.username).dshHome);   // 工作台关了 → 钥匙也从服务器上删掉
       syncRoutes(running);

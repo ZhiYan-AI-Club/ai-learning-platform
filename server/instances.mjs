@@ -141,9 +141,22 @@ const DOCKER_DSH_TREE = process.env.PLATFORM_DOCKER_DSH_TREE ?? "/usr/lib/node_m
 const DOCKER_DSH_PORT = 3081;          // 容器内 dsh 听它；转发层听 3080 对外
 const WORKSPACE_IN_CONTAINER = "/work";
 
+/**
+ * 按账号灰度：PLATFORM_DOCKER_USERS=whh,666 只让名单里的账号走容器，其余照旧 native。
+ * 为什么要它：全量切换是一次"所有人"的变更，灰度能先在**一个真账号**上把
+ * nginx 子域 + 模型调用 + 认领/回收整条链路走一遍，出问题也只影响一个人。
+ * PLATFORM_RUNNER=docker 才是全量（名单就不看了）。
+ */
+const DOCKER_USERS = String(process.env.PLATFORM_DOCKER_USERS ?? "")
+  .split(",").map((x) => x.trim()).filter(Boolean);
+export function runnerFor(username) {
+  if (RUNNER === "docker") return "docker";
+  return DOCKER_USERS.includes(username) ? "docker" : "native";
+}
 export function runnerInfo() {
-  return { runner: RUNNER, image: RUNNER === "docker" ? DOCKER_IMAGE : null,
-    memory: RUNNER === "docker" ? DOCKER_MEMORY : null, cpus: RUNNER === "docker" ? DOCKER_CPUS : null };
+  const any = RUNNER === "docker" || DOCKER_USERS.length > 0;
+  return { runner: RUNNER, grayscale: DOCKER_USERS, image: any ? DOCKER_IMAGE : null,
+    memory: any ? DOCKER_MEMORY : null, cpus: any ? DOCKER_CPUS : null };
 }
 
 const containerName = (u) => "platform-" + String(u).replace(/[^a-zA-Z0-9_.-]/g, "").toLowerCase();
@@ -471,7 +484,7 @@ export function seedConfig(dshHome) {
  */
 /** 启动一台实例：按运行器分发（默认 native，见文件顶部 RUNNER 说明）*/
 export function start(username, opts = {}) {
-  return RUNNER === "docker" ? startDocker(username, opts) : startNative(username, opts);
+  return runnerFor(username) === "docker" ? startDocker(username, opts) : startNative(username, opts);
 }
 
 /**
