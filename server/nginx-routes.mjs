@@ -16,6 +16,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { exec } from "node:child_process";
+import http from "node:http";
 
 const SUFFIX = (process.env.PLATFORM_SUBDOMAIN_SUFFIX ?? "").trim().replace(/^\.+/, "");
 const ROUTES_FILE = process.env.NGINX_ROUTES_FILE ?? "";
@@ -112,6 +113,43 @@ function reloadNginx() {
  * @param {Map<string,{port:number}>|Array<[string,number]>} running
  * @returns {{ok:boolean, changed?:boolean, error?:string, reason?:string}}
  */
+/**
+ * 等这台实例的子域路由**真的能服务**了再返回（最多等 timeoutMs）。
+ *
+ * 为什么必须等：`syncRoutes()` 里的 nginx 重载是**异步**的（exec 不 await），
+ * 而平台在重载落地之前就把工作台地址交给了浏览器 —— 学生点开的那一瞬间命中的是旧配置
+ * （map 里没这台 → `return 404`），表现就是"打不开，刷新一下又好了"（2026-09-26 现场排障复现）。
+ * 所以：**把地址交出去之前，先自己确认这条路由通了**。
+ *
+ * 注意用 node:http 而不是 fetch：undici 会忽略我们设的 Host 头，
+ * 那样测的就是平台首页而不是子域（这个坑当天的排障脚本刚踩过）。
+ */
+export async function waitRouteReady(username, { timeoutMs = 4000, intervalMs = 150 } = {}) {
+  if (!subdomainEnabled) return { ok: true, reason: "非子域模式" };
+  const host = subdomainOf(username);
+  const port = LISTEN_PORT === "80" ? 80 : Number(LISTEN_PORT);
+  const t0 = Date.now();
+  let last = "";
+  const probe = () => new Promise((res) => {
+    const req = http.request({ host: "127.0.0.1", port, path: "/", method: "GET", headers: { Host: host } }, (r) => {
+      r.resume();
+      res(r.statusCode ?? 0);
+    });
+    req.on("error", (e) => res(-1));
+    req.setTimeout(2000, () => { try { req.destroy(); } catch {} res(-2); });
+    req.end();
+  });
+  while (Date.now() - t0 < timeoutMs) {
+    const code = await probe();
+    last = code > 0 ? String(code) : "连不上(" + code + ")";
+    if (code > 0 && code !== 404) return { ok: true, status: code, ms: Date.now() - t0 };
+    await new Promise((r) => setTimeout(r, intervalMs));
+  }
+  // 等不到也不能把学生永远卡住：日志留痕，照旧把地址给他（他刷新一下就好）
+  console.warn("[routes] " + timeoutMs + "ms 内这条子域路由还没生效：" + host + "（最后 " + last + "）");
+  return { ok: false, status: last, ms: Date.now() - t0 };
+}
+
 export function syncRoutes(running) {
   if (!subdomainEnabled || !ROUTES_FILE) return { ok: false, reason: "未启用子域名路由" };
   const entries = running instanceof Map ? [...running].map(([u, i]) => [u, i.port]) : running;
