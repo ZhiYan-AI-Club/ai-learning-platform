@@ -408,7 +408,7 @@ window.__ModuleLoader__.load({
 					api("/api/workspace/projects").then(function (j) { put({ files: (j.projects || []).length }); }).catch(function () { put({ files: 0 }); });
 					api("/api/sessions").then(function (j) { put({ recap: (j || []).filter(function (x) { return x.report; }).length }); }).catch(function () { put({ recap: 0 }); });
 					api("/api/profile").then(function (j) { put({ profile: !!(j && j.report) }); }).catch(function () { put({ profile: false }); });
-					api("/api/usage").then(function (j) { put({ usage: (j && j.total) || 0 }); }).catch(function () { put({ usage: 0 }); });
+					api("/api/usage").then(function (j) { put({ usage: (j && j.total) || 0, usageAt: (j && j.asOf) || 0 }); }).catch(function () { put({ usage: 0, usageAt: 0 }); });
 					return function () { alive = false; };
 				}, []);
 				if (!wide) {   // 侧栏收起时只留一个图标
@@ -431,7 +431,8 @@ window.__ModuleLoader__.load({
 						React.createElement(NavRow, { emoji: "🧭", label: "我的习惯", tip: "你和 AI 是怎么配合的", value: d.profile === null ? "…" : (d.profile ? "已有" : "还没"), onClick: function () { openTab("profile"); } }),
 						React.createElement(NavRow, { emoji: "🏛", label: "项目广场", tip: "同学做过的项目都在这儿；也能把自己的作品发上去", value: "去看看 ›",
 							onClick: function () { window.open(platformBase() + "/community.html", "_blank", "noopener"); } })),
-					React.createElement("div", { style: { color: C.ink2, fontSize: "11.5px", padding: "2px 8px", display: "flex", gap: "6px" } },
+					React.createElement("div", { title: d.usageAt ? ("统计到 " + new Date(Number(d.usageAt)).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) + "（AI 回复消耗的快照）") : "",
+						style: { color: C.ink2, fontSize: "11.5px", padding: "2px 8px", display: "flex", gap: "6px" } },
 						"🔋 用量", React.createElement("b", { style: { marginLeft: "auto", color: C.ink, fontWeight: 600 } }, dash(d.usage, fmtTokens))),
 					React.createElement("div", { style: { color: C.cap, fontSize: "10.5px", lineHeight: 1.6, padding: "2px 8px 0" } },
 						"以后还会有：AI 知识地图 · 教 AI 解决问题 · 做自己的 AI 助手"));
