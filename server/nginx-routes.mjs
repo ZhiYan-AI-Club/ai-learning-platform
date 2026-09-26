@@ -71,7 +71,12 @@ export function renderRoutes(entries) {
   }
   lines.push("}", "");
   // 压缩中转：哪些子域名的实时通道要拐到本机中转（不在名单里的 host 命中 default ""，走原路）
-  if (WS_COMPRESS_USERS.length) {
+  // 名单里写 "*" = 所有人都走（2026-09-26 夜：他确认后全量开）
+  if (WS_COMPRESS_USERS.includes("*")) {
+    lines.push("map $host $mux_compress_target {");
+    lines.push('    default "127.0.0.1:' + WS_COMPRESS_PORT + '";');
+    lines.push("}", "");
+  } else if (WS_COMPRESS_USERS.length) {
     lines.push("map $host $mux_compress_target {");
     lines.push('    default "";');
     for (const username of WS_COMPRESS_USERS) {
