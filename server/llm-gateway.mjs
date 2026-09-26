@@ -240,7 +240,9 @@ export function quotaView(root, user, env = process.env) {
     exhausted: b.exhausted, unlimited: !!b.unlimited, why: b.why,
     usingFree: b.exhausted,   // 用完 → 这一整天的请求都走免费通道
     hint: b.exhausted && !b.unlimited ? "今日额度已用完，已为您切换至免费模型，速度偏慢" : null,
-    resetAt: "明天 0 点（UTC）自动恢复",
+    // 额度按 **UTC 日期**结账（台账文件名就是这个日期，和用量统计同一把尺子），
+    // UTC 0 点 = 北京时间早上 8 点 —— 所以对学生要说"第二天早上 8 点"，说"0 点"他会以为是今晚零点。
+    resetAt: "第二天早上 8 点额度自动恢复",
   };
 }
 
