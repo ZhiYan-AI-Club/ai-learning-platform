@@ -509,6 +509,19 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
         path.basename(src ?? (list[0].rel.split("/")[0] || "我的项目")).replace(/\.(html?|md)$/i, "");
       if (!title) return done(400, { error: "给它起个名字" });
       const type = ["run", "read", "view"].includes(body.type) ? body.type : undefined;
+      // ── 同一个作者 + 同一个作品名 ⇒ 出**新版本**，不再新建（2026-09-26 修）──
+      // 为什么：MCP 工具的说明书一直写着"同一个作品再发一次是发新版本"，
+      // 但这条路径**每次都新建**，于是某位同学连发四次「我们班的生日墙」→ 广场上 4 条重复，
+      // 而且他报的 bug 就是"重复发布变成了新建而不是更新版本"。
+      // 规则取最稳的那个信号：作者自己 + 标题完全相同（隐藏的算新的，别把下架过的又捡回来）。
+      const same = (db.projects ?? []).find((x) => x.author === me.username && x.title === title && !x.hidden);
+      if (same) {
+        try {
+          pushVersion(same, list ? { sourcePaths: list, type } : { sourcePath: src, type }, body.note || "更新", me.username);
+        } catch (e) { return done(400, { error: String(e.message ?? e) }); }
+        saveDb();
+        return done(200, { ok: true, updated: true, project: { ...cardOf(same), url: "/p/" + same.id } });
+      }
       const id = "p-" + (++db.seq).toString(36) + crypto.randomBytes(2).toString("hex");
       const p = { id, author: me.username, authorName: me.displayName ?? me.username,
         title, desc: clampText(body.desc, MAX_DESC), type: type ?? "run", cover: null, entry: "index.html",

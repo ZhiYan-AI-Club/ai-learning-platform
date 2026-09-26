@@ -121,6 +121,12 @@ async function call(name, a = {}) {
       body: { path: String(a.path), title: a.title, desc: a.desc, type: a.type },
     });
     const p = j.project ?? {};
+    // 同一个作品再发一次 = 走"更新已有作品"（server/community.mjs 里按 作者+标题 判定），
+    // 所以这里要把"是更新"说清楚，免得 AI 以为换了个新作品、把旧链接丢掉。
+    if (j.updated) return "更新成功 ✅（还是同一个作品，已经是 v" + (p.version ?? 1) + "）\n" +
+      "  名字：" + (p.title ?? "-") + "\n" +
+      "  网址：/p/" + (p.id ?? "?") + "（和上次一模一样，不用换链接）\n" +
+      "  文件 " + (p.files ?? "?") + " 个　" + (p.bytes ?? 0) + " 字节";
     return "发布成功 ✅\n" +
       "  名字：" + (p.title ?? "-") + "\n" +
       "  网址：/p/" + (p.id ?? "?") + "（完整地址 = 平台网址 + 这串）\n" +
