@@ -27,9 +27,25 @@ import http from "node:http";
 export const DEFAULT_POOL = {
   note: "通道按顺序尝试；只有 enabled!==false 且环境变量里有钥匙的通道才会启用。模型名以各家控制台为准。",
   channels: [
+    // ── 2026-09-27 他拍板：**免费第一顺位给魔搭**（质量优先）──
+    // 理由（tools/free-probe.mjs 实测）：同样的推理题，魔搭 3/3 对、智谱 3/3 错（0.3s 但答错）。
+    // 对学习平台来说，"快 2 秒但答案是错的"比"慢 2 秒但答对"糟得多。
+    // 代价两条，都能自动兜住：① 短问答每题慢 ~2s；② 它每天约 2000 次免费额度，用完 429 → 自动回落智谱。
+    // 上限他定的仍是 **6 万**（"6w 够了"）——不往上抬，避免上游因上下文过长白等一轮再回落付费。
+    { id: "modelscope", kind: "free", label: "魔搭 ModelScope（每日免费额度）", enabled: true,
+      baseURL: "https://api-inference.modelscope.cn/v1", apiKeyEnv: "MODELSCOPE_API_KEY",
+      // 实测（2026-09-26，绑定阿里云+实名后）：模型全部可用（此前 401 要求绑定阿里云），
+      // 但**只有 DeepSeek-V4.1-Flash 真会调工具**（强制 tool_choice=required 也照调）；
+      // 更快的 EA-29B-A4B(360ms)/LongCat-Flash-Lite(378ms) 都拒绝调工具 → agent 用不了。
+      model: "deepseek-ai/DeepSeek-V4.1-Flash",
+      // 2026-09-26 夜：免费通道能扛的上限抬到 6 万（原来 1.2 万）——"大活儿也先走免费"。
+      maxPromptTokens: 60000,
+      applyUrl: "https://modelscope.cn/my/myaccesstoken" },
+    // 智谱：**快的兜底**（原先的免费第一顺位，09-27 让位给魔搭）。
     // 实测（2026-09-26，同一把 key）：glm-4-flash-250414 = 270ms 且支持工具调用；
     // glm-4-flash = 1100ms；glm-4.7-flash 返回 429「访问量过大」（就是"卡"的来源）；
     // glm-5.3-flash / glm-4-air 要余额。选最快的那个。
+    // ⚠️ 它做不来多步推理（实测 3 次全错）——留着是因为快：魔搭额度用完时它顶上，短问答照样能用。
     { id: "zhipu", kind: "free", label: "智谱 GLM-4-Flash（官方免费）",
       baseURL: "https://open.bigmodel.cn/api/paas/v4", apiKeyEnv: "ZHIPU_API_KEY", model: "glm-4-flash-250414",
       // 免费只管**日常小问答**：请求一大就退出参选，自动落到付费兜底（2026-09-26 定）
@@ -51,22 +67,6 @@ export const DEFAULT_POOL = {
     { id: "cerebras", kind: "free", label: "Cerebras（❌ 本环境 403，别用）", enabled: false,
       baseURL: "https://api.cerebras.ai/v1", apiKeyEnv: "CEREBRAS_API_KEY", model: "",
       applyUrl: "https://cloud.cerebras.ai/" },
-    // ✅ 2026-09-26 实测：无需 key 就能列模型（35 个），国内线路稳；有每日免费额度（要实名）。
-    // 模型名从它自己的 /models 里抄的，不是我编的。
-    { id: "modelscope", kind: "free", label: "魔搭 ModelScope（每日免费额度）", enabled: true,
-      baseURL: "https://api-inference.modelscope.cn/v1", apiKeyEnv: "MODELSCOPE_API_KEY",
-      maxPromptTokens: 12000,
-      // 实测（2026-09-26，绑定阿里云+实名后）：模型全部可用（此前 401 要求绑定阿里云），
-      // 但**只有 DeepSeek-V4.1-Flash 真会调工具**（强制 tool_choice=required 也照调）；
-      // 更快的 EA-29B-A4B(360ms)/LongCat-Flash-Lite(378ms) 都拒绝调工具 → agent 用不了。
-      // 它 3.5s 比智谱慢 8 倍，所以定位是**大额度备胎**（每天约 2000 次），不是主泳道。
-      model: "deepseek-ai/DeepSeek-V4.1-Flash",
-      // 2026-09-26 夜按他的决定：**免费通道能扛的上限抬到 6 万**（原来 1.2 万）——
-      // 目标是"大活儿也先走免费"，只有超过 6 万的请求才落到付费兜底。
-      // 为什么抬的是这一条而不是智谱：智谱快（0.3s）但小，适合小问答；魔搭这条是 DeepSeek-V4.1-Flash，
-      // 复杂活儿质量更好（也免费，就是慢些 ~3.5s）→ 大提示词交给它，质量损失最小。
-      maxPromptTokens: 60000,
-      applyUrl: "https://modelscope.cn/my/myaccesstoken" },
     // ⚠️ 2026-09-27 实测（tools/free-probe.mjs，走网关，学生路径）：这条**从免费链路里挪到最后**。
     //   · 它是个"闷头推理"的模型：问"1+1"要烧 650~900 个 reasoning token 才开口，3.6~5s 才出正文；
     //   · max_tokens 给小了（agent 里很常见）→ HTTP 200 但 **content 是空字符串**，
