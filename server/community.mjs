@@ -265,6 +265,90 @@ export function createCommunity({ root, workspaceDirOf, injectStorageShim, safeW
     return { total, each };
   }
 
+
+  // ── 带走：把广场上的作品复制进自己的工作区（2026-09-27 加）──────────────
+  // 这是"广场 → 工作区"之间唯一的一条**写**通道：以前只能自己发布，现在能把别人的作品搬回家改。
+  // **有意留痕迹**（他明确要的"会留下痕迹"），三处：
+  //   ① 搬回去的文件夹里带一份「来源.md」——带走的人自己知道这是从哪来的；
+  //   ② 平台侧一条 append-only 的 imports.jsonl —— 作品被下架了，痕迹也还在；
+  //   ③ 原作品上记一笔 —— 广场显示"被带走 N 次"，名单只有原作者和管理员看得到。
+  // 隐私边界：**次数公开、名单受限**。不带 IP、不带改了什么（那是人家自己电脑上的事）。
+  const IMPORTS_LOG = path.join(DATA, "imports.jsonl");
+  const MAX_IMPORTS = 200;                                  // 只留最近 200 条，别把 db 撑大
+
+  /** 目标文件夹名：用作品名；重名就加序号（**绝不覆盖**学生已有的东西）*/
+  function uniqueDirName(ws, title) {
+    const base = String(title).replace(/[\/\\:*?"<>|]/g, "_").replace(/^\.+/, "").trim().slice(0, 40) || "广场项目";
+    let name = base, i = 2;
+    while (fs.existsSync(path.join(ws, name))) name = base + "-" + i++;
+    return name;
+  }
+
+  /** 把快照目录整棵复制过去（隐藏文件、软链接一律不进，和快照同规矩）*/
+  function copyTree(from, to) {
+    let files = 0, bytes = 0;
+    fs.mkdirSync(to, { recursive: true });
+    for (const name of fs.readdirSync(from)) {
+      if (name.startsWith(".")) continue;
+      const src = path.join(from, name), dst = path.join(to, name);
+      const st = fs.lstatSync(src);
+      if (st.isSymbolicLink()) continue;
+      if (st.isDirectory()) { const r = copyTree(src, dst); files += r.files; bytes += r.bytes; continue; }
+      if (!st.isFile()) continue;
+      fs.copyFileSync(src, dst); files++; bytes += st.size;
+    }
+    return { files, bytes };
+  }
+
+  /** 「来源.md」：人话版出处说明，放在带回的文件夹里 */
+  function sourceNote(me, p, dir) {
+    const d = new Date(), pad = (n) => String(n).padStart(2, "0");
+    const at = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) +
+      " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+    return [
+      "# 来源",
+      "",
+      "这份东西是**从项目广场带回来的**，不是你从零做的。",
+      "",
+      "- 原作品：" + p.title,
+      "- 原作者：" + (p.authorName ?? p.author),
+      "- 版本：v" + p.version,
+      "- 原地址：/p/" + p.id,
+      "- 带回时间：" + at,
+      "- 带回来的人：" + (me.displayName ?? me.username),
+      "",
+      "带回来之后它就是你自己的了，随便改（这个文件夹叫 `" + dir + "`，改名字也不影响）。",
+      "",
+      "说清楚一件事：平台留了记录，**原作者那边能看到这个作品被带走了几次**——",
+      "看不到你改了什么，也看不到你电脑上的东西。",
+      "",
+    ].join("\n");
+  }
+
+  /** 真正干活：复制 + 写来源 + 记两条痕迹 */
+  function importToWorkspace(me, p) {
+    const ws = workspaceDirOf(me);
+    fs.mkdirSync(ws, { recursive: true });
+    const dir = uniqueDirName(ws, p.title);
+    const dest = path.join(ws, dir);
+    // 目标必须钉在自己工作区内（dir 是我们自己拼的，这一步是双保险）
+    const back = path.relative(path.resolve(ws), path.resolve(dest));
+    if (back.startsWith("..") || path.isAbsolute(back)) throw new Error("路径不合法");
+    const { files, bytes } = copyTree(versionDir(p.id, p.version), dest);
+    if (!files) throw new Error("这个项目里没有能带走的文件");
+    fs.writeFileSync(path.join(dest, "来源.md"), sourceNote(me, p, dir), "utf8");
+
+    // 痕迹 ②：append-only；作品下架了，这条也还在
+    const rec = { at: Date.now(), by: me.username, byName: me.displayName ?? me.username,
+      project: p.id, title: p.title, author: p.author, v: p.version, dir, files: files + 1, bytes };
+    try { fs.appendFileSync(IMPORTS_LOG, JSON.stringify(rec) + "\n"); } catch {}
+    // 痕迹 ③：挂在作品上
+    p.imports = [{ by: me.username, name: rec.byName, at: rec.at, v: p.version },
+      ...(p.imports ?? [])].slice(0, MAX_IMPORTS);
+    saveDb();
+    return { dir, files: files + 1, bytes };
+  }
+
   // ── 对外的视图 ──────────────────────────────────────────────────────────
   const coverUrl = (p) => (p.cover ? "/p/" + p.id + "/" + encodeURI(p.cover) : null);
   function cardOf(p) {
@@ -272,6 +356,7 @@ export function createCommunity({ root, workspaceDirOf, injectStorageShim, safeW
              authorName: p.authorName ?? p.author, cover: coverUrl(p), version: p.version,
              publishedAt: p.publishedAt, updatedAt: p.updatedAt, views: p.views, likes: p.likes.length,
              comments: db.comments.filter((c) => c.project === p.id && !c.hidden).length,
+             imports: (p.imports ?? []).length,          // 被带走几次（次数公开）
              files: p.files, bytes: p.bytes, hidden: !!p.hidden };
   }
   function visible(me) {
@@ -334,6 +419,7 @@ ${embed ? "" : `<div class="bar">
   <span class="cap">${esc(p.authorName ?? p.author)} · v${p.version}</span>
   <span class="sp"></span>
   ${isAuthor ? '<a href="/community.html#' + p.id + '">我发布的</a>' : ""}
+  ${isAuthor ? "" : '<button id="take">复制到我的平台</button>'}
   <a href="/community.html">← 回广场</a>
 </div>`}
 ${stage}
@@ -362,6 +448,24 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
       }).catch(function () {});
     }, 120);                                              // 攒一下再发，别每写一个键就一个请求
   });
+})();
+// ── 「复制到我的平台」：把这份作品搬进自己的工作区（能随便改）──
+// 和广场详情页那个按钮走同一个接口；先说清会留什么痕迹再动手。
+(function () {
+  var b = document.getElementById("take"); if (!b) return;
+  b.onclick = async function () {
+    if (!confirm("把《" + ${JSON.stringify(p.title)} + "》复制一份到你的平台里，之后随便你改。\\n\\n会留下记录：原作者能看到这个作品被带走了几次（看不到你改了什么）。\\n\\n继续？")) return;
+    b.disabled = true; b.textContent = "正在搬…";
+    try {
+      var r = await fetch("/api/community/import", { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id: ${JSON.stringify(p.id)} }) });
+      var j = await r.json();
+      if (!r.ok) throw new Error(j.error || String(r.status));
+      b.textContent = "搬好了";
+      alert("搬好了：这份东西现在在你的「我的文件」里，名叫 " + j.dir + "，可以随便改。");
+      location.href = "/files.html";
+    } catch (e) { alert("没搬成：" + e.message); b.disabled = false; b.textContent = "复制到我的平台"; }
+  };
 })();
 <\/script>
 </body></html>`;
@@ -506,6 +610,9 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
         comments: db.comments.filter((c) => c.project === p.id && (!c.hidden || isAdmin(me)))
           .map((c) => ({ ...c, mine: c.author === me.username })),
         isAuthor: p.author === me.username, admin: isAdmin(me),
+        // 痕迹③：次数谁都看得到；**名单只给原作者和管理员**（谁带走了别人的东西，不让全班围观）
+        imports: { count: (p.imports ?? []).length,
+          list: (p.author === me.username || isAdmin(me)) ? (p.imports ?? []).slice(0, 50) : null },
         save: readSave(p.id, me.username), shared: readSave(p.id, "shared"),
       });
     }
@@ -600,6 +707,18 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
       fs.rmSync(path.join(PROJECTS, p.id), { recursive: true, force: true });
       fs.rmSync(path.join(SAVES, p.id), { recursive: true, force: true });
       return done(200, { ok: true, removed: p.id });
+    }
+
+    // ── 复制到我的平台（"带走"）──
+    if (action === "import" && req.method === "POST") {
+      const parsed = await readBody(req);
+      let body = {}; try { body = JSON.parse(parsed.text || "{}"); } catch {}
+      const p = projectOf(body.id);
+      if (!p || (p.hidden && !(isAdmin(me) || p.author === me.username))) return done(404, { error: "没有这个项目" });
+      try {
+        const r = importToWorkspace(me, p);
+        return done(200, { ok: true, ...r, path: r.dir + "/", project: cardOf(p) });
+      } catch (e) { return done(400, { error: String(e.message ?? e) }); }
     }
 
     // ── 点赞 ──
