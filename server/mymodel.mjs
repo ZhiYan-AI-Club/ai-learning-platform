@@ -305,17 +305,20 @@ export function applyPoolModel(dshHome, { baseURL, apiKey, model = "pool" }) {
     "models:",
     "  - id: pool",
     '    name: "省钱模式（小问答走免费，大活儿自动付费）"',
-    // ⚠️ reasoning: true 必须写！dsh 靠它判断"这个模型会思考"：
-    //    没有它 → 界面不显示思考链，而且思考流被丢掉、正文要等全部想完才一次性出现
-    //    （2026-09-26 他反馈"没有思考链 + 正文最后才塞进来"就是这个）。
-    //    dsh 内置的 DeepSeek 元数据里就是 reasoning: true（见 pi-ai 的 deepseek.json）。
-    "    reasoning: true",
+    // ⚠️ 这里**不要**写 reasoning: true —— dsh 的模型条目根本没有这个字段（2026-09-26 踩过）。
+    //    能写进模板块的只有 id/name/contextWindow/maxTokens/input/reasoningEfforts/compat
+    //    （见 dsh-llm-pi-ai/lib/index.js 的 modelFields）。写了也不报错、也不生效 ——
+    //    schemastery 会把未知键原样留着，但 resolveModelReasoning() 只认 reasoningEfforts，
+    //    没有它就去查内置目录、查不到就当"不会思考"。我上一轮就是写了这个字段，白高兴一场。
+    //    真要让它"会思考"，得写 reasoningEfforts（级别→各家的线上取值）；但那会让 dsh 每次请求
+    //    都带上思考参数发给免费通道（智谱/魔搭可能 400 → 网关当"这家不行"换下一家），
+    //    而**思考链本来就能显示**：上游返回的 reasoning_content 会被 pi-ai 原样映射成思考块。
+    //    真正让界面看不见思考链的原因在显示层，见 packages/platform-skin/plugins/skin.mjs。
     "    contextWindow: 1000000",     // 按最宽的那家声明：上下文长了免费通道会拒，
     "    maxTokens: 384000",          // 网关那边会自动换到付费通道，不用学生操心
     "    input: [text]",
     "  - id: pool-paid",
     '    name: "稳快模式（全走付费，不排队）"',
-    "    reasoning: true",
     "    contextWindow: 1000000",
     "    maxTokens: 384000",
     "    input: [text]",
