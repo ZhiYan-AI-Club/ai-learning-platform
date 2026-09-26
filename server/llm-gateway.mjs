@@ -33,10 +33,11 @@ export const DEFAULT_POOL = {
     { id: "zhipu", kind: "free", label: "智谱 GLM-4-Flash（官方免费）",
       baseURL: "https://open.bigmodel.cn/api/paas/v4", apiKeyEnv: "ZHIPU_API_KEY", model: "glm-4-flash-250414",
       applyUrl: "https://open.bigmodel.cn/usercenter/proj-mgmt/apikeys" },
-    // ✅ 实测服务器能到（不带 key 时返回 403"Method doesn't allow unregistered callers"= 可达）；
-    // 学生本机连不上 Google，但**调用是服务器发起的**，所以只要有 key 就能用。
-    // 模型名留空：等拿到 key 用 tools/pool-bench.mjs 列它自己的模型列表来填（不猜名字）。
-    { id: "gemini", kind: "free", label: "Google Gemini（免费层）", enabled: true,
+    // ❌ 2026-09-26 实测（带真 key 发请求）：400 "User location is not supported for the API use."
+    // —— **香港不在 Gemini 支持的地区里**。未带 key 时它回 403，看着像"可达"，其实不行：
+    // 判断"能不能用"**必须用真 key 发一次真请求**（这次就是只看了未带 key 的响应，害我推荐错了两次）。
+    // 要想用它，只能给服务器挂一个"支持地区"的出口（本机代理帮不上，调用是服务器发起的）。
+    { id: "gemini", kind: "free", label: "Google Gemini（❌ 不支持本地区，别用）", enabled: false,
       baseURL: "https://generativelanguage.googleapis.com/v1beta/openai", apiKeyEnv: "GEMINI_API_KEY", model: "",
       applyUrl: "https://aistudio.google.com/apikey" },
     // ❌ 2026-09-26 实测：api.groq.com / console.groq.com 对本机与服务器**都返回 403 Forbidden**
