@@ -48,6 +48,7 @@
   <header>
     <span class="brand">AI 学习平台 · <b>我的文件</b></span>
     <span class="sp"></span>
+    <a class="btn" id="dlAll" href="/api/workspace/download" download>全部打包带走</a>
     <a class="btn" href="/">回首页</a>
   </header>
 
@@ -63,7 +64,8 @@
   <div class="note">
     <b>两个小提醒</b><br>
     ① 想改东西、或者让 AI 帮你干活，去<a href="/">工作台</a>里说一句就行 —— 不用在这里操作。<br>
-    ② <b>程序文件（.exe / .zip / 安装包）AI 读不了</b>：它只能看文本和图片。要它帮你排查问题，传<b>日志文本</b>或<b>截图</b>比传程序本身有用得多，也快得多。
+    ② <b>程序文件（.exe / .zip / 安装包）AI 读不了</b>：它只能看文本和图片。要它帮你排查问题，传<b>日志文本</b>或<b>截图</b>比传程序本身有用得多，也快得多。<br>
+    ③ 想<b>把东西带走</b>（拿回家、交作业、发给同学）：点右上角「全部打包带走」，或者某个文件夹那行的「打包下载」—— 会给你一个 zip，解开就是原来的文件夹结构。
   </div>
 
   <div id="tree"></div>
@@ -116,6 +118,13 @@ function render(files) {
     head.className = "fhead";
     head.innerHTML = '<span>📁</span><span class="name">' + esc(top === "" ? "（根目录）" : top) + '</span>' +
       '<span class="meta">' + files_.length + ' 个文件 · ' + fmtSize(bytes) + '</span>';
+    // 整个文件夹一次打包（根目录那组就是"整个工作区"，后端不带 path 时也是这个意思）
+    const dlDir = document.createElement("a");
+    dlDir.className = "btn"; dlDir.textContent = "打包下载"; dlDir.setAttribute("download", "");
+    dlDir.href = "/api/workspace/download" + (top ? "?path=" + encodeURIComponent(top) : "");
+    dlDir.title = "把这个文件夹里的东西打成一个 zip";
+    dlDir.onclick = (e) => e.stopPropagation();     // 别顺手把文件夹折叠/展开了
+    head.appendChild(dlDir);
     head.onclick = () => box.classList.toggle("open");
     box.appendChild(head);
 

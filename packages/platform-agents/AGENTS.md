@@ -103,13 +103,15 @@ curl -s -H "Authorization: Bearer $TOKEN" http://43.128.43.12.sslip.io/api/works
 
 | 想知道什么 | 敲这条 | 大概花多少 |
 |---|---|---|
-| 东西都在哪、哪个文件最肥 | `repomix --no-files --stdout` | 几百 token（很便宜，先敲它） |
+| 东西都在哪（目录树） | `repomix --no-files --no-file-summary --stdout` | 几十~几百字节（最省，先敲它） |
+| 哪个文件最"肥"（每个文件多少 token） | `repomix --no-files --token-count-tree 500 -o /tmp/map.xml`（看控制台里那份 Token Count Tree） | 几百 token |
 | 结构长什么样（有哪些类/函数） | `repomix --compress --stdout` | 比整篇读省一半以上，先想一下再敲 |
 | 某个文件/某一段到底怎么写的 | 直接用 `read`（配合 `offset`/`limit` 只读那一段） | 按需 |
 
 - `--compress` 是用**语法树**把实现细节去掉、只留类/函数/接口 —— 所以它是"看骨架"，不是"看全文"。
+- `--no-file-summary` 很关键：不加的话开头会有一大段英文说明，白花 token。
 - **只有几个文件的小项目别用**：绕一圈反而更贵，直接 read 就行。
-- 它**只读不动**：不会改他的文件。输出**别写进他的工作区**（那是给他看作品的地方）。
+- 它**只读不动**：不会改他的文件。输出**别写进他的工作区**（那是给他看作品的地方；要落文件就落 `/tmp`）。
 - 想看全部选项：`repomix --help`。
 
 ## 边界与节奏

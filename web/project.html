@@ -24,7 +24,10 @@
   .f:hover{border-color:var(--pui-line-strong)}
   .f.on{border-color:var(--pui-accent)}
   .f .n{font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .f .m{color:var(--pui-caption);font-size:12px;margin-top:3px}
+  .f .m{color:var(--pui-caption);font-size:12px;margin-top:3px;display:flex;gap:8px;align-items:center}
+  /* 每张卡片上的「下载」：点它只下载，不触发卡片本身的"打开预览"（下面 stopPropagation 兜住） */
+  .f .dl{color:var(--pui-ink-3);text-decoration:none;border-bottom:1px solid var(--pui-line-strong);margin-left:auto}
+  .f .dl:hover{color:var(--pui-accent);border-color:var(--pui-accent)}
   .stage{background:var(--pui-bg-raised);border:1px solid var(--pui-line);border-radius:14px;padding:14px;min-height:220px}
   .stage img{max-width:100%;border-radius:10px;display:block}
   .stage iframe{width:100%;height:min(62vh,560px);border:0;background:#fff;border-radius:10px}
@@ -53,6 +56,7 @@
   <span class="cap" id="meta"></span>
   <span class="sp"></span>
   <a class="btn" href="/">← 回首页</a>
+  <a class="btn" id="dlAll" download>整个项目打包带走</a>
   <button class="btn" id="toWs">去工作台改</button>
 </header>
 
@@ -83,6 +87,11 @@ const FILE_KIND = (n) => {
 };
 let cur = null;
 
+// 「整个项目打包带走」：后端把文件夹（或整个工作区）打成一个 zip 发下来 ——
+// 一个多文件项目不用再一个一个点下载（2026-09-27 加）。
+$("#dlAll").href = "/api/workspace/download" + (folder ? "?path=" + encodeURIComponent(folder.replace(/\/?$/, "")) : "");
+$("#dlAll").textContent = folder ? "整个项目打包带走" : "全部打包带走";
+
 (async function () {
   $("#title").textContent = folder || "我的文件";
   try {
@@ -94,9 +103,12 @@ let cur = null;
     $("#files").innerHTML = inside.map((f) => {
       const short = folder && f.name.includes("/") ? f.name.slice(f.name.indexOf("/") + 1) : f.name;
       return '<div class="f" data-p="' + esc(f.name) + '"><div class="n">' + esc(short) + "</div>" +
-        '<div class="m">' + fmt(f.size) + " · " + FILE_KIND(f.name) + "</div></div>";
+        '<div class="m">' + fmt(f.size) + " · " + FILE_KIND(f.name) + "</div>" +
+        // 单个文件直接下载原图/原件：不想"先打开看一眼再存"，就想右键存下来
+        '<a class="dl" href="' + raw(f.name) + '" download title="下载这个文件">下载</a></div>';
     }).join("");
     $("#files").onclick = (e) => {
+      if (e.target.closest(".dl")) return;   // 点的是「下载」→ 让它走自己的下载，别顺手把预览也打开
       const el = e.target.closest(".f"); if (!el) return;
       [...$("#files").children].forEach((x) => x.classList.toggle("on", x === el));
       openFile(el.dataset.p);
