@@ -224,6 +224,26 @@ export function strongBudget(root, user, env = process.env) {
   };
 }
 
+/**
+ * 给学生看的那一份额度视图（`GET /api/quota` 回的就是它）。
+ * 为什么把这段从 app.mjs 挪出来：学生真正看到的那句话（`hint`）要能被单测**逐字**验住 ——
+ * 放在 app.mjs 里就得把整个平台拉起来才测得到，那不叫测。
+ * 规矩：只回**自己的**数，不排名、不比较；拿不到就回 null，宁可少说也不瞎说。
+ */
+export function quotaView(root, user, env = process.env) {
+  const b = strongBudget(root, user, env);
+  const day = new Date().toISOString().slice(0, 10);
+  return {
+    day,
+    tokensToday: b.spentTokens, capTokens: b.capTokens, leftTokens: b.leftTokens,
+    capUSD: b.capUSD || null, spentUSD: Number(b.spentUSD.toFixed(6)), leftUSD: b.leftUSD,
+    exhausted: b.exhausted, unlimited: !!b.unlimited, why: b.why,
+    usingFree: b.exhausted,   // 用完 → 这一整天的请求都走免费通道
+    hint: b.exhausted && !b.unlimited ? "今日额度已用完，已为您切换至免费模型，速度偏慢" : null,
+    resetAt: "明天 0 点（UTC）自动恢复",
+  };
+}
+
 /** 从一次响应/一个 SSE 片段里把 usage 抽出来（各家字段略有差异，都兜住）*/
 export function usageFrom(j) {
   const u = j?.usage;

@@ -12,7 +12,7 @@ import { decodeFrames, parseEvents } from "../tools/dsh-session-export.mjs";
 import { ensureSecret, loadUsers, saveUsers, findUser, nameTaken, verifyPassword, signSession, verifySession, publicUser, hashPassword } from "./auth.mjs";
 import { consumeInvite, loadInvites, saveInvites, newCode, findInvite } from "./invites.mjs";
 import { applyUserModel, clearUserModel, readUserModel, publicProviders, applyPoolModel, readPoolModel } from "./mymodel.mjs";
-import { startLlmGateway, strongBudget } from "./llm-gateway.mjs";
+import { startLlmGateway, quotaView } from "./llm-gateway.mjs";
 import { poolView } from "./pool-view.mjs";
 import { groupProjects } from "./projects.mjs";
 import { start as startInstance, stop as stopInstance, isAlive, adoptOrReap, reapOrphans, forgetInstance, refreshDockerAlive, containerAlive, runnerInfo, runnerFor, ensureBridges, INSTANCES_ROOT, paths as instancePaths } from "./instances.mjs";
@@ -737,17 +737,7 @@ const server = http.createServer(async (req, res) => {
     //    为什么要有这个接口：降级是网关里悄悄发生的，学生只会觉得"怎么突然变笨变慢" ——
     //    这里把原因和预期告诉他，比让他自己猜好。
     if (url.pathname === "/api/quota") {
-      const b = strongBudget(ROOT, me.username);
-      const day = new Date().toISOString().slice(0, 10);
-      return json(res, 200, {
-        day,
-        tokensToday: b.spentTokens, capTokens: b.capTokens, leftTokens: b.leftTokens,
-        capUSD: b.capUSD || null, spentUSD: Number(b.spentUSD.toFixed(6)), leftUSD: b.leftUSD,
-        exhausted: b.exhausted, unlimited: !!b.unlimited, why: b.why,
-        usingFree: b.exhausted,   // 用完 → 这一整天的请求都走免费通道
-        hint: b.exhausted && !b.unlimited ? "今日额度已用完，已为您切换至免费模型，速度偏慢" : null,
-        resetAt: "明天 0 点（UTC）自动恢复",
-      });
+      return json(res, 200, quotaView(ROOT, me.username));
     }
 
     // ── 学生自带模型：钥匙长期只在**他自己的浏览器**里，平台只在"工作台开着的时候"搬运 ──
