@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>项目 · 零基础 AI 学习平台</title>
+<link rel="stylesheet" href="/theme.css">
+<style>
+  /* 颜色全部走设计系统 web/theme.css */
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--pui-bg);color:var(--pui-ink);font:15px/1.75 var(--pui-font)}
+  header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;padding:12px 18px;
+    border-bottom:1px solid var(--pui-line);background:var(--pui-card)}
+  header .t{font-weight:600;font-size:15px}
+  header .sp{flex:1}
+  a,button{font:inherit}
+  .btn{background:transparent;border:1px solid var(--pui-line-strong);color:var(--pui-ink-2);
+    border-radius:9px;padding:6px 12px;cursor:pointer;text-decoration:none;font-size:13px}
+  .btn.primary{background:var(--pui-accent-fill);color:var(--pui-on-accent);border:0}
+  .wrap{max-width:960px;margin:0 auto;padding:18px}
+  .cap{color:var(--pui-caption);font-size:12.5px}
+  .files{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin:12px 0 18px}
+  .f{background:var(--pui-card);border:1px solid var(--pui-line);border-radius:12px;padding:11px 13px;cursor:pointer}
+  .f:hover{border-color:var(--pui-line-strong)}
+  .f.on{border-color:var(--pui-accent)}
+  .f .n{font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .f .m{color:var(--pui-caption);font-size:12px;margin-top:3px}
+  .stage{background:var(--pui-bg-raised);border:1px solid var(--pui-line);border-radius:14px;padding:14px;min-height:220px}
+  .stage img{max-width:100%;border-radius:10px;display:block}
+  .stage iframe{width:100%;height:min(62vh,560px);border:0;background:#fff;border-radius:10px}
+  textarea{width:100%;min-height:min(58vh,520px);background:var(--pui-code);color:var(--pui-ink);
+    border:1px solid var(--pui-line);border-radius:10px;padding:12px;font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;resize:vertical}
+  pre.code{background:var(--pui-code);border:1px solid var(--pui-line);border-radius:10px;padding:12px;
+    overflow:auto;font:13px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace}
+  .md{max-width:66ch;margin:0 auto;font-size:15.5px;line-height:1.85}
+  .md h1{font-size:22px}.md h2{font-size:18px;margin-top:1.4em;border-bottom:1px solid var(--pui-line);padding-bottom:.2em}
+  .md code{background:var(--pui-code);border:1px solid var(--pui-line);border-radius:5px;padding:1px 5px;font-size:13px}
+  .md pre{background:var(--pui-code);border:1px solid var(--pui-line);border-radius:10px;padding:12px;overflow:auto}
+  .md pre code{border:0;background:transparent;padding:0}
+  .md blockquote{margin:1em 0;padding-left:14px;border-left:3px solid var(--pui-accent);color:var(--pui-ink-2)}
+  .md table{border-collapse:collapse;width:100%;font-size:14px}
+  .md th,.md td{border:1px solid var(--pui-line);padding:6px 10px;text-align:left}
+  .md img{max-width:100%;border-radius:10px}
+  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--pui-card-on);
+    border:1px solid var(--pui-line-strong);border-radius:99px;padding:8px 18px;font-size:13.5px;opacity:0;transition:.2s;z-index:9}
+  .toast.on{opacity:1}
+  .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<header>
+  <span class="t" id="title">项目</span>
+  <span class="cap" id="meta"></span>
+  <span class="sp"></span>
+  <a class="btn" href="/">← 回首页</a>
+  <button class="btn" id="toWs">去工作台改</button>
+</header>
+
+<div class="wrap">
+  <p class="cap" style="margin:0 0 4px">点文件就能看：网页当场跑、图片直接显示、笔记排版、代码高亮。文本文件还能当场改。</p>
+  <p class="cap" id="askAI" style="margin:0 0 14px;display:none"></p>
+  <div class="files" id="files"><div class="cap">读取中…</div></div>
+  <div class="stage" id="stage"><div class="cap">上面挑一个文件</div></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="/vendor/marked.umd.js"></script>
+<script src="/vendor/purify.min.js"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const toast = (m) => { const t = $("#toast"); t.textContent = m; t.classList.add("on"); setTimeout(() => t.classList.remove("on"), 1800); };
+const fmt = (b) => (b < 1024 ? b + " B" : b < 1048576 ? (b / 1024).toFixed(1) + " KB" : (b / 1048576).toFixed(1) + " MB");
+const raw = (p) => "/api/workspace/raw?path=" + encodeURIComponent(p);
+const folder = new URLSearchParams(location.search).get("path") || "";
+const FILE_KIND = (n) => {
+  const e = (n.split(".").pop() || "").toLowerCase();
+  if (["html", "htm"].includes(e)) return "html";
+  if (["png", "jpg", "jpeg", "gif", "webp", "svg", "avif", "bmp", "ico"].includes(e)) return "image";
+  if (["md", "markdown"].includes(e)) return "md";
+  if (["js", "mjs", "py", "css", "json", "txt", "csv", "yml", "yaml", "sh", "ts", "c", "cpp", "java"].includes(e)) return "code";
+  return "other";
+};
+let cur = null;
+
+(async function () {
+  $("#title").textContent = folder || "我的文件";
+  try {
+    const j = await (await fetch("/api/workspace/files", { cache: "no-store" })).json();
+    const all = (j.files || []).filter((f) => !f.dir);
+    const inside = folder ? all.filter((f) => f.name.startsWith(folder.replace(/\/?$/, "/"))) : all.filter((f) => !f.name.includes("/"));
+    $("#meta").textContent = inside.length + " 个文件";
+    if (!inside.length) { $("#files").innerHTML = '<div class="cap">这个项目里还没有文件。</div>'; return; }
+    $("#files").innerHTML = inside.map((f) => {
+      const short = folder && f.name.includes("/") ? f.name.slice(f.name.indexOf("/") + 1) : f.name;
+      return '<div class="f" data-p="' + esc(f.name) + '"><div class="n">' + esc(short) + "</div>" +
+        '<div class="m">' + fmt(f.size) + " · " + FILE_KIND(f.name) + "</div></div>";
+    }).join("");
+    $("#files").onclick = (e) => {
+      const el = e.target.closest(".f"); if (!el) return;
+      [...$("#files").children].forEach((x) => x.classList.toggle("on", x === el));
+      openFile(el.dataset.p);
+    };
+  } catch (e) { $("#files").innerHTML = '<div class="cap">读取失败：' + esc(e.message) + "</div>"; }
+
+  // 「让 AI 改」：把路径给他，让他去工作台里说一句（工作台外只负责指路）
+  if (folder) {
+    const hint = "让 AI 改一下 " + folder + "/ —— 它对这块最熟。";
+    $("#askAI").style.display = "";
+    $("#askAI").innerHTML = "要改代码/加功能：点右上「去工作台改」，跟 AI 说：「" + esc(hint) + "」";
+  }
+})();
+
+function openFile(p) {
+  cur = p;
+  const k = FILE_KIND(p);
+  const st = $("#stage");
+  if (k === "image") { st.innerHTML = '<img src="' + raw(p) + '" alt="">'; return; }
+  if (k === "html") { st.innerHTML = '<iframe sandbox="allow-scripts allow-popups allow-forms allow-modals" referrerpolicy="no-referrer" src="' + raw(p) + '"></iframe>'; return; }
+  st.innerHTML = '<div class="cap">读取中…</div>';
+  fetch("/api/workspace/file?path=" + encodeURIComponent(p), { cache: "no-store" }).then((r) => r.json()).then((d) => {
+    if (d.error) { st.innerHTML = '<div class="cap">' + esc(d.error) + "</div>"; return; }
+    if (d.kind === "markdown") { st.innerHTML = '<article class="md">' + DOMPurify.sanitize(marked.parse(String(d.text || ""))) + "</article>"; return; }
+    if (d.tooBig) { st.innerHTML = '<div class="cap">文件太大（>1MB），请点上面「去工作台改」或下载看。</div>'; return; }
+    if (d.text == null) { st.innerHTML = '<div class="cap">这个类型不能在这里看（二进制）。</div>'; return; }
+    // 文本/代码：能看也能改
+    const editable = ["md", "markdown", "txt", "html", "htm", "css", "js", "mjs", "json", "py", "csv", "yml", "yaml", "svg", "sh", "ts", "c", "cpp", "java"]
+      .includes((p.split(".").pop() || "").toLowerCase());
+    st.innerHTML = (editable
+      ? '<div class="row" style="margin-bottom:8px"><button class="btn primary" id="save">保存</button>'
+        + '<span class="cap">改完点保存，直接写回你的工作区（也能在工作台里继续改）</span></div>'
+        + '<textarea id="ta" spellcheck="false"></textarea>'
+      : '<pre class="code"></pre>');
+    const box = $("#ta") || st.querySelector("pre.code");
+    box.value !== undefined ? (box.value = String(d.text ?? "")) : (box.textContent = String(d.text ?? ""));
+    if (editable) {
+      $("#save").onclick = async () => {
+        const r = await fetch("/api/workspace/save", { method: "POST", headers: { "content-type": "application/json" },
+          body: JSON.stringify({ path: p, text: $("#ta").value }) });
+        const j = await r.json().catch(() => ({}));
+        toast(r.ok ? "保存好了" : ("没保存成：" + (j.error || r.status)));
+      };
+    }
+  }).catch((e) => { st.innerHTML = '<div class="cap">读取失败：' + esc(e.message) + "</div>"; });
+}
+$("#toWs").onclick = async () => {                       // 起工作台（已在跑就直接过去），并带上文件夹名提示
+  const b = $("#toWs"); b.textContent = "正在打开…（5–12 秒）";
+  try {
+    const r = await fetch("/api/instance/start", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" });
+    const j = await r.json();
+    if (j && j.url) { location.href = j.url; return; }
+    toast(j && j.error ? j.error : "起不来，回首页试试");
+  } catch (e) { toast("打不开：" + e.message); }
+  b.textContent = "去工作台改";
+};
+</script>
+</body>
+</html>

@@ -478,7 +478,7 @@ $("#loginForm").onsubmit = async (e) => {
     sec.style.display = "";
     box.innerHTML = tidy.map(function (p) {
       var pub = "/community.html?publish=" + encodeURIComponent(p.name + "/");
-      return '<div class="card" data-open="1">' +
+      return '<div class="card" data-open="1" data-path="' + esc(p.name) + '">' +
         '<div class="t">📦 ' + esc(p.name) + "</div>" +
         '<div class="d">' + p.count + " 个文件 · " + fmt(p.bytes) + " · " + when(p.newest) + "</div>" +
         '<div style="margin-top:10px;display:flex;gap:8px;align-items:center">' +
@@ -494,7 +494,11 @@ $("#loginForm").onsubmit = async (e) => {
         "）—— 在工作台里说一句「按项目整理进文件夹」，它们就会变成上面的卡片。";
     }
     box.addEventListener("click", function (e) {
-      if (e.target.closest("[data-act=open]")) { var b = document.getElementById("openWs"); if (b) b.click(); }
+      var card = e.target.closest("[data-path]");
+      if (!card) return;
+      if (e.target.closest("[data-act=open]")) { var b = document.getElementById("openWs"); if (b) b.click(); return; }
+      if (e.target.tagName === "A") return;                       // 「发布到广场」让它自己跳
+      location.href = "/project.html?path=" + encodeURIComponent(card.dataset.path + "/");
     });
   } catch (e) { /* 首页不该因为这块坏了整页 */ }
 })();
