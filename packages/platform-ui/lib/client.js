@@ -85,6 +85,12 @@ window.__ModuleLoader__.load({
 			if (n >= 1024) return (n / 1024).toFixed(1) + " KB";
 			return n + " B";
 		}
+		/** 中文里「万」比「M」好懂：额度这种大数（1000 万）就该按 1000 万说 */
+		function fmtWan(n) {
+			n = Number(n || 0);
+			if (n >= 10000) return Math.round(n / 10000) + " 万";
+			return String(n);
+		}
 		function short(md, n) {
 			var t = String(md || "").replace(/[#*>`\-|]/g, " ").replace(/\s+/g, " ").trim();
 			return t.length > n ? t.slice(0, n) + "…" : t;
@@ -592,7 +598,7 @@ window.__ModuleLoader__.load({
 						type: "button", className: "pui-btn pui-btn--ghost", onClick: ack,
 					}, "知道了")),
 				React.createElement("div", { style: { marginTop: "4px" } },
-					"今天你已经在「强模型」上用了 " + fmtTokens(q.tokensToday) + " token（每天 " + fmtTokens(q.capTokens) +
+					"今天你已经在「强模型」上用了 " + fmtWan(q.tokensToday) + " token（每天 " + fmtWan(q.capTokens) +
 					"）。接下来这一整天都走免费模型：能干活，但想得慢一些、复杂活容易出错。" +
 					" 想省着点用，可以把模型切成「省钱模式」；" + (q.resetAt || "明天 0 点（UTC）自动恢复") + "，额度就回来了。"));
 		}
