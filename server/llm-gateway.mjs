@@ -156,6 +156,46 @@ export function costOf(model, { hit = 0, miss = 0, out = 0 }, prices) {
   return Number(((hit * p.hit + miss * p.miss + out * p.out) / 1e6).toFixed(6));
 }
 
+/**
+ * ── 学生「强模型限额」（2026-09-27 加，他：「给学生做强模型限额吧」）──
+ * 目的：免费通道不限（那是零成本的），但**花钱的强模型给每人每天一个小额度** ——
+ * 真有难题能顶一下，又不会一不小心把余额烧穿。
+ * 额度用完不是"报错"，而是**降级**：大提示词也硬走免费通道（慢、糙，但不断活、不花钱）。
+ * 后期学校有经费 / 自己搭了推理机：换 key、加通道、把 PLATFORM_STRONG_DAILY_USD 调大即可 —— 代码不用动。
+ *   PLATFORM_STRONG_DAILY_USD   每人每天允许花在付费通道上的美元（默认 0.15；设 0 = 完全禁止付费）
+ *   PLATFORM_STRONG_NO_LIMIT    不受限的账号（逗号分隔，比如管理员自己）
+ */
+export function paidSpentToday(root, user) {
+  try {
+    const day = new Date().toISOString().slice(0, 10);
+    return Number(paidSpend(root, user, day).toFixed(6));
+  } catch { return 0; }
+}
+const spendCache = new Map();   // key: 文件路径 → { mtimeMs, cost }
+function paidSpend(root, user, day) {
+  const f = path.join(root, "data", "usage", user, day + ".jsonl");
+  let st; try { st = fs.statSync(f); } catch { return 0; }
+  const hit = spendCache.get(f);
+  if (hit && hit.mtimeMs === st.mtimeMs) return hit.cost;   // 同一秒内的多次请求不用重读（高频时不烧 CPU）
+  let cost = 0;
+  try {
+    for (const line of fs.readFileSync(f, "utf8").split("\n")) {
+      if (!line) continue;
+      try { const r = JSON.parse(line); if (r.cost > 0) cost += r.cost; } catch {}
+    }
+  } catch { return 0; }
+  spendCache.set(f, { mtimeMs: st.mtimeMs, cost });
+  return cost;
+}
+/** 某人今天的强模型额度状态 */
+export function strongBudget(root, user, env = process.env) {
+  const cap = Number(env.PLATFORM_STRONG_DAILY_USD ?? 0.15);
+  const noLimit = String(env.PLATFORM_STRONG_NO_LIMIT ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+  if (noLimit.includes(String(user).toLowerCase())) return { cap, spent: paidSpentToday(root, user), left: null, exhausted: false, unlimited: true };
+  const spent = paidSpentToday(root, user);
+  return { cap, spent, left: Number(Math.max(0, cap - spent).toFixed(6)), exhausted: spent >= cap };
+}
+
 /** 从一次响应/一个 SSE 片段里把 usage 抽出来（各家字段略有差异，都兜住）*/
 export function usageFrom(j) {
   const u = j?.usage;
@@ -200,6 +240,8 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
           why: c.enabled === false ? "配置里关着" : (!c.model ? "还没填模型名" : (!keyOf(root, c) ? "没有钥匙（环境变量 " + c.apiKeyEnv + " 或 data/platform/llm-keys.json 的 " + c.id + "）" : "可用")),
         })),
         live: live.map((c) => c.id), routes: pool.routes, file: pool.file,
+        strongQuota: (() => { const b = strongBudget(root, user); return { capUSD: b.cap, spentTodayUSD: b.spent, leftUSD: b.left,
+          unlimited: !!b.unlimited, note: "免费通道不限；付费的「强模型」每人每天这个额度，用完自动降级走免费" }; })(),
       }, null, 2));
       return;
     }
@@ -225,10 +267,33 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
     // 免费通道设了 maxPromptTokens（默认只管日常小问答），请求一大就自动落到付费兜底。
     // 为什么这样：免费小模型在长上下文 + 工具链里既慢又会"闷头推理不出正文"（实测过）。
     const estPromptTokens = Math.round(JSON.stringify(body.messages ?? body.prompt ?? "").length / 3);
-    const fit = chain.filter((c) => !c.maxPromptTokens || estPromptTokens <= c.maxPromptTokens);
-    if (fit.length && fit.length < chain.length) {
-      log("[pool] 请求约 " + estPromptTokens + " tokens → 免费通道扛不住，只用：" + fit.map((c) => c.id).join(","));
-      chain = fit;
+    // ── 强模型限额（2026-09-27）：额度用完 → 只用免费通道，而且**不再按 maxPromptTokens 剔除** ──
+    // 为什么这样降级：报错会把学生这一轮直接掐断；硬走免费虽然慢/糙，但活能干完，而且一分钱不花。
+    let quotaNote = null;
+    const budget = strongBudget(root, user);
+    if (budget.exhausted) {
+      const free = chain.filter((c) => c.kind === "free");
+      log("[pool] " + user + " 今日强模型额度已用完（$" + budget.spent + " / $" + budget.cap + "）→ 只用免费通道" +
+        (free.length ? "：" + free.map((c) => c.id).join(",") : "（但免费通道这会儿没有可用的）"));
+      if (!free.length) {
+        appendLedger(root, user, { at: Date.now(), user, asked, channel: null, status: 0, ms: Date.now() - t0,
+          estPromptTokens, error: "strong-quota-exhausted-and-no-free-lane" });
+        res.writeHead(503, { "content-type": "application/json; charset=utf-8" })
+          .end(JSON.stringify({
+            error: "今天的强模型额度已经用完了（免费通道这会儿也不可用）。明天额度会自动重置；" +
+              "现在要跑大活的话，可以在工作台里把模型切到「省钱模式」再试，或者找我临时加额度。",
+            strongQuota: { capUSD: budget.cap, spentUSD: budget.spent, resetAt: "明天 0 点（UTC）" },
+          }, null, 2));
+        return;
+      }
+      chain = free;
+      quotaNote = "强模型额度已用完 → 降级走免费通道（今日已花 $" + budget.spent + " / $" + budget.cap + "）";
+    } else {
+      const fit = chain.filter((c) => !c.maxPromptTokens || estPromptTokens <= c.maxPromptTokens);
+      if (fit.length && fit.length < chain.length) {
+        log("[pool] 请求约 " + estPromptTokens + " tokens → 免费通道扛不住，只用：" + fit.map((c) => c.id).join(","));
+        chain = fit;
+      }
     }
     if (!chain.length) {
       res.writeHead(503, { "content-type": "application/json; charset=utf-8" })
@@ -270,6 +335,8 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
         headers["x-pool-channel"] = ch.id;
         if (i > 0) headers["x-pool-fallback"] = chain.slice(0, i).map((c) => c.id).join(",");
         if (body.tool_choice === "required" && ch.noToolChoiceRequired) headers["x-pool-note"] = "tool_choice-degraded";
+        if (!budget.unlimited) headers["x-pool-strong-left"] = String(budget.left);     // 今天还能花多少（美元）
+        if (quotaNote) headers["x-pool-note"] = (headers["x-pool-note"] ? headers["x-pool-note"] + "," : "") + "strong-quota-exhausted";
         res.writeHead(r.status, headers);
 
         let u = null;
@@ -303,7 +370,9 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
           points: u ? pointsOf(ch.model, u, pool.prices) : null,
           cost: u ? costOf(ch.model, u, pool.prices) : null,
           fellBackFrom: i > 0 ? chain.slice(0, i).map((c) => c.id) : null,
-          note: body.tool_choice === "required" && ch.noToolChoiceRequired ? "tool_choice 降级为 auto（这家不支持 required）" : null,
+          note: [quotaNote,
+            body.tool_choice === "required" && ch.noToolChoiceRequired ? "tool_choice 降级为 auto（这家不支持 required）" : null,
+          ].filter(Boolean).join("；") || null,
         });
         return;
       } catch (e) {
