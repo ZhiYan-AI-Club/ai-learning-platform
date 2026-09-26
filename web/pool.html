@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="build" content="2026-09-26a">
+<title>模型池 · 全平台</title>
+<style>
+  /* 颜色不在这里定义：见设计系统 web/theme.css */
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--pui-bg);color:var(--pui-ink);line-height:1.7;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  a{color:var(--pui-accent)}
+  .shell{max-width:1100px;margin:0 auto;padding:0 20px 80px}
+  header{display:flex;align-items:center;gap:14px;padding:18px 0;border-bottom:1px solid var(--pui-line);margin-bottom:26px}
+  .brand{font-size:13.5px;letter-spacing:.1em;color:var(--pui-ink-3)}
+  .brand b{color:var(--pui-ink);font-weight:500}
+  header .sp{flex:1}
+  .lnk{font-size:13.5px;color:var(--pui-ink-3);text-decoration:none;background:none;border:0;cursor:pointer;font-family:inherit}
+  .lnk:hover{color:var(--pui-ink)}
+  h1{font-size:26px;font-weight:300;margin:0 0 6px}
+  h1 b{font-weight:600}
+  .lede{color:var(--pui-ink-3);font-size:14px;margin:0 0 4px}
+  .sec-t{font-size:12px;letter-spacing:.16em;color:var(--pui-caption);text-transform:uppercase;margin:34px 0 12px}
+  .card{background:var(--pui-card);border:1px solid var(--pui-line);border-radius:14px;padding:16px 18px}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+  .num{display:flex;flex-direction:column;gap:2px;min-width:104px}
+  .num .k{font-size:12px;color:var(--pui-caption)}
+  .num .v{font-size:20px;font-weight:600}
+  .ch{background:var(--pui-card);border:1px solid var(--pui-line);border-radius:14px;padding:14px 16px}
+  .ch.on{border-color:var(--pui-accent);box-shadow:0 0 0 3px rgba(91,140,255,.1)}
+  .ch.off{opacity:.72}
+  .ch .t{display:flex;align-items:center;gap:8px;font-size:14.5px;font-weight:600}
+  .dot{width:9px;height:9px;border-radius:50%;background:var(--pui-ok);flex:0 0 auto}
+  .dot.no{background:var(--pui-caption)}
+  .tag{font-size:11.5px;border:1px solid var(--pui-line-strong);border-radius:999px;padding:0 8px;color:var(--pui-ink-3)}
+  .tag.free{border-color:var(--pui-ok);color:var(--pui-ok)}
+  .ch .m{font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--pui-ink-3);margin:6px 0 8px;word-break:break-all}
+  .ch .s{font-size:13px;color:var(--pui-ink-2)}
+  .ch .why{font-size:12.5px;color:var(--pui-warn);margin-top:6px}
+  table{width:100%;border-collapse:collapse;border:1px solid var(--pui-line);border-radius:12px;overflow:hidden}
+  th,td{text-align:left;padding:8px 11px;border-bottom:1px solid var(--pui-line);font-size:12.5px}
+  th{background:var(--pui-card);color:var(--pui-caption);font-weight:500;font-size:11.5px;letter-spacing:.05em}
+  tr:last-child td{border-bottom:0}
+  td.mono{font-family:ui-monospace,Menlo,monospace}
+  .bar{height:8px;border-radius:99px;background:var(--pui-bg-raised);overflow:hidden;min-width:70px}
+  .bar i{display:block;height:100%;background:var(--pui-accent)}
+  details{margin-top:14px}
+  summary{cursor:pointer;font-size:13.5px;color:var(--pui-ink-3)}
+  pre{background:#0c111a;border:1px solid var(--pui-line);border-radius:10px;padding:11px 13px;overflow:auto;
+    font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--pui-ink-2)}
+  .mnote{font-size:12.5px;color:var(--pui-caption);margin-top:8px}
+  @media (max-width:700px){ h1{font-size:21px} .shell{padding:0 12px 60px} table{display:block;overflow-x:auto;white-space:nowrap} }
+</style>
+<link rel="stylesheet" href="/theme.css">
+</head>
+<body>
+<div class="shell">
+  <header>
+    <div class="brand">零基础 AI 学习平台 · <b>模型池</b></div>
+    <div class="sp"></div>
+    <button class="lnk" id="refresh">刷新</button>
+    <a class="lnk" href="/">返回首页</a>
+  </header>
+
+  <h1>AI 用的模型，<b>是怎么排队的</b></h1>
+  <p class="lede" id="oneline">正在读…</p>
+  <p class="mnote" id="asof"></p>
+
+  <div class="sec-t">今天</div>
+  <div class="card row" id="summary"></div>
+
+  <div class="sec-t">线路（从上往下试，前面挂了才用后面的）</div>
+  <div class="grid" id="channels"></div>
+
+  <div class="sec-t" id="recentTitle">最近的请求</div>
+  <div id="recent"></div>
+
+  <div id="usersSec" style="display:none">
+    <div class="sec-t">每个人今天用了多少（只有管理员看得到）</div>
+    <div id="users"></div>
+    <p class="mnote">这段只在管理员登录时显示：平台一贯不打分、不排名，学生自己只看到自己的。</p>
+  </div>
+
+  <details>
+    <summary>🔧 技术细节（配置在哪、怎么加一条线路）</summary>
+    <div class="card" style="margin-top:10px">
+      <div style="font-size:13.5px;color:var(--pui-ink-2)">
+        <p>每条线路 = 一个上游（各家模型服务）。平台自己的网关在校验身份后，按下面的规则挑一条：</p>
+        <pre id="routes"></pre>
+        <p>配置文件：<code id="cfgfile"></code>（改完<b>下一次请求就生效</b>，不用重启）</p>
+        <p>加一把钥匙（也不用重启）：</p>
+        <pre>sudo -u aiplatform -H node /opt/ai-platform/tools/pool-key.mjs &lt;线路&gt; &lt;钥匙&gt;
+sudo -u aiplatform -H node /opt/ai-platform/tools/pool-key.mjs        # 看每条线路的状态与申请地址
+sudo -u aiplatform -H node /opt/ai-platform/tools/pool-bench.mjs      # 实测：哪条最快、能不能调工具</pre>
+        <p>点数口径：按价格加权（缓存命中 ×0.02、未命中 ×1、输出 ×4）；免费线路记 0 点。</p>
+      </div>
+    </div>
+  </details>
+</div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function ms(v) { return v == null ? '—' : v + 'ms'; }
+  function hhmmss(t) { return t ? new Date(t).toLocaleTimeString('zh-CN', { hour12: false }) : '—'; }
+  function money(v) { return v == null ? '—' : ('$' + Number(v).toFixed(v < 0.01 ? 5 : 3)); }
+
+  function load() {
+    fetch('/api/pool', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      if (!j) { $('oneline').textContent = '读不到数据（可能没登录），刷新页面试试。'; return; }
+      var liveCh = j.channels.filter(function (c) { return c.ready; });
+      $('oneline').textContent = '现在有 ' + liveCh.length + ' 条线路可用：AI 的请求先走免费线路，前面挂了才换后面的，全挂了才用付费兜底。';
+      $('asof').textContent = '数据是 ' + j.date + ' 的（服务器时间；每次进入页面自动刷新）。';
+
+      var s = j.summary;
+      $('summary').innerHTML = [
+        ['今天请求', s.requests + ' 次'],
+        ['成功率', s.okRate == null ? '—' : s.okRate + '%'],
+        ['免费占成功', s.freeShare == null ? '—' : s.freeShare + '%'],
+        ['估算花费', money(s.cost)],
+        ['写在账上的点数', String(s.points)],
+        ['在用的账号', s.users + ' 个'],
+      ].map(function (x) { return '<div class="num"><span class="k">' + x[0] + '</span><span class="v">' + x[1] + '</span></div>'; }).join('');
+
+      $('channels').innerHTML = j.channels.map(function (c) {
+        return '<div class="ch ' + (c.ready ? 'on' : 'off') + '">' +
+          '<div class="t"><span class="dot' + (c.ready ? '' : ' no') + '"></span>' + esc(c.label) +
+            '<span class="tag ' + (c.kind === 'free' ? 'free' : '') + '">' + (c.kind === 'free' ? '免费' : '付费兜底') + '</span></div>' +
+          '<div class="m">' + esc(c.model || '(还没选模型)') + '</div>' +
+          '<div class="s">今天 ' + c.requests + ' 次 · 平均 ' + ms(c.msAvg) +
+            (c.failed ? ' · 失败 ' + c.failed : '') +
+            (c.fellBack ? ' · 救场 ' + c.fellBack : '') + '</div>' +
+          (c.ready ? '' : '<div class="why">现在还不用它：' + esc(c.why) +
+            (c.applyUrl ? ' · <a href="' + esc(c.applyUrl) + '" target="_blank" rel="noopener noreferrer">去申请</a>' : '') + '</div>') +
+          '</div>';
+      }).join('');
+
+      function table(rows) {
+        if (!rows.length) return '<div class="card" style="font-size:13px;color:var(--pui-ink-3)">今天还没有请求。</div>';
+        return '<table><thead><tr><th>时间</th>' + (j.admin ? '<th>账号</th>' : '') +
+          '<th>走的线路</th><th>模型</th><th>用时</th><th>结果</th><th>点数</th></tr></thead><tbody>' +
+          rows.map(function (r) {
+            return '<tr><td>' + hhmmss(r.at) + '</td>' + (j.admin ? '<td>' + esc(r.user) + '</td>' : '') +
+              '<td>' + esc(r.channel || '—') + (r.fellBackFrom ? ' <span style="color:var(--pui-caption)">(从 ' + esc(r.fellBackFrom.join(',')) + ' 换过来)</span>' : '') + '</td>' +
+              '<td class="mono">' + esc(r.model || '—') + '</td><td>' + ms(r.ms) + '</td>' +
+              '<td>' + (r.status === 200 ? '<span style="color:var(--pui-ok)">成功</span>' : '<span style="color:var(--pui-warn)">' + (r.error ? esc(String(r.error).slice(0, 40)) : '失败 ' + r.status) + '</span>') + '</td>' +
+              '<td>' + (r.points == null ? '—' : r.points) + '</td></tr>';
+          }).join('') + '</tbody></table>';
+      }
+      $('recentTitle').textContent = j.admin ? '最近的请求（全平台）' : '我最近的请求';
+      $('recent').innerHTML = table(j.recent || []);
+
+      if (j.users) {
+        $('usersSec').style.display = '';
+        var max = Math.max.apply(null, j.users.map(function (u) { return u.requests; }).concat([1]));
+        $('users').innerHTML = '<table><thead><tr><th>账号</th><th>请求</th><th></th><th>走的线路</th><th>点数</th><th>估算花费</th><th>最后一次</th></tr></thead><tbody>' +
+          j.users.map(function (u) {
+            return '<tr><td>' + esc(u.user) + '</td><td>' + u.requests + '</td>' +
+              '<td><span class="bar"><i style="width:' + Math.round(u.requests / max * 100) + '%"></i></span></td>' +
+              '<td>' + esc(Object.keys(u.channels).map(function (k) { return k + '×' + u.channels[k]; }).join(' ') || '—') + '</td>' +
+              '<td>' + u.points + '</td><td>' + money(u.cost) + '</td><td>' + hhmmss(u.lastAt) + '</td></tr>';
+          }).join('') + '</tbody></table>';
+      }
+
+      $('routes').textContent = JSON.stringify(j.routes, null, 2);
+      $('cfgfile').textContent = j.file;
+    }).catch(function () { $('oneline').textContent = '读不到数据，刷新页面试试。'; });
+  }
+  $('refresh').onclick = load;
+  load();
+  setInterval(load, 10000);
+})();
+</script>
+</body>
+</html>

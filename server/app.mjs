@@ -12,6 +12,7 @@ import { ensureSecret, loadUsers, saveUsers, findUser, nameTaken, verifyPassword
 import { consumeInvite, loadInvites, saveInvites, newCode, findInvite } from "./invites.mjs";
 import { applyUserModel, clearUserModel, readUserModel, publicProviders, applyPoolModel, readPoolModel } from "./mymodel.mjs";
 import { startLlmGateway } from "./llm-gateway.mjs";
+import { poolView } from "./pool-view.mjs";
 import { groupProjects } from "./projects.mjs";
 import { start as startInstance, stop as stopInstance, isAlive, adoptOrReap, reapOrphans, forgetInstance, refreshDockerAlive, containerAlive, runnerInfo, runnerFor, ensureBridges, INSTANCES_ROOT, paths as instancePaths } from "./instances.mjs";
 import { syncRoutes, waitRouteReady, subdomainEnabled, subdomainOf, legacySubdomainOf } from "./nginx-routes.mjs";
@@ -653,6 +654,12 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === "/api/users") {
       if (me.role !== "admin") return json(res, 403, { error: "只有管理员能看用户列表" });
       return json(res, 200, loadUsers(USERS_FILE).users.map(publicUser));
+    }
+
+    // ── 模型池全平台视图（web/pool.html 用）──
+    // 学生只看到自己的明细；按账号汇总与全平台明细只有管理员能看到（平台规矩：不打分不排名）
+    if (url.pathname === "/api/pool") {
+      return json(res, 200, poolView(me, { root: ROOT }));
     }
 
     // ── 用量（自己的，不打分不排名）──
