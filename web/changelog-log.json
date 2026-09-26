@@ -1,8 +1,13 @@
 {
-  "generatedAt": "2026-09-26T14:24:59.480Z",
-  "total": 228,
+  "generatedAt": "2026-09-26T14:26:17.398Z",
+  "total": 229,
   "note": "由 tools/gen-changelog.mjs 从 git 提交历史自动生成，别手改；关于平台的「技术细节」里显示的就是它。",
   "commits": [
+    {
+      "sha": "e332c3c",
+      "date": "2026-09-26",
+      "subject": "revert(工作台·思考链): 照他说的撤掉，回到 DSH 原本的配置"
+    },
     {
       "sha": "f220bf8",
       "date": "2026-09-26",
