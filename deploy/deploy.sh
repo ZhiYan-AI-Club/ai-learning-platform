@@ -48,12 +48,12 @@ done
 
 # ── 要上哪些文件：仓库里跟踪的源码（不碰 node_modules / 数据目录）──
 STATIC_FILES=$(git ls-files -- web | grep -v node_modules || true)
-CODE_FILES=$(git ls-files -- server tools packages | grep -v node_modules || true)
+CODE_FILES=$(git ls-files -- server tools packages deploy | grep -v node_modules || true)
 if [ "$MODE" = static ]; then FILES="$STATIC_FILES"; else FILES="$STATIC_FILES
 $CODE_FILES"; fi
 FILES=$(echo "$FILES" | sed '/^$/d' | tr '\n' ' ' | sed 's/ *$//')   # 空格分隔：要塞进 ssh 里的 for 循环
 # 删除同步的范围：只在本轮真正上传的根目录里做（--static 就不能删 server/ 下的东西）
-if [ "$MODE" = static ]; then ROOTS="web"; else ROOTS="web server tools packages"; fi
+if [ "$MODE" = static ]; then ROOTS="web"; else ROOTS="web server tools packages deploy"; fi
 COUNT=$(echo "$FILES" | wc -w | tr -d ' ')
 
 # ── 自检 0：新文件必须先 git add ──
