@@ -225,7 +225,13 @@ function docker(args, opts = {}) {
  */
 async function dockerRunning(name) {
   try { return (await docker(["inspect", "-f", "{{.State.Running}}", name])).trim() === "true"; }
-  catch { return null; }
+  catch (e) {
+    // ⚠️ 两种"没答案"必须分开（原来混成一个 null，于是"容器不存在"被当成"还活着"）：
+    //   · "no such object" = 容器真的不在了 → 判死（这正是最常发生的场景：容器被删/崩掉）
+    //   · 其他（docker 没响应/没权限）→ null，交给调用方按"还活着"保守处理，别误杀在用的工作台
+    const why = String(e?.stderr ?? "") + String(e?.message ?? "");
+    return /no such (object|container)/i.test(why) ? false : null;
+  }
 }
 
 /**
