@@ -286,7 +286,10 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
           }, null, 2));
         return;
       }
-      chain = free;
+      // 降级时也讲点质量：**扛得住这个大提示词的免费通道排前面**（通常是魔搭的 DeepSeek-V4.1-Flash），
+      // 剩下的小通道放在后面兜底 —— 别把两万 token 的活先丢给最小的那个。
+      const fitFree = free.filter((c) => !c.maxPromptTokens || estPromptTokens <= c.maxPromptTokens);
+      chain = fitFree.length ? [...fitFree, ...free.filter((c) => !fitFree.includes(c))] : free;
       quotaNote = "强模型额度已用完 → 降级走免费通道（今日已花 $" + budget.spent + " / $" + budget.cap + "）";
     } else {
       const fit = chain.filter((c) => !c.maxPromptTokens || estPromptTokens <= c.maxPromptTokens);
