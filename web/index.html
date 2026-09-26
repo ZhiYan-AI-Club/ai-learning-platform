@@ -150,7 +150,11 @@
   </div>
 </div>
 
-<div class="overlay" id="loginBox">
+<!-- 登录框默认藏起来：以前 .overlay{display:flex} 会让它一进页面就渲染，
+     等 /api/me 回来才隐藏 —— 每次切页都"闪一下登录页"（2026-09-26 修）。
+     中间先用一句"正在打开…"占位，免得那 300–800ms 是纯黑屏。 -->
+<div class="overlay" id="boot" style="z-index:20"><div class="cap">正在打开…</div></div>
+<div class="overlay" id="loginBox" style="display:none">
   <form class="login" id="loginForm">
     <h1>零基础 AI 学习平台</h1>
     <p id="loginSub">登录后进入你自己的工作台　·　<button class="lnk" id="toggleReg" type="button" style="padding:0">用邀请码注册</button></p>
@@ -244,12 +248,14 @@ loadServerStatus();
 // 只在「还没登录 + 页面在前台」时轮询：登录后没必要一直问（省手机流量和电）
 setInterval(() => { if (!ME && !document.hidden) loadServerStatus(); }, 10000);
 function showLogin(msg) {
-  ME = null; $("#loginBox").style.display = "flex"; $("#app").classList.add("hide");
+  ME = null; var _b = document.getElementById("boot"); if (_b) _b.style.display = "none";
+    $("#loginBox").style.display = "flex"; $("#app").classList.add("hide");
   if (msg) $("#loginMsg").innerHTML = "<span style=\"color:#e08b8b\">" + esc(msg) + "</span>";
 }
 
 async function enter(user) {
   ME = user;
+  var _b2 = document.getElementById("boot"); if (_b2) _b2.style.display = "none";
   $("#loginBox").style.display = "none"; $("#app").classList.remove("hide");
   $("#navUser").textContent = user.displayName || user.username;
   $("#hello").innerHTML = greet() + "，<b>" + esc(user.displayName || user.username) + "</b>";
