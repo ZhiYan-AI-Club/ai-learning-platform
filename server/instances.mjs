@@ -601,7 +601,7 @@ async function startDocker(username, opts = {}) {
     skipMcpBrowser: true,
     tokenFile: DSH_HOME_IN_CONTAINER + "/platform.token",
     apiBase: DOCKER_PLATFORM_API,
-    mcpServerPath: MCP_IN_CONTAINER,      // 宿主路径在容器里不存在，必须用挂载后的路径
+    mcpServerPath: MCP_IN_CONTAINER + "/server.mjs",   // 宿主路径在容器里不存在，用挂载后的路径（注意是**文件**不是目录）
   });
   const fresh = !fs.existsSync(path.join(dshHome, "profiles", username, "package.json"));
 
@@ -621,13 +621,16 @@ async function startDocker(username, opts = {}) {
   try { await docker(["network", "inspect", net]); }
   catch { await docker(["network", "create", net]); }
 
-  await ensureApiBridge(net);      // 让容器里的 AI 能调到平台接口（失败也不拦）
+  // 让容器里的 AI 能调到平台接口（失败也不拦，只影响 AI 的工具）
+  const bridgeGw = await ensureApiBridge(net);
 
   const args = ["run", "-d", "--name", name, "--network", net,
     "--memory", DOCKER_MEMORY, "--cpus", DOCKER_CPUS, "--pids-limit", DOCKER_PIDS,
     "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
     "-p", "127.0.0.1:" + port + ":3080",
-    "--add-host", "host.docker.internal:host-gateway",
+    // 必须**显式**指到这台实例网桥的网关：docker 的 host-gateway 给的是 docker0（172.17.0.1），
+    // 而我们把转发口开在该实例自己的网桥网关（如 172.19.0.1）上 —— 实测：不显式指定就连不上
+    "--add-host", "host.docker.internal:" + (bridgeGw || "host-gateway"),
     "-v", MCP_HOST_DIR + ":" + MCP_IN_CONTAINER + ":ro",
     "-v", dshHome + ":" + DSH_HOME_IN_CONTAINER,
     "-v", workspace + ":" + WORKSPACE_IN_CONTAINER,
