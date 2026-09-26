@@ -45,6 +45,12 @@ function sessionsRootOf(user) {
   return name ? path.join(INSTANCES_ROOT, name, "dsh-home", "sessions") : SESSIONS_ROOT;
 }
 const RECAP_DIR = path.join(ROOT, "data", "derived");
+const FEEDBACK_FILE = path.join(ROOT, "data", "platform", "feedback.json");
+function readFeedback() { try { return JSON.parse(fs.readFileSync(FEEDBACK_FILE, "utf8")); } catch { return []; } }
+function writeFeedback(list) {
+  fs.mkdirSync(path.dirname(FEEDBACK_FILE), { recursive: true });
+  fs.writeFileSync(FEEDBACK_FILE, JSON.stringify(list.slice(0, 500), null, 2));
+}
 const HTML_SHIM = "<scr" + "ipt>(function(){var ok=true;try{window.localStorage.getItem('__t')}catch(e){ok=false}" +
   "if(ok)return;var mk=function(){var s={};return{getItem:function(k){k=String(k);return Object.prototype.hasOwnProperty.call(s,k)?s[k]:null}," +
   "setItem:function(k,v){s[String(k)]=String(v)},removeItem:function(k){delete s[String(k)]},clear:function(){s={}}," +
@@ -559,6 +565,33 @@ const server = http.createServer(async (req, res) => {
 
     // 社群（广场）：/p/<id> 壳页面、/p/<id>/<文件> 快照、/api/community/*
     if (await community.handle(req, res, url, me)) return;
+
+    // ── 反馈通道：谁都能发，直接进管理员的收件箱 ──
+    if (url.pathname === "/api/feedback" && req.method === "POST") {
+      let body = {}; try { body = JSON.parse((await readBody(req)) || "{}"); } catch {}
+      const text = String(body.text ?? "").trim().slice(0, 2000);
+      if (text.length < 4) return json(res, 400, { error: "多写两句吧（至少 4 个字）" });
+      const item = {
+        id: "f-" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+        user: me.username, name: me.displayName ?? me.username, text,
+        page: String(body.page ?? "").slice(0, 300),
+        ua: String(req.headers["user-agent"] ?? "").slice(0, 200),
+        at: Date.now(), done: false,
+      };
+      const list = readFeedback(); list.unshift(item); writeFeedback(list);
+      console.log("[feedback] " + me.username + " 提了一条：" + text.slice(0, 60));
+      return json(res, 200, { ok: true, id: item.id });
+    }
+    if (url.pathname === "/api/admin/feedback") {
+      if (me.role !== "admin") return json(res, 403, { error: "只有管理员能看反馈" });
+      if (req.method === "GET") return json(res, 200, { items: readFeedback() });
+      let body = {}; try { body = JSON.parse((await readBody(req)) || "{}"); } catch {}
+      let list = readFeedback();
+      if (body.id && body.remove) list = list.filter((x) => x.id !== body.id);
+      else if (body.id) list = list.map((x) => (x.id === body.id ? { ...x, done: body.done !== false } : x));
+      writeFeedback(list);
+      return json(res, 200, { ok: true, items: list });
+    }
 
     if (url.pathname === "/api/users") {
       if (me.role !== "admin") return json(res, 403, { error: "只有管理员能看用户列表" });
