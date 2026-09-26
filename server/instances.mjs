@@ -691,6 +691,15 @@ async function startDocker(username, opts = {}) {
     // 把同一个目录再挂一份到原路径，老会话/老登记原样能用，**不动一个字节的用户数据**。
     // 想彻底清掉这条：得把会话 header 里的 cwd 也改写（zstd 压过的 jsonl），风险大，先留着。
     "-v", workspace + ":" + workspace,
+    // 工作目录 = **宿主那条工作区路径**（而不是镜像里那个 /work）—— 2026-09-27 修"选完工作区又跳回选择器"：
+    //   dsh 会把"当前目录"自动登记成一个 workspace，而它关心的是**路径字符串**：
+    //   镜像的 WORKDIR 是 /work，可 workspace.json 里老登记写的是宿主路径（`<instances>/<账号>/workspace`），
+    //   于是同一个文件夹在界面上变成**两个工作区**（一个 /work、一个宿主路径，后者装着全部会话）。
+    //   学生新建会话时选哪个都不对劲：选完不是回到另一个工作区，就是又被弹回选择器（实测 02:47 一分钟里
+    //   连建了 8 个空会话，服务端一条报错都没有）。
+    //   把 cwd 换成宿主路径后：cwd == 已有登记 == 会话 slug（`--opt-ai-platform-data-instances-<账号>-workspace--`），
+    //   工作区只剩一个，**历史会话一个不动**。/work 那条挂载保留（镜像里别的东西还认它）。
+    "-w", workspace,
     "-v", patchFile + ":/home/student/skin.patch.yml:ro",
     "-v", DOCKER_DSH_TREE + ":/usr/local/lib/node_modules/@deepseek-ai/dsh:ro",
     DOCKER_IMAGE,
