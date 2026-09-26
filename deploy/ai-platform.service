@@ -25,6 +25,16 @@ Environment=AI_PLATFORM_INSTANCES_DIR=/opt/ai-platform/data/instances
 Environment=MAX_INSTANCES=4
 # 闲置回收：这么久没有文件活动就自动关掉实例（工作区文件保留，再点开约 5 秒回来）
 Environment=IDLE_MINUTES=20
+# ── 实例运行方式（2026-09-26 全量切到容器）──
+#   docker = 每个同学一个容器（硬隔离：看不到平台代码、写不进平台数据、资源有上限）
+#   native = 平台直接 spawn dsh 进程（切换前的旧行为，留着做一键回退）
+# 容器模式的前置条件（缺一条就会起不来，报错会说清是哪条）：
+#   · 镜像 platform-dsh:<版本> 已构建 —— deploy/docker/build.sh
+#   · 平台进程在 docker 组里 —— usermod -aG docker aiplatform（改完要 restart）
+#   · 容器要调平台接口（AI 的「平台工具」）→ 平台会在该实例的 docker 网桥网关上开转发口
+# 回退一句话：把下面这行删掉（或改成 native）→ daemon-reload → restart。
+# 正在跑的工作台不受影响（KillMode=process + 启动时认领），新开的才走新模式。
+Environment=PLATFORM_RUNNER=docker
 # ── 工作台对外方式：<账号>.子域 + 标准端口（手机不再依赖 3100-3199）──
 # 子域后缀由 install.sh 按公网 IP 生成（sslip.io 免费通配解析）
 Environment=PLATFORM_SUBDOMAIN_SUFFIX=__SUFFIX__
