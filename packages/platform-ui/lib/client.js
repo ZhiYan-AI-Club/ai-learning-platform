@@ -542,6 +542,61 @@ window.__ModuleLoader__.load({
 					quiet ? "别急着取消，取消会把这轮掐断" : ""));
 		}
 
+		/* ── 「今日额度已用完，已切换到免费模型」提示（2026-09-27 他要的）──
+		   为什么要有：付费的「强模型」每人每天有额度，额度用完网关会**悄悄**把请求降级到
+		   免费通道 —— 学生只会觉得"AI 突然变笨、还变慢了"，容易以为平台坏了、白白折腾。
+		   这一条就是把原因、后果、什么时候恢复讲清楚，让他心里有数。
+		   数据从哪来：平台自己的 /api/quota（只查自己的数，不排名、不比较）。
+		   什么时候出现：额度用完那一刻（每 30 秒问一次，干活的间隙就能亮起来）。
+		   怎么消失：额度不用完就永远不出现；出现了点「知道了」当天不再打扰，第二天额度
+		   重置了它自己就没了（按 UTC 日期记，和额度重置同一把尺子）。 */
+		var QUOTA_HIDE_KEY = "pui-quota-hint-day";
+		function QuotaBanner() {
+			var st = React.useState(null);
+			var hid = React.useState(function () {
+				try { return window.localStorage.getItem(QUOTA_HIDE_KEY) || ""; } catch (e) { return ""; }
+			});
+			React.useEffect(function () {
+				var alive = true;
+				function load() {
+					api("/api/quota").then(function (q) {
+						if (!alive) return;
+						if (!q || !q.hint) { st[1](null); return; }
+						st[1](q);
+						// 换天了就把"不再打扰"清掉：额度重置，提示也该能再出现
+						try {
+							var seen = window.localStorage.getItem(QUOTA_HIDE_KEY) || "";
+							if (seen && seen !== q.day) window.localStorage.removeItem(QUOTA_HIDE_KEY);
+						} catch (e) {}
+					}).catch(function () { /* 拿不到就当没这回事，绝不因为额度提示挡住工作台 */ });
+				}
+				load();
+				var t = window.setInterval(load, 30000);
+				return function () { alive = false; window.clearInterval(t); };
+			}, []);
+			var q = st[0];
+			if (!q || !q.hint) return null;
+			if (hid[0] && hid[0] === q.day) return null;
+			function ack() {
+				try { window.localStorage.setItem(QUOTA_HIDE_KEY, q.day); } catch (e) {}
+				hid[1](q.day);
+			}
+			return React.createElement("div", {
+				className: "pui-card",
+				style: { maxWidth: "640px", margin: "0 auto 8px", fontSize: "12.5px", color: C.ink2, lineHeight: 1.7 },
+			},
+				React.createElement("div", { style: { display: "flex", alignItems: "center", gap: "8px" } },
+					React.createElement("b", { style: { color: C.ink } }, "今日额度已用完，已为您切换至免费模型，速度偏慢"),
+					React.createElement("span", { style: { flex: "1" } }),
+					React.createElement("button", {
+						type: "button", className: "pui-btn pui-btn--ghost", onClick: ack,
+					}, "知道了")),
+				React.createElement("div", { style: { marginTop: "4px" } },
+					"今天你已经在「强模型」上用了 " + fmtTokens(q.tokensToday) + " token（每天 " + fmtTokens(q.capTokens) +
+					"）。接下来这一整天都走免费模型：能干活，但想得慢一些、复杂活容易出错。" +
+					" 想省着点用，可以把模型切成「省钱模式」；" + (q.resetAt || "明天 0 点（UTC）自动恢复") + "，额度就回来了。"));
+		}
+
 		/* ── 「这个会话太长了」提示（2026-09-26 他要的）──
 		   为什么要有：会话越长，AI 每一步都要把前面重新看一遍 —— 越慢、也越费。
 		   实测（学生一条会话）：317 步 / 20 轮，每一步要带 30 万 token，一轮十几步 ≈ 两三分钟。
@@ -626,6 +681,15 @@ window.__ModuleLoader__.load({
 					return ctx.slots.register({ name: "conversation.input.dock", id: "platform-busy" }, BusyBar);
 				});
 			}, "platform-ui: 干活提示条");
+
+			// 0.75) 「今日额度已用完，已切换到免费模型」—— 排在会话太长提示**上面**（这条更要紧）
+			ctx.effect(function () {
+				return ctx.slots.inject("conversation.composer.dock", function () {
+					return ctx.slots.register({
+						name: "conversation.composer.dock", id: "platform-quota", order: 5,
+					}, QuotaBanner);
+				});
+			}, "platform-ui: 额度用完提示");
 
 			// 0.8) 「这个会话太长了」提示 —— 挂在 dsh 会话统计那一行的同一个插槽上（拿它的 sessionStats）
 			ctx.effect(function () {
