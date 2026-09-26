@@ -30,6 +30,7 @@ docker run --rm --entrypoint sh \
   printf "  插件: "; ls /opt/ai-platform/packages | tr "\n" " "; echo
   printf "  用户: "; id -u; echo
   printf "  工具链: "; for c in pnpm git python3 curl node; do printf "%s=%s " "$c" "$(command -v $c >/dev/null && echo 有 || echo 缺)"; done; echo
+  printf "  省 token 工具: "; printf "repomix=%s" "$(repomix --version 2>/dev/null || echo 缺)"; echo
   printf "  转发层: "; test -f /usr/local/bin/forward.mjs && echo 在 || echo 缺
   printf "  平台目录里有没有 server/data（应为空）: "; ls /opt/ai-platform | tr "\n" " "; echo
 '
