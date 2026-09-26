@@ -431,12 +431,17 @@ function seedWorkspace(dshHome, workspaceDir, writeWelcome, recordPath) {
   const file = path.join(storeDir, "workspace.json");
   try {
     const canonical = recordPath ?? fs.realpathSync(workspaceDir);   // 容器里是 /work，不是宿主路径
+    // 已有的登记**只增不减**：容器里 dsh 的文件接口是"按登记的 workspace 根目录设围墙"的
+    //（`dsh-api-workspace-files` 的 outside-workspace），而会话记的 cwd 是建会话时的路径。
+    // 老代码在这里"路径不一样就整份重写"，于是切容器前那个工作区连同它的 sessionIds 一起没了 ——
+    // 老对话还在列表里，但打开文件时找不到对应的 workspace 根 → "打不开文件"（2026-09-26 实锤）。
+    // 现在：canonical 不在登记里就**追加**一个，老登记原样保留（老路径靠 startDocker 的兼容挂载仍然有效）。
+    let prev = null;
     if (fs.existsSync(file)) {
-      const cur = JSON.parse(fs.readFileSync(file, "utf8"));
-      const ids = cur?.global?.workspaceIds ?? [];
-      const first = ids.length ? cur?.tables?.workspaces?.[ids[0]] : null;
-      // 已经登记过、而且就是同一个目录 → 别动
-      if (first && first.path === canonical) return;
+      try { prev = JSON.parse(fs.readFileSync(file, "utf8")); } catch { prev = null; }
+      const ids = prev?.global?.workspaceIds ?? [];
+      const hit = ids.some((id) => prev?.tables?.workspaces?.[id]?.path === canonical);
+      if (hit) return;   // 已经登记过这个目录 → 别动
     }
 
     // 欢迎文件只在"平台默认目录"里放；用户自己指定的文件夹一概不碰。
@@ -462,11 +467,15 @@ function seedWorkspace(dshHome, workspaceDir, writeWelcome, recordPath) {
     }
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
+    const entry = { path: canonical, title: path.basename(canonical) || "我的工作区", sessionIds: [], createdAt: now, updatedAt: now };
+    const tables = prev?.tables && typeof prev.tables === "object" ? prev.tables : {};
+    const workspaces = tables.workspaces && typeof tables.workspaces === "object" ? tables.workspaces : {};
+    const oldIds = Array.isArray(prev?.global?.workspaceIds) ? prev.global.workspaceIds.filter((w) => workspaces[w]) : [];
     fs.mkdirSync(storeDir, { recursive: true });
     fs.writeFileSync(file, JSON.stringify({
       unit: { name: "workspace", version: 2 },
-      global: { initialized: true, workspaceIds: [id], archivedSessionIds: [] },
-      tables: { workspaces: { [id]: { path: canonical, title: path.basename(canonical) || "我的工作区", sessionIds: [], createdAt: now, updatedAt: now } } },
+      global: { initialized: true, workspaceIds: [id, ...oldIds], archivedSessionIds: prev?.global?.archivedSessionIds ?? [] },
+      tables: { ...tables, workspaces: { [id]: entry, ...workspaces } },
     }, null, 2) + "\n");
   } catch (e) { /* 预置失败不该拦住启动 */ }
 }
