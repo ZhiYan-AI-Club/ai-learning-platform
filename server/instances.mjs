@@ -173,10 +173,13 @@ const DSH_HOME_IN_CONTAINER = "/home/student/.dsh";
 // 所以走 host.docker.internal（run 时加 --add-host=host.docker.internal:host-gateway），
 // 平台进程那边还需要一个**只绑在 docker 网桥上**的转发口 —— 见 doc/硬隔离-容器方案.md。
 const DOCKER_PLATFORM_API = process.env.PLATFORM_MCP_API_DOCKER ?? "http://host.docker.internal:9000";
-// 「平台工具」这个小程序要挂进容器：容器里没有宿主路径，dsh 在容器里 spawn 它才不会 ENOENT。
-// 只读挂一个小目录 —— 容器能看到这一个程序，看不到平台的 server/ 与 data/（那正是要堵的洞）。
-const MCP_IN_CONTAINER = "/opt/platform-mcp";
-const MCP_HOST_DIR = path.join(REPO, "packages", "platform-mcp");
+// 平台插件（皮肤/UI/身份说明书/平台工具）在容器里要能用。做法：把**整个 packages 目录只读挂进去，
+// 而且挂在宿主同一条绝对路径**上 —— 这样补丁里那些 file:///opt/ai-platform/packages/... 路径
+// 容器内外一致（镜像里虽然 COPY 了一份，但那是构建时的快照，改插件就得重建镜像，太笨）。
+// 只挂 packages：容器看不到 server/、data/、web/（data 里是全班的工作区和账号，那正是要堵的洞）。
+const PKGS_HOST_DIR = path.join(REPO, "packages");
+const PKGS_IN_CONTAINER = "/opt/ai-platform/packages";
+const MCP_IN_CONTAINER = PKGS_IN_CONTAINER + "/platform-mcp/server.mjs";
 
 /**
  * 按账号灰度：PLATFORM_DOCKER_USERS=whh,666 只让名单里的账号走容器，其余照旧 native。
@@ -402,10 +405,14 @@ function seedWorkspace(dshHome, workspaceDir, writeWelcome, recordPath) {
       if (first && first.path === canonical) return;
     }
 
-    // 欢迎文件只在"平台默认目录"里放；用户自己指定的文件夹一概不碰
-    const welcome = path.join(canonical, "欢迎.md");
+    // 欢迎文件只在"平台默认目录"里放；用户自己指定的文件夹一概不碰。
+    // ⚠️ 写到 **workspaceDir（宿主真实目录）**，不是 canonical：容器模式下 canonical 是
+    // 容器里的 /work，宿主上不存在 → 写它会抛 ENOENT，而这个 try 会把**后面的注册也一起丢掉**
+    // （2026-09-26 实测：新容器实例工作区空着、workspace.json 也没写）。
+    // canonical 只用来**记录**这台实例的路径（容器里的 dsh 要认这个路径）。
+    const welcome = path.join(workspaceDir, "欢迎.md");
     if (writeWelcome && !fs.existsSync(welcome)) {
-      fs.writeFileSync(welcome, [
+      try { fs.writeFileSync(welcome, [
         "# 我的工作区",
         "",
         "这个文件夹就是你工作台的「硬盘」。",
@@ -417,7 +424,7 @@ function seedWorkspace(dshHome, workspaceDir, writeWelcome, recordPath) {
         "你在这里做的事（写代码、做网页、整理资料）产生的文件，都会落在这个文件夹里 ——",
         "在浏览器的工作台里能看到，在电脑的文件管理器里也能看到，是同一份。",
         "",
-      ].join("\n"));
+      ].join("\n")); } catch (e) { /* 欢迎文件写不进去不影响启动 */ }
     }
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
@@ -601,7 +608,7 @@ async function startDocker(username, opts = {}) {
     skipMcpBrowser: true,
     tokenFile: DSH_HOME_IN_CONTAINER + "/platform.token",
     apiBase: DOCKER_PLATFORM_API,
-    mcpServerPath: MCP_IN_CONTAINER + "/server.mjs",   // 宿主路径在容器里不存在，用挂载后的路径（注意是**文件**不是目录）
+    mcpServerPath: MCP_IN_CONTAINER,   // 与宿主同一条绝对路径（packages 是只读挂进去的）
   });
   const fresh = !fs.existsSync(path.join(dshHome, "profiles", username, "package.json"));
 
@@ -631,7 +638,7 @@ async function startDocker(username, opts = {}) {
     // 必须**显式**指到这台实例网桥的网关：docker 的 host-gateway 给的是 docker0（172.17.0.1），
     // 而我们把转发口开在该实例自己的网桥网关（如 172.19.0.1）上 —— 实测：不显式指定就连不上
     "--add-host", "host.docker.internal:" + (bridgeGw || "host-gateway"),
-    "-v", MCP_HOST_DIR + ":" + MCP_IN_CONTAINER + ":ro",
+    "-v", PKGS_HOST_DIR + ":" + PKGS_IN_CONTAINER + ":ro",
     "-v", dshHome + ":" + DSH_HOME_IN_CONTAINER,
     "-v", workspace + ":" + WORKSPACE_IN_CONTAINER,
     "-v", patchFile + ":/home/student/skin.patch.yml:ro",
@@ -767,7 +774,8 @@ export function stop(target) {
     dockerAlive.set(name, false);
     docker(["rm", "-f", name])
       .then(() => (target.username ? docker(["network", "rm", networkName(target.username)]) : null))
-      .catch(() => {});
+      // 删容器失败不能静默：静默 = 容器悄悄占着内存和名额，谁都发现不了
+      .catch((e) => console.log("[instances] 删容器失败（要查）:", name, String(e?.message ?? e).slice(0, 160)));
     return true;
   }
   const pid = target && typeof target === "object" ? target.pid : target;
