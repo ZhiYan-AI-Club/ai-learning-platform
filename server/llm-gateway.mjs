@@ -47,15 +47,6 @@ export const DEFAULT_POOL = {
     { id: "groq", kind: "free", label: "Groq（❌ 本环境 403，别用）", enabled: false,
       baseURL: "https://api.groq.com/openai/v1", apiKeyEnv: "GROQ_API_KEY", model: "",
       applyUrl: "https://console.groq.com/keys" },
-    { id: "openrouter", kind: "free", label: "OpenRouter（:free 模型）", enabled: true,
-      baseURL: "https://openrouter.ai/api/v1", apiKeyEnv: "OPENROUTER_API_KEY",
-      maxPromptTokens: 12000,
-      // 实测（2026-09-26，强制工具调用 tool_choice=required 才算数）：17 个 :free 里
-      // 多数要么 403/429、要么根本不会调工具（cohere/north-mini、liquid/lfm-2.5）；
-      // inclusionai/ling-3.0-flash-fin:free 是唯一「免费 + 真调工具」的（约 1.2s）。
-      model: "inclusionai/ling-3.0-flash-fin:free",
-      freeOnly: true,                     // 只许用 :free 结尾的（免得误测/误用收费模型）
-      applyUrl: "https://openrouter.ai/keys" },
     // ❌ 同上：api.cerebras.ai 返回 403（Cloudflare 拦）
     { id: "cerebras", kind: "free", label: "Cerebras（❌ 本环境 403，别用）", enabled: false,
       baseURL: "https://api.cerebras.ai/v1", apiKeyEnv: "CEREBRAS_API_KEY", model: "",
@@ -76,6 +67,21 @@ export const DEFAULT_POOL = {
       // 复杂活儿质量更好（也免费，就是慢些 ~3.5s）→ 大提示词交给它，质量损失最小。
       maxPromptTokens: 60000,
       applyUrl: "https://modelscope.cn/my/myaccesstoken" },
+    // ⚠️ 2026-09-27 实测（tools/free-probe.mjs，走网关，学生路径）：这条**从免费链路里挪到最后**。
+    //   · 它是个"闷头推理"的模型：问"1+1"要烧 650~900 个 reasoning token 才开口，3.6~5s 才出正文；
+    //   · max_tokens 给小了（agent 里很常见）→ HTTP 200 但 **content 是空字符串**，
+    //     学生看到的就是"AI 回了我一片空白"（网关按 200 判成功，不会自动换下一家）；
+    //   · 同一个推理题直连 3 次都是空的，而智谱 0.3s、魔搭 2.3s 都能出正文。
+    // 留着它是因为"免费 + 会调工具"这一点仍然稀缺；但只在前面两条都不可用时才轮到它。
+    { id: "openrouter", kind: "free", label: "OpenRouter（:free 模型，垫底）", enabled: true,
+      baseURL: "https://openrouter.ai/api/v1", apiKeyEnv: "OPENROUTER_API_KEY",
+      maxPromptTokens: 12000,
+      // 2026-09-26 的选型：17 个 :free 里多数要么 403/429、要么根本不会调工具
+      // （cohere/north-mini、liquid/lfm-2.5）；inclusionai/ling-3.0-flash-fin:free 是唯一
+      // 「免费 + 真调工具」的（约 1.2s）—— 那次只测了工具调用，没测"能不能好好说话"，所以留了它。
+      model: "inclusionai/ling-3.0-flash-fin:free",
+      freeOnly: true,                     // 只许用 :free 结尾的（免得误测/误用收费模型）
+      applyUrl: "https://openrouter.ai/keys" },
     // ✅ 2026-09-26 实测：/models 未带 key 就返回 200（可达）。免费额度按它自己的政策。
     { id: "nvidia", kind: "free", label: "NVIDIA NIM（免费额度）", enabled: true,
       baseURL: "https://integrate.api.nvidia.com/v1", apiKeyEnv: "NVIDIA_API_KEY", model: "",
