@@ -540,6 +540,43 @@ window.__ModuleLoader__.load({
 					quiet ? "别急着取消，取消会把这轮掐断" : ""));
 		}
 
+		/* ── 「这个会话太长了」提示（2026-09-26 他要的）──
+		   为什么要有：会话越长，AI 每一步都要把前面重新看一遍 —— 越慢、也越费。
+		   实测（学生一条会话）：317 步 / 20 轮，每一步要带 30 万 token，一轮十几步 ≈ 两三分钟。
+		   数据从哪来：挂在 dsh 自己的「会话统计」那一行的同一个插槽上，拿它的
+		   useProjection("sessionStats")（turns/steps/tokens），**不解析 DOM、不猜**。
+		   只在步数超过阈值时出现；点「知道了」就收起来（按浏览器标签记，不打扰别人）。 */
+		var LONG_SESSION_STEPS = 120;
+		var HINT_SEEN_KEY = "pui-long-session-hint";
+		function SessionLengthHint(props) {
+			// ⚠️ hooks 不能条件调用：先把 useProjection 定下来（拿不到就退化成永远返回 undefined）
+			var useProjection = props && typeof props.useProjection === "function"
+				? props.useProjection : function () { return undefined; };
+			var stats = useProjection("sessionStats");
+			var hidden = React.useState(function () {
+				try { return window.sessionStorage.getItem(HINT_SEEN_KEY) === "1"; } catch (e) { return false; }
+			});
+			if (hidden[0]) return null;
+			var steps = (stats && Number(stats.steps)) || 0;
+			if (steps < LONG_SESSION_STEPS) return null;
+			function ack() {
+				try { window.sessionStorage.setItem(HINT_SEEN_KEY, "1"); } catch (e) {}
+				hidden[1](true);
+			}
+			return React.createElement("div", {
+				className: "pui-card",
+				style: { maxWidth: "640px", margin: "0 auto 8px", fontSize: "12.5px", color: C.ink2, lineHeight: 1.7 },
+			},
+				React.createElement("div", { style: { display: "flex", alignItems: "center", gap: "8px" } },
+					React.createElement("b", { style: { color: C.ink } }, "这个会话已经 " + steps + " 步了"),
+					React.createElement("span", { style: { flex: "1" } }),
+					React.createElement("button", {
+						type: "button", className: "pui-btn pui-btn--ghost", onClick: ack,
+					}, "知道了")),
+				React.createElement("div", { style: { marginTop: "4px" } },
+					"会话越长，AI 每一步都要重新看一遍前面，所以越慢、也越费。做完一件事就点左上角「新会话」—— 那边从空白开始，会快很多；这条会话不会丢，随时能翻回来。"));
+		}
+
 		/* ── 把工作台固定成暗色 ──
 		   dsh 的主题偏好在"非本机访问"时不会被沿用：ThemeRuntime 一律从 system 起，
 		   再 adopt 本机 settings scope（远端页面拿不到），于是学生看到的是"跟着手机系统走"的皮。
@@ -587,6 +624,15 @@ window.__ModuleLoader__.load({
 					return ctx.slots.register({ name: "conversation.input.dock", id: "platform-busy" }, BusyBar);
 				});
 			}, "platform-ui: 干活提示条");
+
+			// 0.8) 「这个会话太长了」提示 —— 挂在 dsh 会话统计那一行的同一个插槽上（拿它的 sessionStats）
+			ctx.effect(function () {
+				return ctx.slots.inject("conversation.composer.dock", function () {
+					return ctx.slots.register({
+						name: "conversation.composer.dock", id: "platform-session-hint", order: 10,
+					}, SessionLengthHint);
+				});
+			}, "platform-ui: 会话太长提示");
 
 			// 1) 左栏底部入口
 			ctx.effect(function () {
