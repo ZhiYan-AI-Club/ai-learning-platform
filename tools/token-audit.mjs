@@ -59,6 +59,30 @@ const report = {
   估算花费美元: +cost.toFixed(4),
 };
 
+
+// ── 可选：按上下文大小分桶看「模型这一步花多久」（--latency）──
+// 为什么要它：用户说「那边跑起来很慢」时，最常见的解释是「上下文越大，模型越慢」。
+// 这里用 step/start → 该步 assistant/message（带 usage 的那条）的间隔当模型耗时，并按上下文大小分桶。
+if (process.argv.includes("--latency")) {
+  const starts = new Map();
+  for (const e of events) if (e.type === "step/start") starts.set((e.data?.turn ?? 0) + ":" + (e.data?.step ?? 0), e.time);
+  const buckets = new Map();
+  for (const e of calls) {
+    const key = (e.data?.turn ?? 0) + ":" + (e.data?.step ?? 0);
+    const t0 = starts.get(key); if (t0 === undefined) continue;
+    const ms = e.time - t0;
+    const ctx = (e.data.usage.inputTokens ?? 0) + (e.data.usage.cacheReadTokens ?? 0);
+    const band = ctx < 50000 ? "<5万" : ctx < 150000 ? "5-15万" : ctx < 250000 ? "15-25万" : "25万+";
+    const b = buckets.get(band) ?? { n: 0, sum: 0, max: 0 };
+    b.n++; b.sum += ms; b.max = Math.max(b.max, ms); buckets.set(band, b);
+  }
+  console.log("\n【按上下文大小看模型这一步花多久】");
+  for (const band of ["<5万", "5-15万", "15-25万", "25万+"]) {
+    const b = buckets.get(band); if (!b) continue;
+    console.log("  上下文 " + band.padEnd(7) + b.n + " 步  平均 " + (b.sum / b.n / 1000).toFixed(1) + "s  最慢 " + (b.max / 1000).toFixed(1) + "s");
+  }
+  process.exit(0);
+}
 if (process.argv.includes("--json")) { console.log(JSON.stringify(report, null, 2)); process.exit(0); }
 
 console.log("会话：" + report.文件);
