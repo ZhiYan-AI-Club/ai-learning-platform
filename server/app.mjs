@@ -157,7 +157,13 @@ function sweepIdle() {
   let changed = false;
   refreshDockerAlive().catch(() => {});   // docker 的存活是异步查的，刷新给同步判断用
   for (const [u, inst] of [...running]) {
-    if (!isAlive(inst)) { running.delete(u); forgetInstance(u); changed = true; continue; }
+    if (!isAlive(inst)) {
+      // 判死也要**先收尸**：容器模式下如果只删记录不删容器，那个容器会一直占着内存和
+      // 实例名额，直到下次平台重启才被清掉（2026-09-26 灰度实测：回收日志打了、容器还在）。
+      // stop() 对不存在的容器是幂等的（docker rm -f 失败也不报错），所以这里无条件调一次。
+      stopInstance(inst);
+      running.delete(u); forgetInstance(u); changed = true; continue;
+    }
     const last = Math.max(inst.startedAt ?? 0, lastActivityAt(u));
     if (now - last > IDLE_MINUTES * 60000) {
       stopInstance(inst); running.delete(u); forgetInstance(u); changed = true;
