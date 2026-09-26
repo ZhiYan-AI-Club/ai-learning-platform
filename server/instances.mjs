@@ -259,6 +259,17 @@ const API_BRIDGE_PORT = Number(process.env.PLATFORM_API_BRIDGE_PORT ?? 9000);
 // 容器里要连的宿主服务：平台接口(9000) + 模型网关(9002)。网桥按"哪个端口要露给容器"列在这里。
 const BRIDGE_PORTS = [API_BRIDGE_PORT, Number(process.env.PLATFORM_LLM_PORT ?? 9002)];
 
+/**
+ * 给某个账号的容器（重新）开好网桥转发口。
+ * 为什么需要单独一个入口：**平台重启后被"认领"的容器不会走 startDocker**，
+ * 于是网桥没开 —— 容器里的 AI 就连不到平台接口（工具全废）和模型网关（池子全废）。
+ * 实测：重启后 `ss` 里 172.18.0.1:9002 消失，就是这个原因。
+ */
+export async function ensureBridges(username) {
+  try { return await ensureApiBridge(networkName(username)); }
+  catch (e) { return null; }
+}
+
 /** 给某张实例网桥开转发口（平台接口 9000 + 模型网关 9002）；开不起来返回 null
  *  （**不能拦住起工作台**：最多是 AI 少几个工具 / 用不了池子，人还能用）*/
 export async function ensureApiBridge(netName) {

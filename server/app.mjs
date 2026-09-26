@@ -13,7 +13,7 @@ import { consumeInvite, loadInvites, saveInvites, newCode, findInvite } from "./
 import { applyUserModel, clearUserModel, readUserModel, publicProviders, applyPoolModel, readPoolModel } from "./mymodel.mjs";
 import { startLlmGateway } from "./llm-gateway.mjs";
 import { groupProjects } from "./projects.mjs";
-import { start as startInstance, stop as stopInstance, isAlive, adoptOrReap, reapOrphans, forgetInstance, refreshDockerAlive, containerAlive, runnerInfo, runnerFor, INSTANCES_ROOT, paths as instancePaths } from "./instances.mjs";
+import { start as startInstance, stop as stopInstance, isAlive, adoptOrReap, reapOrphans, forgetInstance, refreshDockerAlive, containerAlive, runnerInfo, runnerFor, ensureBridges, INSTANCES_ROOT, paths as instancePaths } from "./instances.mjs";
 import { syncRoutes, waitRouteReady, subdomainEnabled, subdomainOf, legacySubdomainOf } from "./nginx-routes.mjs";
 import { createCommunity } from "./community.mjs";
 import { issueToken, revokeToken, userFromToken } from "./platform-token.mjs";
@@ -30,6 +30,11 @@ const running = new Map();
       startedAt: rec.startedAt, runner: rec.runner, container: rec.container });
   }
   if (adopted.length) console.log("[instances] 认领了还在跑的工作台:", adopted.map((r) => r.username).join(", "));
+  // 认领回来的容器**不会走 startDocker**，所以要在这里把网桥补上：
+  // 否则容器里的 AI 连不到平台接口（工具全废）和模型网关（池子全废）。
+  for (const r of adopted) {
+    if (r.runner === "docker" && r.container) ensureBridges(r.username).catch(() => {});
+  }
   if (killed.length) console.log("[instances] 已回收上次遗留的实例:", killed.join(", "));
 }
 syncRoutes(running);   // 启动即生成一份 nginx 路由表（非子域模式是 no-op）
