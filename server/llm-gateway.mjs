@@ -27,8 +27,11 @@ import http from "node:http";
 export const DEFAULT_POOL = {
   note: "通道按顺序尝试；只有 enabled!==false 且环境变量里有钥匙的通道才会启用。模型名以各家控制台为准。",
   channels: [
+    // 实测（2026-09-26，同一把 key）：glm-4-flash-250414 = 270ms 且支持工具调用；
+    // glm-4-flash = 1100ms；glm-4.7-flash 返回 429「访问量过大」（就是"卡"的来源）；
+    // glm-5.3-flash / glm-4-air 要余额。选最快的那个。
     { id: "zhipu", kind: "free", label: "智谱 GLM-4-Flash（官方免费）",
-      baseURL: "https://open.bigmodel.cn/api/paas/v4", apiKeyEnv: "ZHIPU_API_KEY", model: "glm-4-flash" },
+      baseURL: "https://open.bigmodel.cn/api/paas/v4", apiKeyEnv: "ZHIPU_API_KEY", model: "glm-4-flash-250414" },
     { id: "gemini", kind: "free", label: "Google Gemini（免费层）", enabled: false,
       baseURL: "https://generativelanguage.googleapis.com/v1beta/openai", apiKeyEnv: "GEMINI_API_KEY", model: "" },
     { id: "groq", kind: "free", label: "Groq（免费层）", enabled: false,
@@ -41,7 +44,13 @@ export const DEFAULT_POOL = {
   // 模型名 → 用哪些 kind 的通道（顺序即优先级）。dsh 那边把 model 填成 pool / pool-free / pool-paid
   routes: { pool: ["free", "paid"], auto: ["free", "paid"], "pool-free": ["free"], "pool-paid": ["paid"] },
   // 每一百万 token 的美元价（用于把 token 折成"点数"；比例来自官方价目，见 doc/模型通道与额度.md）
-  prices: { "deepseek-flash": { hit: 0.003, miss: 0.15, out: 0.6 }, "deepseek-v4-pro": { hit: 0.022, miss: 0.66, out: 1.98 } },
+  prices: {
+    "deepseek-flash": { hit: 0.003, miss: 0.15, out: 0.6 },
+    "deepseek-v4-pro": { hit: 0.022, miss: 0.66, out: 1.98 },
+    // 免费通道显式记 0：账上"点数 0"比 null 清楚（null 说不清是免费还是没算出来）
+    "glm-4-flash-250414": { hit: 0, miss: 0, out: 0 },
+    "glm-4-flash": { hit: 0, miss: 0, out: 0 },
+  },
   // 这些状态码视为"这家不行，换下一家"（免费额度用光通常是 429）
   failoverStatus: [400, 401, 403, 404, 408, 409, 429, 500, 502, 503, 504],
   timeoutMs: 180000,
@@ -83,7 +92,8 @@ export function liveChannels(pool, root, env = process.env) {
  */
 export function pointsOf(model, { hit = 0, miss = 0, out = 0 }, prices) {
   const p = prices?.[model];
-  if (!p || !p.miss) return null;
+  if (!p) return null;          // 价目表里没有这家 → 只记 token，不假装知道钱
+  if (!p.miss) return 0;        // 免费通道：价目显式写 0 → 0 点（不是"不知道"）
   return Number(((hit * p.hit + miss * p.miss + out * p.out) / p.miss).toFixed(4));
 }
 /** 同一份价目折成美元（给管理页看钱）*/
