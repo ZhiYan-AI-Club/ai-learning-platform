@@ -19,6 +19,15 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 RUN npm i -g pnpm@${PNPM_VERSION} && npm cache clean --force
 
+# 省 token 的全局小工具（2026-09-27 他："把一些轻量的、能省掉一些 token 的，直接装到服务器全局"）
+#   repomix —— 把项目打包成一份"给 AI 看的摘要/结构图"：
+#     repomix --no-files     只要目录树 + 每个文件的 token 数（实测整仓 1342 token，占全量的 0.3%）
+#     repomix --compress     tree-sitter 只留类/函数/接口（实测 server/ 从 7.2 万 → 2.7 万 token，省 63%）
+#   为什么装进**镜像**：学生的工作台跑在容器里，宿主机全局装的命令它看不见（容器只有挂进去的目录）。
+#   为什么不装 ast-grep：它的二进制叫 `sg`，和系统自带的 `sg`（shadow 的切组命令）撞名，
+#   硬装会覆盖系统命令 —— 不值当，AI 用 grep 大体能顶。
+RUN npm i -g repomix@1.18.1 && npm cache clean --force
+
 # dsh 本体**不打进镜像**：改成运行时把宿主那棵树只读挂进来
 #   -v /usr/lib/node_modules/@deepseek-ai/dsh:/usr/local/lib/node_modules/@deepseek-ai/dsh:ro
 # 为什么：`npm i -g @deepseek-ai/dsh` 在容器里只装出 ~120 个包，而宿主这棵树有 240 个
