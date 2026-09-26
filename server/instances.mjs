@@ -675,6 +675,13 @@ async function startDocker(username, opts = {}) {
     "-v", PKGS_HOST_DIR + ":" + PKGS_IN_CONTAINER + ":ro",
     "-v", dshHome + ":" + DSH_HOME_IN_CONTAINER,
     "-v", workspace + ":" + WORKSPACE_IN_CONTAINER,
+    // 兼容挂载（2026-09-26）：换成容器**之前**建的会话，header 里记的 cwd 是宿主路径
+    //（`<INSTANCES_ROOT>/<账号>/workspace`），而那个路径在容器里不存在 ——
+    // 表现就是"老对话里打不开文件"（GET /api/file?path=<宿主路径> → 404 FS_NOT_FOUND），
+    // 同理 workspace.json 里还写着宿主路径的账号，文件面板整个打不开。
+    // 把同一个目录再挂一份到原路径，老会话/老登记原样能用，**不动一个字节的用户数据**。
+    // 想彻底清掉这条：得把会话 header 里的 cwd 也改写（zstd 压过的 jsonl），风险大，先留着。
+    "-v", workspace + ":" + workspace,
     "-v", patchFile + ":/home/student/skin.patch.yml:ro",
     "-v", DOCKER_DSH_TREE + ":/usr/local/lib/node_modules/@deepseek-ai/dsh:ro",
     DOCKER_IMAGE,
