@@ -228,6 +228,18 @@ async function dockerRunning(name) {
   catch { return null; }
 }
 
+/**
+ * 真查一台容器还活着吗（异步，会打 docker inspect）。
+ * 为什么需要：平台里判断存活的地方是**同步**的，用的是 60 秒才刷一次的缓存 ——
+ * 容器被删/崩掉之后那一分钟里，缓存还会说"活着"（实测：那一刻点「打开工作台」，
+ * 平台会回一个打不开的旧地址，还白占一个"满员"名额）。
+ * 约定：查不到（docker 报错/超时）按**活着**处理 —— 宁可多留一会儿，也别误杀正在用的工作台。
+ */
+export async function containerAlive(name) {
+  const st = await dockerRunning(name);
+  return st === null ? true : st;
+}
+
 // ── 容器 → 平台接口的转发口（容器里 AI 的「平台工具」要用）──
 // 为什么需要：AI 活在容器里，要调平台接口（发布/反馈/用量）才能替学生干活，
 // 但平台进程只听 127.0.0.1:9000（见 app.mjs 的 server.listen），容器进不来。
