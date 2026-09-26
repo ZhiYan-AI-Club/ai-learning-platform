@@ -33,7 +33,10 @@ export const DEFAULT_POOL = {
     { id: "zhipu", kind: "free", label: "智谱 GLM-4-Flash（官方免费）",
       baseURL: "https://open.bigmodel.cn/api/paas/v4", apiKeyEnv: "ZHIPU_API_KEY", model: "glm-4-flash-250414",
       applyUrl: "https://open.bigmodel.cn/usercenter/proj-mgmt/apikeys" },
-    { id: "gemini", kind: "free", label: "Google Gemini（免费层）", enabled: false,
+    // ✅ 实测服务器能到（不带 key 时返回 403"Method doesn't allow unregistered callers"= 可达）；
+    // 学生本机连不上 Google，但**调用是服务器发起的**，所以只要有 key 就能用。
+    // 模型名留空：等拿到 key 用 tools/pool-bench.mjs 列它自己的模型列表来填（不猜名字）。
+    { id: "gemini", kind: "free", label: "Google Gemini（免费层）", enabled: true,
       baseURL: "https://generativelanguage.googleapis.com/v1beta/openai", apiKeyEnv: "GEMINI_API_KEY", model: "",
       applyUrl: "https://aistudio.google.com/apikey" },
     // ❌ 2026-09-26 实测：api.groq.com / console.groq.com 对本机与服务器**都返回 403 Forbidden**
