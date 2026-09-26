@@ -13,7 +13,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { spawn } from "node:child_process";
-import { issueToken } from "/opt/ai-platform/server/platform-token.mjs";
+import { ensureToken } from "/opt/ai-platform/server/platform-token.mjs";   // 不要用 issueToken：它会轮换，把正在跑的工作台打死
 
 const ROOT = "/opt/ai-platform", PORT = Number(process.env.PLATFORM_LLM_PORT ?? 9002);
 const U = process.argv[2] ?? "again";
@@ -22,7 +22,7 @@ const GW = "http://127.0.0.1:" + PORT;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let pass = 0, fail = 0;
 const ok = (c, w) => { if (c) { pass++; console.log("  ✅ " + w); } else { fail++; console.log("  ❌ " + w); } };
-const tk = () => fs.readFileSync(issueToken(ROOT, U, path.join(ROOT, "data", "instances", U, "dsh-home")), "utf8").trim();
+const tk = () => fs.readFileSync(ensureToken(ROOT, U, path.join(ROOT, "data", "instances", U, "dsh-home")), "utf8").trim();
 const sh = (cmd, args) => new Promise((res) => {
   const c = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"] });
   let o = "", e = ""; c.stdout.on("data", (d) => (o += d)); c.stderr.on("data", (d) => (e += d));
