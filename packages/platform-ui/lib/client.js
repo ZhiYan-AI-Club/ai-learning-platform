@@ -492,20 +492,31 @@ window.__ModuleLoader__.load({
 			var st = React.useState({ busy: false, secs: 0, quiet: 0 });
 			React.useEffect(function () {
 				var startedAt = 0, lastChange = Date.now(), lastLen = -1;
+				var last = { busy: false, secs: 0, quiet: 0 };
 				var pick = function () { return document.querySelector('[class*=scrollBody]') || document.querySelector("main") || document.body; };
 				var iv = setInterval(function () {
 					var busy = Array.prototype.some.call(document.querySelectorAll("button"), function (b) {
 						return /停止生成/.test((b.getAttribute("aria-label") || "") + (b.getAttribute("title") || "") + (b.innerText || ""));
 					});
-					var len = (pick().innerText || "").length;
-					if (len !== lastLen) { lastLen = len; lastChange = Date.now(); }
-					if (busy && !startedAt) startedAt = Date.now();
-					if (!busy) startedAt = 0;
-					st[1]({
+					if (busy) {
+						// 只在**干活时**量正文长度：innerText 会强制整页重排，空闲时每 500ms 量一次是白烧
+						var len = (pick().innerText || "").length;
+						if (len !== lastLen) { lastLen = len; lastChange = Date.now(); }
+						if (!startedAt) startedAt = Date.now();
+					} else { startedAt = 0; lastLen = -1; }
+					var next = {
 						busy: busy,
 						secs: busy ? Math.round((Date.now() - startedAt) / 1000) : 0,
 						quiet: Math.round((Date.now() - lastChange) / 1000),
-					});
+					};
+					// ⚠️ 只有"显示出来的东西真的会变"时才 setState。
+					// 原来无条件每 500ms 更新一次 → 输入框那一带（这条 bar 跟输入框同一个 dock）
+					// 整片重渲染 + 每 500ms 强制整页重排：长任务里会把中文输入打断（吞字），
+					// 也会把流式正文的渲染打乱（界面像是什么都没输出）。2026-09-26 实锤。
+					if (next.busy !== last.busy || (busy && (next.secs !== last.secs || next.quiet !== last.quiet))) {
+						last = next;
+						st[1](next);
+					}
 				}, 500);
 				return function () { clearInterval(iv); };
 			}, []);
