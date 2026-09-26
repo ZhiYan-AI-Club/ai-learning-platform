@@ -47,7 +47,10 @@ export const DEFAULT_POOL = {
       applyUrl: "https://console.groq.com/keys" },
     { id: "openrouter", kind: "free", label: "OpenRouter（:free 模型）", enabled: true,
       baseURL: "https://openrouter.ai/api/v1", apiKeyEnv: "OPENROUTER_API_KEY",
-      model: "qwen/qwen3.8-27b:free",     // 从它自己的 /models 里抄的（17 个 :free 之一，262K 上下文）
+      // 实测（2026-09-26，强制工具调用 tool_choice=required 才算数）：17 个 :free 里
+      // 多数要么 403/429、要么根本不会调工具（cohere/north-mini、liquid/lfm-2.5）；
+      // inclusionai/ling-3.0-flash-fin:free 是唯一「免费 + 真调工具」的（约 1.2s）。
+      model: "inclusionai/ling-3.0-flash-fin:free",
       freeOnly: true,                     // 只许用 :free 结尾的（免得误测/误用收费模型）
       applyUrl: "https://openrouter.ai/keys" },
     // ❌ 同上：api.cerebras.ai 返回 403（Cloudflare 拦）
