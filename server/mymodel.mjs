@@ -346,6 +346,13 @@ export function applyPoolModel(dshHome, { baseURL, apiKey, model = "pool", setDe
   //    ② 免费那几家多数**根本不返回思考过程**（智谱 glm-4-flash 就没有），落到谁身上是自动的。
   //    → 规矩："加通道"和"换默认模型"是两件事，后者必须由人要（或在 POOL_DEFAULT_USERS 名单里）。
   if (setDefault) {
+    // ⚠️ 顺手把「直连付费模型」收起来（2026-09-27 加，配合"强模型限额"）：
+    //    dsh 内置的 llm-deepseek 路线**不走平台网关**，花的钱不受额度管 ——
+    //    学生只要在模型框里选一下 deepseek-v4-pro 就绕开了限额。所以把这条路的模型清空，
+    //    让学生所有模型请求都走带额度控制的池子（免费不限、付费有每日额度）。
+    //    管理员自己别加进 PLATFORM_LLM_POOL_DEFAULT_USERS，就不会被这条影响。
+    settings = removeTopLevelBlock(settings, "llm-deepseek");
+    settings = settings.replace(/\n*$/, "\n") + "llm-deepseek:\n  models: []      # 学生直连付费模型已收起（见 server/mymodel.mjs 的注释）\n";
     settings = removeTopLevelBlock(settings, "agent-default-model");
     // reasoningEffort: high —— 思考强度；不带的话 dsh 可能按最低档跑
     settings = settings.replace(/\n*$/, "\n") + "agent-default-model:\n  provider: " + POOL_ROUTE + "\n  model: " + model + "\n  reasoningEffort: high\n";
