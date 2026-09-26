@@ -344,25 +344,15 @@ window.__ModuleLoader__.load({
 			s.textContent = ".pui-starters{display:none}[class*=composerHero] .pui-starters{display:block}";
 			document.head.appendChild(s);
 		}
-		/* ── 看得见「思考」（2026-09-26）──
-		   dsh 默认把"一轮结束后"的过程（思考 + 工具调用）折叠成 hidden="until-found"
-		   （UA 样式 = content-visibility:hidden）—— 内容在 DOM 里，但看不见，所以同学以为"AI 不思考了"。
-		   为什么不能改设置：「对话显示方式」是 ui-chat 的设置项（transcriptView），
-		   而远端页面读不到 host 设置（dsh-client-ui-settings 的 persistence = 非 loopback 就是 memory），
-		   跟主题被钉成暗色是同一个原因 —— 只能在这边（浏览器侧）把它显示出来。
-		   ⚠️ 为什么放在客户端插件、而不是皮肤 CSS 里：皮肤 CSS 是 dsh **启动时**读进内存的，
-		   改完要重启实例才生效（会掐断正在跑的活）；客户端 bundle 每次开页面重新取 —— 改完刷新就生效。
-		   ⚠️ 用 content-visibility:auto 而不是 visible：内容照样显示，但**屏幕外的先不渲染**；
-		   否则长会话（几百个工具调用 + 几十万字思考）一路硬渲染，页面会卡。 */
-		function ensureRevealCss() {
-			if (document.getElementById("pui-reveal-css")) return;
-			var s = document.createElement("style");
-			s.id = "pui-reveal-css";
-			s.textContent =
-				"[data-turn-process-hidden],[data-turn-process-inline]{display:block !important;content-visibility:auto !important;contain-intrinsic-size:auto 320px}" +
-				"[data-turn-process-inline]{margin-bottom:0 !important}";
-			document.head.appendChild(s);
-		}
+		/* ── 思考链的显示：**故意不碰**（2026-09-26 的结论）──
+		   背景：dsh 默认会把"一轮结束后"的过程（思考 + 工具调用）折起来（hidden=until-found），
+		   内容在 DOM 里、点那行「过程」/「思考」就能展开看全文 —— **这是 dsh 原本的设计**。
+		   我一度在这里注入 CSS 把它强制展开，理由是"同学以为 AI 不思考了"。他试过之后明确说：
+		   "有没有一种可能，就不要渲染，就 DSH 原本的配置就可以了呢" —— 对，撤掉。
+		   教训（值得记住）：**显示层是用户的习惯，别替用户改默认**；
+		   要解释"思考被折起来了、点一下能看"，而不是把它改成另一种样子。
+		   真要走设置（ui-chat.transcriptView = normal）也得先问，而且远端页面读不到 host 设置。 */
+
 		/** 把那句话写进输入框。dsh 的输入框是 Lexical，走 insertText 事件它才认。 */
 		function fillComposer(text) {
 			var tries = 0;
@@ -575,12 +565,6 @@ window.__ModuleLoader__.load({
 				var stop = enforceDark();
 				return stop;
 			}, "platform-ui: 固定暗色");
-
-			// 0.1) 让"已结束轮次"的思考过程看得见（dsh 默认把它们折成 hidden=until-found）
-			ctx.effect(function () {
-				ensureRevealCss();
-				return function () {};
-			}, "platform-ui: 显示思考过程");
 
 			// 0) 空会话起手式卡片（输入框上方那条）
 			ctx.effect(function () {
