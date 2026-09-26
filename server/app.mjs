@@ -872,6 +872,25 @@ const server = http.createServer(async (req, res) => {
       return res.end(body);
     }
 
+    // ── 改工作区里的文本文件（"点开就能改"）──
+    // 为什么单独开一个口：工作台里才是正经改代码的地方；这里只服务于"看笔记/小文件顺手改一句"。
+    // 三道限制：路径必须钉在自己工作区内、只允许文本类型、单次 ≤256KB（二进制/图片一律拒绝）。
+    if (url.pathname === "/api/workspace/save" && req.method === "POST") {
+      let body = {}; try { body = JSON.parse((await readBody(req)) || "{}"); } catch { return json(res, 400, { error: "格式不对" }); }
+      const full = safeWorkspacePath(me, body.path);
+      if (!full) return json(res, 400, { error: "路径不合法" });
+      const text = String(body.text ?? "");
+      if (Buffer.byteLength(text) > 256 * 1024) return json(res, 413, { error: "太大了（上限 256KB）——这种文件请在工作台里改" });
+      const ext = path.extname(full).slice(1).toLowerCase();
+      const TEXT_EXT = new Set(["md", "markdown", "txt", "html", "htm", "css", "js", "mjs", "json",
+        "py", "csv", "yml", "yaml", "svg", "sh", "ts", "c", "cpp", "java"]);
+      if (!TEXT_EXT.has(ext)) return json(res, 400, { error: "这个类型不让在线改（怕写坏文件）" });
+      let st; try { st = fs.statSync(full); } catch { return json(res, 404, { error: "文件不存在" }); }
+      if (st.isDirectory()) return json(res, 400, { error: "这是文件夹" });
+      try { fs.writeFileSync(full, text); } catch (e) { return json(res, 500, { error: "写不进去：" + String(e.message ?? e) }); }
+      return json(res, 200, { ok: true, bytes: Buffer.byteLength(text) });
+    }
+
     // ── 往工作区上传文件（"把文件放到服务器上"）──
     if (url.pathname === "/api/workspace/upload" && req.method === "POST") {
       try {
