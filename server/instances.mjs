@@ -8,7 +8,7 @@
 //   data/instances/<账号>/
 //     dsh-home/     该实例的配置与会话（DSH_HOME）
 //     workspace/    该实例的"硬盘"（学生做的东西都在这）
-import { spawn } from "node:child_process";
+import { spawn, execFile } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
@@ -34,7 +34,7 @@ export const INSTANCES_ROOT = process.env.AI_PLATFORM_INSTANCES_DIR
  * 皮肤只往 index 里注入一段 CSS（覆盖 dsh 的 --dsw-alias-* 语义 token），
  * 不动 dsh 源码 —— 见 packages/platform-skin/。
  */
-export function writeSkinPatch(dir) {
+export function writeSkinPatch(dir, opts = {}) {
   const patchFile = path.join(dir, "skin.patch.yml");
   const skin = "file://" + encodeURI(path.join(REPO, "packages", "platform-skin", "plugins", "skin.mjs"));
   const lines = [
@@ -54,8 +54,11 @@ export function writeSkinPatch(dir) {
   //    AI 就多出 mcp__browser__* 这组原生工具（开网页/点击/抓内容/截图），
   //    抓到的东西落在自己的工作区里。每个实例用独立 profile → cookie 一人一份不串。
   //    没装（比如本机开发）就不挂，不报错。
+  // 容器运行器下先不挂浏览器工具：镜像里既没有 MCP CLI 也没有 Chromium，
+  // 挂了只会让 dsh 去 spawn 一个不存在的命令（而且这个工具在宿主机上本来也是坏的 —— 没装浏览器）。
+  // 等真要装浏览器时，把它一起打进镜像再接上（见 doc/硬隔离-容器方案.md）。
   const mcpCli = process.env.PLATFORM_MCP_BROWSER_CLI || "/usr/lib/node_modules/@playwright/mcp/cli.js";
-  if (fs.existsSync(mcpCli)) {
+  if (fs.existsSync(mcpCli) && !opts.skipMcpBrowser) {
     const profile = path.join(dir, "browser-profile");
     const outDir = path.join(dir, "browser-out");
     fs.mkdirSync(profile, { recursive: true });
@@ -121,6 +124,70 @@ export function writeSkinPatch(dir) {
   return patchFile;
 }
 
+/* ────────────────────────────────────────────────────────────────────────
+ * 运行器：native（宿主进程）还是 docker（一人一容器）
+ *
+ * 为什么要有个开关：换运行器是**动生产的改动**，必须能一键退回去。
+ * 默认 native = 今天的行为；PLATFORM_RUNNER=docker 才走容器。
+ * 设计见 doc/硬隔离-容器方案.md（P3）。
+ * ──────────────────────────────────────────────────────────────────────── */
+const RUNNER = process.env.PLATFORM_RUNNER === "docker" ? "docker" : "native";
+const DOCKER_IMAGE = process.env.PLATFORM_DOCKER_IMAGE ?? "platform-dsh:0.1.5-rc.2";
+const DOCKER_MEMORY = process.env.PLATFORM_DOCKER_MEMORY ?? "768m";
+const DOCKER_CPUS = process.env.PLATFORM_DOCKER_CPUS ?? "1";
+const DOCKER_PIDS = process.env.PLATFORM_DOCKER_PIDS ?? "512";
+// 宿主那棵 dsh 树（只读挂进容器：插件一个不少，版本永远和宿主一致 —— 见方案 §6.3）
+const DOCKER_DSH_TREE = process.env.PLATFORM_DOCKER_DSH_TREE ?? "/usr/lib/node_modules/@deepseek-ai/dsh";
+const DOCKER_DSH_PORT = 3081;          // 容器内 dsh 听它；转发层听 3080 对外
+const WORKSPACE_IN_CONTAINER = "/work";
+
+export function runnerInfo() {
+  return { runner: RUNNER, image: RUNNER === "docker" ? DOCKER_IMAGE : null,
+    memory: RUNNER === "docker" ? DOCKER_MEMORY : null, cpus: RUNNER === "docker" ? DOCKER_CPUS : null };
+}
+
+const containerName = (u) => "platform-" + String(u).replace(/[^a-zA-Z0-9_.-]/g, "").toLowerCase();
+const networkName = (u) => "platform-net-" + String(u).replace(/[^a-zA-Z0-9_.-]/g, "").toLowerCase();
+
+/** 跑一条 docker 命令；失败时把 stderr 带进错误里（排障全靠它）*/
+function docker(args, opts = {}) {
+  return new Promise((res, rej) => {
+    execFile("docker", args, { encoding: "utf8", timeout: opts.timeout ?? 60000, maxBuffer: 8 * 1024 * 1024 },
+      (err, stdout, stderr) => {
+        if (err) {
+          const e = new Error("docker " + args.slice(0, 2).join(" ") + " 失败：" +
+            String(stderr || err.message).trim().slice(0, 300));
+          e.stderr = String(stderr ?? "");
+          return rej(e);
+        }
+        res(String(stdout));
+      });
+  });
+}
+
+/**
+ * 容器还活着吗。返回 true / false / **null（查不到，别当成死了）**。
+ * 为什么要有 null：inspect 偶发失败（daemon 忙、容器刚创建还没登记）如果当成"死了"，
+ * 就会误杀/误报 —— 第一版就是这么写，结果日志只抓到半截就抛错了。
+ */
+async function dockerRunning(name) {
+  try { return (await docker(["inspect", "-f", "{{.State.Running}}", name])).trim() === "true"; }
+  catch { return null; }
+}
+
+/**
+ * docker 的存活判断是异步的（docker inspect），但平台里判断存活的地方是同步的
+ * （aliveRunning / sweepIdle / 满员检查）。所以这里缓存一份，由 refreshDockerAlive()
+ * 定期刷新；拿不到缓存时**默认算活着**（宁可多留一会儿，也别把活着的工作台判死）。
+ */
+const dockerAlive = new Map();   // 容器名 → 还活着吗
+export async function refreshDockerAlive() {
+  for (const rec of loadRunning()) {
+    if (rec.runner === "docker" && rec.container) dockerAlive.set(rec.container, await dockerRunning(rec.container));
+  }
+  return dockerAlive;
+}
+
 /** 已启动实例的运行表（平台重启后靠它回收孤儿进程）*/
 const RUNNING_FILE = path.join(INSTANCES_ROOT, "running.json");
 function loadRunning() {
@@ -154,14 +221,23 @@ export async function adoptOrReap() {
   const force = process.env.PLATFORM_RESTART_REAPS === "1";
   const adopted = [], killed = [];
   for (const rec of loadRunning()) {
-    const alive = Boolean(rec.pid) && isAlive(rec.pid);
+    const alive = rec.runner === "docker"
+      ? (rec.container ? await dockerRunning(rec.container) : false)
+      : Boolean(rec.pid) && isAlive(rec.pid);
     // 判"还能不能连上"，而不是判"这个端口空不空"：
     // 用 bind 试空的方式会漏掉"只监听了别的地址（比如 ::）"的进程，把活着的实例误判成死的。
     const reachable = alive && rec.port ? await portOpen(rec.port) : false;
-    const ok = !force && Boolean(rec.token) && alive && reachable && looksLikeOurInstance(rec);
-    if (ok) adopted.push(rec);
+    // 容器不需要 /proc 校验（容器名本身就是身份）；native 仍要防 pid 被回收后认错人
+    const ours = rec.runner === "docker" ? true : looksLikeOurInstance(rec);
+    const ok = !force && Boolean(rec.token) && alive && reachable && ours;
+    if (ok) { adopted.push(rec); if (rec.runner === "docker" && rec.container) dockerAlive.set(rec.container, true); }
     else {
-      try { process.kill(-rec.pid, "SIGTERM"); } catch { try { process.kill(rec.pid, "SIGTERM"); } catch {} }
+      if (rec.runner === "docker" && rec.container) {
+        dockerAlive.set(rec.container, false);
+        docker(["rm", "-f", rec.container]).catch(() => {});
+      } else {
+        try { process.kill(-rec.pid, "SIGTERM"); } catch { try { process.kill(rec.pid, "SIGTERM"); } catch {} }
+      }
       killed.push(rec.username + ":" + rec.port);
     }
   }
@@ -203,6 +279,11 @@ function looksLikeOurInstance(rec) {
 export function reapOrphans() {
   const killed = [];
   for (const rec of loadRunning()) {
+    if (rec.runner === "docker" && rec.container) {
+      docker(["rm", "-f", rec.container]).catch(() => {});
+      killed.push(rec.username + ":" + rec.port);
+      continue;
+    }
     try { process.kill(-rec.pid, "SIGTERM"); killed.push(rec.username + ":" + rec.port); }
     catch { try { process.kill(rec.pid, "SIGTERM"); killed.push(rec.username + ":" + rec.port); } catch {} }
   }
@@ -219,11 +300,11 @@ export function reapOrphans() {
  *   global.workspaceIds = [id]      ← 显示顺序
  *   id 由 randomUUID() 生成
  */
-function seedWorkspace(dshHome, workspaceDir, writeWelcome) {
+function seedWorkspace(dshHome, workspaceDir, writeWelcome, recordPath) {
   const storeDir = path.join(dshHome, "storages");
   const file = path.join(storeDir, "workspace.json");
   try {
-    const canonical = fs.realpathSync(workspaceDir);
+    const canonical = recordPath ?? fs.realpathSync(workspaceDir);   // 容器里是 /work，不是宿主路径
     if (fs.existsSync(file)) {
       const cur = JSON.parse(fs.readFileSync(file, "utf8"));
       const ids = cur?.global?.workspaceIds ?? [];
@@ -388,7 +469,114 @@ export function seedConfig(dshHome) {
  * opts.trustedHosts 额外信任的 authority（dsh 的 /api 有 Host/Origin 栅栏，
  *                   经 nginx 子域名转发时必须把该子域名加进来，否则 403）
  */
+/** 启动一台实例：按运行器分发（默认 native，见文件顶部 RUNNER 说明）*/
 export function start(username, opts = {}) {
+  return RUNNER === "docker" ? startDocker(username, opts) : startNative(username, opts);
+}
+
+/**
+ * docker 运行器：一人一容器。
+ * 关键点（都踩过坑，见 doc/硬隔离-容器方案.md §6）：
+ *  · dsh 硬拒绝 --host 0.0.0.0 → 容器内听 127.0.0.1:3081，由镜像里的转发层听 0.0.0.0:3080
+ *  · dsh 本体只读挂载宿主那棵树（npm i -g 在容器里装不全插件）
+ *  · 工作区在容器里是 /work，所以"工作区登记"要写容器路径，否则界面里那个目录打不开
+ *  · 端口只发布到宿主 127.0.0.1，一人一张网桥，容器之间不通
+ */
+async function startDocker(username, opts = {}) {
+  const { dir, dshHome, workspace } = paths(username, opts.workspaceDir);
+  fs.mkdirSync(workspace, { recursive: true });
+  seedConfig(dshHome);
+  seedWorkspace(dshHome, workspace, !opts.workspaceDir, WORKSPACE_IN_CONTAINER);
+
+  // 属主对齐：容器里是 uid 999，如果 dsh-home 是 root 建的，dsh 连 profiles/ 都建不了，
+  // 启动即报 EACCES 秒退（第一次验收就是这么失败的：测试脚本用 root 跑，线上平台自己跑 999 所以没暴露）。
+  // 递归 chown dsh-home（配置与会话，量小）；工作区只改根目录，不动同学文件的属主。
+  try {
+    const chownTree = (d) => {
+      const st = fs.lstatSync(d);
+      if (st.isSymbolicLink()) return;
+      if (st.isDirectory()) { for (const n of fs.readdirSync(d)) chownTree(path.join(d, n)); }
+      fs.chownSync(d, 999, 988);
+    };
+    fs.mkdirSync(dshHome, { recursive: true });
+    chownTree(dshHome);
+    fs.chownSync(workspace, 999, 988);
+    fs.chownSync(dir, 999, 988);
+  } catch (e) { /* 改不动就算了，交给 dsh 自己报错 */ }
+
+  const name = containerName(username);
+  const net = networkName(username);
+  const port = opts.port && await portFree(opts.port) ? opts.port : await pickPort();
+  const patchFile = writeSkinPatch(dir, { skipMcpBrowser: true });
+  const fresh = !fs.existsSync(path.join(dshHome, "profiles", username, "package.json"));
+
+  try { await docker(["image", "inspect", DOCKER_IMAGE]); }
+  catch { throw new Error("找不到镜像 " + DOCKER_IMAGE + "：先在服务器上跑 bash deploy/docker/build.sh"); }
+
+  await docker(["rm", "-f", name]).catch(() => {});          // 清掉同名残留（崩过之后重启会碰上）
+  try { await docker(["network", "inspect", net]); }
+  catch { await docker(["network", "create", net]); }
+
+  const args = ["run", "-d", "--name", name, "--network", net,
+    "--memory", DOCKER_MEMORY, "--cpus", DOCKER_CPUS, "--pids-limit", DOCKER_PIDS,
+    "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+    "-p", "127.0.0.1:" + port + ":3080",
+    "-v", dshHome + ":/home/student/.dsh",
+    "-v", workspace + ":" + WORKSPACE_IN_CONTAINER,
+    "-v", patchFile + ":/home/student/skin.patch.yml:ro",
+    "-v", DOCKER_DSH_TREE + ":/usr/local/lib/node_modules/@deepseek-ai/dsh:ro",
+    DOCKER_IMAGE,
+    "--profile", username];
+  if (fresh) args.push("--from-default-profile", "web");
+  args.push("--patch", "/home/student/skin.patch.yml");
+  for (const h of opts.trustedHosts ?? []) args.push("--trusted-host", String(h));
+  args.push("--host", "127.0.0.1", "--no-open", "--port", String(DOCKER_DSH_PORT));
+
+  await docker(args, { timeout: 120000 });
+  const startedAt = Date.now();
+  dockerAlive.set(name, true);
+
+  // 日志落盘：跟一个 docker logs -f（容器卡住/崩了时这是唯一现场，跟 native 的 writeLog 对齐）
+  const logFile = path.join(dir, "instance.log");
+  let logStream = null;
+  try {
+    if (fs.existsSync(logFile) && fs.statSync(logFile).size > 2 * 1024 * 1024) fs.renameSync(logFile, logFile + ".1");
+    logStream = fs.createWriteStream(logFile, { flags: "a", mode: 0o600 });
+  } catch (e) { logStream = null; }
+  const stamp = () => new Date().toISOString().slice(11, 19);
+  try { logStream?.write("[" + stamp() + "] === 启动(容器) " + username + " " + name + " port=" + port + " ===\n"); } catch {}
+  const follower = spawn("docker", ["logs", "-f", "--tail", "0", name], { stdio: ["ignore", "pipe", "pipe"] });
+  const append = (d) => { try { logStream?.write(d); } catch {} };
+  follower.stdout.on("data", append);
+  follower.stderr.on("data", append);
+  follower.on("exit", () => { try { logStream?.end(); } catch {} });
+  follower.unref?.();
+
+  let log = "";
+  for (let i = 0; i < 60; i++) {                              // 最多 90 秒
+    await new Promise((r) => setTimeout(r, 1500));
+    try { log = await docker(["logs", name]); } catch { log = ""; }
+    const m = log.match(/token=([A-Za-z0-9_-]+)/);
+    if (m) {
+      rememberInstance({ username, runner: "docker", container: name, port, startedAt, token: m[1] });
+      return { pid: 0, port, token: m[1], url: "http://127.0.0.1:" + port + "/?token=" + m[1],
+        fresh, startedAt, runner: "docker", container: name };
+    }
+    if ((await dockerRunning(name)) === false) {
+      dockerAlive.set(name, false);
+      let full = log;
+      try { full = await docker(["logs", name]); } catch {}
+      const why = "容器退出了，日志尾部：\n" + full.slice(-800);
+      try { logStream?.write(why + "\n"); } catch {}
+      throw new Error(why);
+    }
+  }
+  await docker(["rm", "-f", name]).catch(() => {});
+  dockerAlive.set(name, false);
+  throw new Error("容器 90 秒没起来，日志尾部：\n" + log.slice(-500));
+}
+
+function startNative(username, opts = {}) {
   return new Promise(async (resolve, reject) => {
     const { dshHome, workspace } = paths(username, opts.workspaceDir);
     fs.mkdirSync(workspace, { recursive: true });
@@ -451,12 +639,30 @@ export function start(username, opts = {}) {
   });
 }
 
-export function stop(pid) {
+/**
+ * 停一台实例。收"记录"（推荐）或老的 pid 数字。
+ * 为什么改成收记录：容器没有宿主 pid，身份是容器名（见 doc/硬隔离-容器方案.md）。
+ */
+export function stop(target) {
+  if (target && typeof target === "object" && target.runner === "docker" && target.container) {
+    const name = target.container;
+    dockerAlive.set(name, false);
+    docker(["rm", "-f", name])
+      .then(() => (target.username ? docker(["network", "rm", networkName(target.username)]) : null))
+      .catch(() => {});
+    return true;
+  }
+  const pid = target && typeof target === "object" ? target.pid : target;
   try { process.kill(-pid, "SIGTERM"); return true; } catch {
     try { process.kill(pid, "SIGTERM"); return true; } catch { return false; }
   }
 }
 
-export function isAlive(pid) {
-  try { process.kill(pid, 0); return true; } catch { return false; }
+/** 还活着吗。收"记录"或 pid 数字；容器的答案来自 dockerAlive 缓存（异步刷新的）*/
+export function isAlive(target) {
+  if (target && typeof target === "object") {
+    if (target.runner === "docker") return target.container ? (dockerAlive.get(target.container) ?? true) : false;
+    return isAlive(target.pid);
+  }
+  try { process.kill(target, 0); return true; } catch { return false; }
 }
