@@ -33,13 +33,6 @@ const running = new Map();
   if (killed.length) console.log("[instances] 已回收上次遗留的实例:", killed.join(", "));
 }
 syncRoutes(running);   // 启动即生成一份 nginx 路由表（非子域模式是 no-op）
-
-// 模型网关（容器里 AI 的模型请求会打到它）：起不来只记日志，不影响平台本身
-try {
-  startLlmGateway({ root: ROOT, port: LLM_PORT, auth: (req) => userFromToken(ROOT, req) });
-} catch (e) {
-  console.log("[pool] 模型网关没起来（不影响平台）：" + String(e?.message ?? e));
-}
 import { groupTurns, render, buildPrompt } from "../tools/dsh-session-recap.mjs";
 import { buildProfilePrompt } from "../tools/dsh-profile.mjs";
 
@@ -1138,6 +1131,16 @@ const server = http.createServer(async (req, res) => {
     json(res, 500, { error: String(e.message ?? e) });
   }
 });
+
+// ── 模型网关（免费优先 → 付费兜底的池子）──
+// 必须放在**所有 const 之后**：放在文件顶部会踩暂时性死区
+// （实测报 "Cannot access 'ROOT' before initialization"，靠外面那层 try/catch 才没拖垮平台）。
+// 起不来只记日志：网关挂了，AI 用不了池子，但平台本身和已有工作台都照常。
+try {
+  startLlmGateway({ root: ROOT, port: LLM_PORT, auth: (req) => userFromToken(ROOT, req) });
+} catch (e) {
+  console.log("[pool] 模型网关没起来（不影响平台）：" + String(e?.message ?? e));
+}
 
 // ── 兜底：任何"没人接"的异步错误都不许把平台带走 ──
 // 一个学生的某次操作失败，绝不能变成"全班掉线"。
