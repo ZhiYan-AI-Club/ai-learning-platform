@@ -39,19 +39,35 @@ async function listModels(ch) {
   } catch (e) { return { error: String(e.message).slice(0, 60) }; }
 }
 
-async function tryModel(ch, model) {
+async function tryModel(ch, model, force = true) {
   const t0 = Date.now();
   try {
     const r = await fetch(ch.baseURL.replace(/\/+$/, "") + "/chat/completions", {
       method: "POST",
       headers: { "content-type": "application/json", authorization: "Bearer " + keyOf(ROOT, ch) },
-      body: JSON.stringify({ model, messages: [{ role: "user", content: "现在几点？用工具查，然后只回一个字" }], tools, max_tokens: 24, stream: false }),
+      body: JSON.stringify({
+        model,
+        messages: [{ role: "user", content: "只做一件事：调用 get_time 工具。不要自己回答。" }],
+        tools,
+        // tool_choice=required 才是**决定性**的测法：能调就必须调，不支持的会报错或拒绝。
+        // 只用提示词说"请用工具"，模型可以不理你 —— 那样测出来是"没触发"，说明不了问题（我第一版就这么含糊）。
+        ...(force ? { tool_choice: "required" } : {}),
+        max_tokens: 32, stream: false,
+      }),
       signal: AbortSignal.timeout(30000),
     });
     const ms = Date.now() - t0;
     const t = await r.text();
     let j = null; try { j = JSON.parse(t); } catch {}
-    if (r.status !== 200) return { ms, bad: "HTTP " + r.status + " " + JSON.stringify(j?.error ?? j ?? t).slice(0, 70) };
+    if (r.status !== 200) {
+      const msg = JSON.stringify(j?.error ?? j ?? t);
+      // 有些实现不认 tool_choice：降级成"只给提示词"再试一次，并在结果里标注
+      if (force && r.status === 400 && /tool_choice/i.test(msg)) {
+        const r2 = await tryModel(ch, model, false);
+        return { ...r2, note: "该家不认 tool_choice（已降级测）" };
+      }
+      return { ms, bad: "HTTP " + r.status + " " + msg.slice(0, 70) };
+    }
     const msg = j?.choices?.[0]?.message ?? {};
     return { ms, tool: Array.isArray(msg.tool_calls) && msg.tool_calls.length > 0, usage: j?.usage ?? null };
   } catch (e) {
@@ -77,7 +93,8 @@ for (const ch of targets) {
     // ⚠️ 一定要把**配置里填的那个**也塞进来：实测智谱的 /models 列了 11 个收费模型，
     // 而免费的那两个（glm-4-flash / glm-4-flash-250414）**根本不在列表里** ——
     // 只按 /models 测，会把真正能用的那个漏掉（我第一版就这么漏了）。
-    const ids2 = list.ids.filter((id) => !SKIP.test(id));
+    // freeOnly 的通道（OpenRouter 那种）：只测 :free，别去碰收费模型（会真扣钱）
+    const ids2 = list.ids.filter((id) => !SKIP.test(id) && (!ch.freeOnly || /:free$/.test(id)));
     cand = Array.from(new Set([ch.model, ...ids2].filter(Boolean)));
     // 配置里指定的永远排第一；其余名字像「轻量/快」的靠前
     cand.sort((a, b) => (b === ch.model ? 1 : 0) - (a === ch.model ? 1 : 0) || (LIKELY.test(b) ? 1 : 0) - (LIKELY.test(a) ? 1 : 0));
@@ -89,7 +106,7 @@ for (const ch of targets) {
   if (!cand.length) { console.log("  ⛔ 没有可测的模型名（可以自己填进 llm-pool.json）"); continue; }
   for (const m of cand) {
     const r = await tryModel(ch, m);
-    const tag = r.bad ? "⬜ " + r.bad : (r.tool ? "✅ 工具调用" : "⚠️ 没触发工具调用");
+    const tag = r.bad ? "⬜ " + r.bad : (r.tool ? "✅ 工具调用（强制也调了）" : "⚠️ 拒绝/不会调工具") + (r.note ? "  " + r.note : "");
     console.log("  " + (r.bad ? "⬜" : "✅") + " " + m.padEnd(34) + String(r.ms).padStart(6) + "ms  " + tag);
     if (!r.bad) rows.push({ ch: ch.id, kind: ch.kind, model: m, ms: r.ms, tool: r.tool });
   }

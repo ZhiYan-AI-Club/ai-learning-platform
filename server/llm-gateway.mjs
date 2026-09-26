@@ -48,6 +48,7 @@ export const DEFAULT_POOL = {
     { id: "openrouter", kind: "free", label: "OpenRouter（:free 模型）", enabled: true,
       baseURL: "https://openrouter.ai/api/v1", apiKeyEnv: "OPENROUTER_API_KEY",
       model: "qwen/qwen3.8-27b:free",     // 从它自己的 /models 里抄的（17 个 :free 之一，262K 上下文）
+      freeOnly: true,                     // 只许用 :free 结尾的（免得误测/误用收费模型）
       applyUrl: "https://openrouter.ai/keys" },
     // ❌ 同上：api.cerebras.ai 返回 403（Cloudflare 拦）
     { id: "cerebras", kind: "free", label: "Cerebras（❌ 本环境 403，别用）", enabled: false,
@@ -59,6 +60,10 @@ export const DEFAULT_POOL = {
       baseURL: "https://api-inference.modelscope.cn/v1", apiKeyEnv: "MODELSCOPE_API_KEY",
       model: "Qwen/Qwen3.8-Flash-Next",
       applyUrl: "https://modelscope.cn/my/myaccesstoken" },
+    // ✅ 2026-09-26 实测：/models 未带 key 就返回 200（可达）。免费额度按它自己的政策。
+    { id: "nvidia", kind: "free", label: "NVIDIA NIM（免费额度）", enabled: true,
+      baseURL: "https://integrate.api.nvidia.com/v1", apiKeyEnv: "NVIDIA_API_KEY", model: "",
+      applyUrl: "https://build.nvidia.com/" },
     // ✅ 实测可达（401 = 只差 key），国内线路；免费额度要实名。
     { id: "siliconflow", kind: "free", label: "硅基流动 SiliconFlow", enabled: true,
       baseURL: "https://api.siliconflow.cn/v1", apiKeyEnv: "SILICONFLOW_API_KEY", model: "",
