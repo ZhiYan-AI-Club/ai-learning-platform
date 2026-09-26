@@ -1,8 +1,13 @@
 {
-  "generatedAt": "2026-09-26T14:47:27.251Z",
-  "total": 231,
+  "generatedAt": "2026-09-26T14:49:46.356Z",
+  "total": 232,
   "note": "由 tools/gen-changelog.mjs 从 git 提交历史自动生成，别手改；关于平台的「技术细节」里显示的就是它。",
   "commits": [
+    {
+      "sha": "d4755f9",
+      "date": "2026-09-26",
+      "subject": "perf(工作台·打开速度): 实时通道加压缩中转 —— 打开一次搬 2MB 未压缩 JSON，现在 1/3"
+    },
     {
       "sha": "b1d4df2",
       "date": "2026-09-26",
