@@ -3,6 +3,7 @@
 //
 // 链路：前端点击 -> POST /api/analyze -> 后台解压+压缩+调模型 -> 写 data/derived/*.recap.md
 import http from "node:http";
+import https from "node:https";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -58,6 +59,38 @@ function readFeedback() { try { return JSON.parse(fs.readFileSync(FEEDBACK_FILE,
 function writeFeedback(list) {
   fs.mkdirSync(path.dirname(FEEDBACK_FILE), { recursive: true });
   fs.writeFileSync(FEEDBACK_FILE, JSON.stringify(list.slice(0, 500), null, 2));
+}
+/**
+ * 新反馈"直接发给管理员"：配了 webhook 就立刻 POST 过去（企业微信机器人 / 飞书 / Server酱 …都吃 JSON）。
+ * 地址放 `data/platform/feedback-hook.json`（{"url": "...", "headers": {...}}）或环境变量 FEEDBACK_WEBHOOK。
+ * 三条规矩：① 没配就什么都不做；② 推送失败只记一行日志，**绝不能**影响学生提交反馈本身；
+ * ③ 给 webhook 的 body 同时带 `text`（现成一句话，直接能发群）和原始字段（想接自己的服务也够用）。
+ */
+function feedbackHook() {
+  if (process.env.FEEDBACK_WEBHOOK) return { url: process.env.FEEDBACK_WEBHOOK };
+  try { return JSON.parse(fs.readFileSync(path.join(ROOT, "data", "platform", "feedback-hook.json"), "utf8")); }
+  catch { return null; }
+}
+function pushFeedbackHook(item) {
+  const hook = feedbackHook();
+  if (!hook?.url) return;
+  let u; try { u = new URL(hook.url); } catch { console.log("[feedback] webhook 地址不是合法 URL，跳过"); return; }
+  const body = JSON.stringify({
+    text: "【平台反馈】" + (item.name ?? item.user) + (item.page ? " @" + item.page : "") + "\n" + item.text +
+      "\n\nid: " + item.id,
+    ...item,
+  });
+  const mod = u.protocol === "https:" ? https : http;
+  try {
+    const req = mod.request({
+      method: "POST", hostname: u.hostname, port: u.port || (u.protocol === "https:" ? 443 : 80),
+      path: u.pathname + u.search,
+      headers: { "content-type": "application/json", "content-length": Buffer.byteLength(body), ...(hook.headers ?? {}) },
+    }, (r) => { r.resume(); });
+    req.on("error", (e) => console.log("[feedback] webhook 推失败（收件不受影响）:", String(e.message ?? e).slice(0, 120)));
+    req.setTimeout(5000, () => req.destroy());
+    req.end(body);
+  } catch (e) { console.log("[feedback] webhook 异常（收件不受影响）:", String(e.message ?? e).slice(0, 120)); }
 }
 const HTML_SHIM = "<scr" + "ipt>(function(){var ok=true;try{window.localStorage.getItem('__t')}catch(e){ok=false}" +
   "if(ok)return;var mk=function(){var s={};return{getItem:function(k){k=String(k);return Object.prototype.hasOwnProperty.call(s,k)?s[k]:null}," +
@@ -644,6 +677,7 @@ const server = http.createServer(async (req, res) => {
       };
       const list = readFeedback(); list.unshift(item); writeFeedback(list);
       console.log("[feedback] " + me.username + " 提了一条：" + text.slice(0, 60));
+      pushFeedbackHook(item);   // 配了 webhook 就顺手"直接发给管理员"，没配就什么都不做
       return json(res, 200, { ok: true, id: item.id });
     }
     if (url.pathname === "/api/admin/feedback") {
