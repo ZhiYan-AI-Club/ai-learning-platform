@@ -304,12 +304,12 @@ export function applyPoolModel(dshHome, { baseURL, apiKey, model = "pool" }) {
     "baseURL: " + String(baseURL).replace(/\/+$/, ""),
     "models:",
     "  - id: pool",
-    '    name: "免费优先（不够就兜底）"',
+    '    name: "省钱模式（小问答走免费，大活儿自动付费）"',
     "    contextWindow: 1000000",     // 按最宽的那家声明：上下文长了免费通道会拒，
     "    maxTokens: 384000",          // 网关那边会自动换到付费通道，不用学生操心
     "    input: [text]",
     "  - id: pool-paid",
-    '    name: "稳定通道（不走免费）"',
+    '    name: "稳快模式（全走付费，不排队）"',
     "    contextWindow: 1000000",
     "    maxTokens: 384000",
     "    input: [text]",
