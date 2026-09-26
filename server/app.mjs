@@ -392,8 +392,10 @@ function json(res, code, body) {
 /** 把 URL 里的相对路径钉回某账号的工作区内 —— 越界、隐藏文件一律拒绝（与 listFiles 的规矩一致）*/
 function safeWorkspacePath(user, rel) {
   const base = workspaceDirOf(user);
-  const segs = String(rel ?? "").replace(/\\/g, "/").split("/");
-  if (!segs.length || segs.some((s) => !s || s.startsWith("."))) return null;
+  // 末尾斜杠要容忍：界面给"文件夹项目"的路径天生带 /（`项目名/`），
+  // 以前 split 出末尾空段 → 被判成"路径不合法" → 文件夹永远发不出去（2026-09-26 修）
+  const segs = String(rel ?? "").replace(/\\/g, "/").split("/").filter(Boolean);
+  if (!segs.length || segs.some((s) => s.startsWith("."))) return null;
   const full = path.resolve(base, segs.join("/"));
   const back = path.relative(base, full);
   if (!back || back.startsWith("..") || path.isAbsolute(back)) return null;
