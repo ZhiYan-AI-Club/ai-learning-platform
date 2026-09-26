@@ -71,7 +71,7 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const toast = (m) => { const t = $("#toast"); t.textContent = m; t.classList.add("on"); setTimeout(() => t.classList.remove("on"), 1800); };
 const fmt = (b) => (b < 1024 ? b + " B" : b < 1048576 ? (b / 1024).toFixed(1) + " KB" : (b / 1048576).toFixed(1) + " MB");
-const raw = (p) => "/api/workspace/raw?path=" + encodeURIComponent(p);
+const raw = (p) => "/w/" + String(p).split("/").map(encodeURIComponent).join("/");   // 按目录结构取：网页里的相对引用（style.css / script.js）才对得上（2026-09-26）
 const folder = new URLSearchParams(location.search).get("path") || "";
 const FILE_KIND = (n) => {
   const e = (n.split(".").pop() || "").toLowerCase();

@@ -75,7 +75,7 @@
   };
 
   const path = new URLSearchParams(location.search).get("path") || "";
-  const rawUrl = "/api/workspace/raw?path=" + encodeURIComponent(path);
+  const rawUrl = "/w/" + String(path).split("/").map(encodeURIComponent).join("/");   // 同上：按目录结构取，多文件网页才显示得对
   const box = $("#body");
   $("#back").onclick = () => (history.length > 1 ? history.back() : (location.href = "/"));
 

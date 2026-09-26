@@ -483,8 +483,14 @@ function kindOfFile(full) {
 }
 
 const MIME = { html: "text/html; charset=utf-8", htm: "text/html; charset=utf-8", md: "text/markdown; charset=utf-8",
+  css: "text/css; charset=utf-8", js: "text/javascript; charset=utf-8", mjs: "text/javascript; charset=utf-8",
+  json: "application/json; charset=utf-8", txt: "text/plain; charset=utf-8", csv: "text/csv; charset=utf-8",
   svg: "image/svg+xml", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif",
-  webp: "image/webp", ico: "image/x-icon", bmp: "image/bmp", avif: "image/avif" };
+  webp: "image/webp", ico: "image/x-icon", bmp: "image/bmp", avif: "image/avif",
+  mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg", m4a: "audio/mp4",
+  mp4: "video/mp4", webm: "video/webm",
+  woff: "font/woff", woff2: "font/woff2", ttf: "font/ttf", otf: "font/otf",
+  wasm: "application/wasm", pdf: "application/pdf", zip: "application/zip" };
 
 /** 工作台子域里的插件要跨源调平台接口：只回显「我们自己这段域」的 Origin */
 function corsOriginFor(req) {
@@ -996,6 +1002,36 @@ const server = http.createServer(async (req, res) => {
         "cache-control": "no-store",
         "x-content-type-options": "nosniff",
         "content-security-policy": "sandbox allow-scripts",   // 双保险：HTML/SVG 即便被直接打开也进不了平台上下文
+      });
+      return res.end(body);
+    }
+
+    // ── 自己的工作区：按**目录结构**直接服务（网页预览必须走这条）──
+    // 为什么不能只用 /api/workspace/raw?path=…：浏览器是按 URL 的**目录部分**解析相对引用的。
+    // 预览地址写成 /api/workspace/raw?path=海龟汤/index.html 时，`<link href="style.css">` 会被解析成
+    // /api/workspace/style.css → 404 → 页面只剩白底黑字（2026-09-26 学生「界面只有文字与白色」实锤：
+    // access log 里就是 /api/workspace/style.css、script.js、stories.js 三条 404）。
+    // 走 /w/海龟汤/index.html 就自然对上了：相对引用落到 /w/海龟汤/style.css，
+    // CSS 里的 url(…) 同理 —— 多文件项目（html+css+js+图片）才可能正常显示。
+    if (url.pathname === "/w" || url.pathname.startsWith("/w/")) {
+      let rel = "";
+      try { rel = decodeURIComponent(url.pathname.slice(3)); } catch { return json(res, 400, { error: "路径不合法" }); }
+      let full = safeWorkspacePath(me, rel);
+      if (!full) return json(res, 400, { error: "路径不合法" });
+      let st; try { st = fs.statSync(full); } catch { return json(res, 404, { error: "文件不存在" }); }
+      if (st.isDirectory()) {                     // 点文件夹 → 直接给它的 index.html（能少点一次是一次）
+        const idx = path.join(full, "index.html");
+        try { st = fs.statSync(idx); full = idx; } catch { return json(res, 404, { error: "这个文件夹里没有 index.html" }); }
+      }
+      const ext = path.extname(full).slice(1).toLowerCase();
+      let body; try { body = fs.readFileSync(full); } catch (e) { return json(res, 500, { error: "读不了：" + String(e.message ?? e) }); }
+      if (ext === "html" || ext === "htm") body = Buffer.from(injectStorageShim(body.toString("utf8")), "utf8");
+      res.writeHead(200, {
+        "content-type": MIME[ext] ?? "application/octet-stream",
+        "content-length": body.length,
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff",
+        "content-security-policy": "sandbox allow-scripts",   // 和 raw 一样：即便被直接打开也进不了平台上下文
       });
       return res.end(body);
     }
