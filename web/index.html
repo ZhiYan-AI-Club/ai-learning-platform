@@ -136,6 +136,7 @@
   <div class="row">
     <button class="btn" id="openWs">打开工作台</button>
     <button class="btn ghost" id="uploadWs">上传文件</button>
+    <button class="btn ghost" id="fbBtn">提个反馈</button>
     <input type="file" id="wsFile" multiple class="hide">
     <button class="btn ghost" id="stopWs" style="display:none">关掉工作台</button>
     <span class="pill"><span class="dot" id="stDot"></span><span id="stText">检查中</span></span>
@@ -147,6 +148,20 @@
     <div style="font-size:12.5px;letter-spacing:.12em;color:var(--pui-caption);margin-bottom:12px">我的项目</div>
     <div id="myProj" class="cards"></div>
     <div id="looseLine" class="cap" style="display:none;margin-top:12px"></div>
+  </div>
+</div>
+
+<!-- 反馈通道：卡住了/哪里不对，直接发给管理员（不用去别的地方找入口） -->
+<div class="overlay" id="fbBox" style="display:none">
+  <div class="login" style="width:440px">
+    <h1>提个反馈</h1>
+    <p>卡住了？哪里不对？直接发给管理员。</p>
+    <textarea id="fbText" placeholder="比如：点「发布到广场」选文件夹，提示路径不合法" style="min-height:120px"></textarea>
+    <div class="row" style="margin-top:12px;align-items:center">
+      <button class="btn" id="fbSend">发送</button>
+      <button class="btn ghost" id="fbClose">取消</button>
+      <span class="cap" id="fbMsg"></span>
+    </div>
   </div>
 </div>
 
@@ -507,6 +522,28 @@ $("#loginForm").onsubmit = async (e) => {
       location.href = "/project.html?path=" + encodeURIComponent(card.dataset.path + "/");
     });
   } catch (e) { /* 首页不该因为这块坏了整页 */ }
+})();
+</script>
+<script>
+/* 反馈：发到 /api/feedback，带上当前页面地址（管理员一眼知道你在哪卡住） */
+(function () {
+  var b = document.getElementById("fbBtn"); if (!b) return;
+  var box = document.getElementById("fbBox");
+  b.onclick = function () { box.style.display = "flex"; var x = document.getElementById("fbText"); if (x) x.focus(); };
+  document.getElementById("fbClose").onclick = function () { box.style.display = "none"; };
+  document.getElementById("fbSend").onclick = async function () {
+    var t = document.getElementById("fbText").value.trim(), m = document.getElementById("fbMsg");
+    if (t.length < 4) { m.textContent = "多写两个字吧"; return; }
+    m.textContent = "发送中…";
+    try {
+      var r = await fetch("/api/feedback", { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: t, page: location.pathname + location.search }) });
+      var j = await r.json().catch(function () { return {}; });
+      if (r.ok) { m.textContent = "收到了 ✓"; document.getElementById("fbText").value = "";
+        setTimeout(function () { box.style.display = "none"; m.textContent = ""; }, 900); }
+      else m.textContent = j.error || "没发出去";
+    } catch (e) { m.textContent = "网络不通：" + e.message; }
+  };
 })();
 </script>
 </body>

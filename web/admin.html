@@ -77,6 +77,12 @@
     <div id="statList"><div class="cap">读取中…</div></div>
   </div>
 
+  <h2>反馈</h2>
+  <div class="card">
+    <p class="cap" id="fbCap">读取中…</p>
+    <div id="fbList"></div>
+  </div>
+
   <h2>项目广场</h2>
   <div class="card">
     <div id="sqStats" class="cap">读取中…</div>
@@ -288,6 +294,33 @@ $("#pwForm").onsubmit = async function (e) {
 };
 
 load();
+</script>
+<script>
+/* 反馈收件箱：管理员能看、能标记已处理、能删 */
+(async function () {
+  var list = document.getElementById("fbList"), cap = document.getElementById("fbCap");
+  function fmt(ms) { var d = new Date(ms); return d.toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }); }
+  async function load() {
+    var r = await fetch("/api/admin/feedback", { cache: "no-store" });
+    if (!r.ok) { cap.textContent = "读取失败（可能没登录）"; return; }
+    var j = await r.json(); var items = j.items || [];
+    cap.textContent = "共 " + items.length + " 条 · 未处理 " + items.filter(function (x) { return !x.done; }).length + " 条";
+    list.innerHTML = items.map(function (x) {
+      return '<div style="border-top:1px solid var(--pui-line);padding:9px 0' + (x.done ? ";opacity:.55" : "") + '">' +
+        '<div style="font-size:14.5px">' + (x.done ? "✓ " : "") + String(x.text).replace(/[<>&]/g, function (c) { return { "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]; }) + "</div>" +
+        '<div class="cap">' + x.name + " · " + fmt(x.at) + (x.page ? " · " + x.page : "") + "</div>" +
+        '<div style="margin-top:6px"><button class="pui-btn" data-done="' + x.id + '">' + (x.done ? "标回未处理" : "标记已处理") + '</button> ' +
+        '<button class="pui-btn" data-del="' + x.id + '">删除</button></div></div>';
+    }).join("") || '<p class="cap">还没有反馈。</p>';
+  }
+  list.addEventListener("click", async function (e) {
+    var b = e.target.closest("button"); if (!b) return;
+    var body = b.dataset.del ? { id: b.dataset.del, remove: true } : { id: b.dataset.done, done: true };
+    await fetch("/api/admin/feedback", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    load();
+  });
+  load();
+})();
 </script>
 </body>
 </html>
