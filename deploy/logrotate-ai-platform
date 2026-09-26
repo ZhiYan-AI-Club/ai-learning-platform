@@ -1,0 +1,16 @@
+# 平台日志轮转（2026-09-26 夜加）
+# 为什么要它：平台的日志是 systemd 直接 append 到 /var/log/ai-platform.log 的，
+# 没人轮转就会一直长（虽然每天不大，但一个月下来也能吃掉几百 MB；
+# 这台机器磁盘 69G，不该让日志把空间悄悄吃掉）。
+# 装法：cp deploy/logrotate-ai-platform /etc/logrotate.d/ai-platform
+/var/log/ai-platform.log {
+    weekly
+    rotate 4
+    size 20M
+    su root root        # /var/log 的组可写，logrotate 要求显式声明以谁的身份轮转
+    missingok
+    notifempty
+    compress
+    delaycompress
+    copytruncate
+}

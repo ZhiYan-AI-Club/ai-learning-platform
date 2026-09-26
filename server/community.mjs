@@ -368,14 +368,14 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
   }
 
   /** 快照文件：挡穿越 + 按扩展名给类型 + 给 HTML 注入 shim/存档 + CSP 双保险 */
-  function serveSnapshotFile(res, me, p, rel) {
+  function serveSnapshotFile(req, res, me, p, rel) {
     const dir = versionDir(p.id, p.version);
     const full = pinInside(dir, rel);
     if (!full) return json(res, 400, { error: "路径不合法" });
     let st; try { st = fs.statSync(full); } catch { return json(res, 404, { error: "文件不存在" }); }
     if (st.isDirectory()) {
       const idx = path.join(full, "index.html");
-      if (fs.existsSync(idx)) return serveSnapshotFile(res, me, p, path.join(rel, "index.html"));
+      if (fs.existsSync(idx)) return serveSnapshotFile(req, res, me, p, path.join(rel, "index.html"));
       return json(res, 404, { error: "这里没有文件" });
     }
     const ext = path.extname(full).slice(1).toLowerCase();
@@ -388,9 +388,23 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
       mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime", txt: "text/plain; charset=utf-8",
       woff: "font/woff", woff2: "font/woff2", ttf: "font/ttf", otf: "font/otf" };
     let body = fs.readFileSync(full);
+    // ── 缓存（2026-09-26 夜加，性能优化）──
+    // 原来一律 no-store：每次打开作品，图片/字体/JS/CSS 全部重下一遍
+    //（学生那个作品有 300KB 的 index.html + 几 MB 立绘，来回改一次就重下一遍）。
+    // 现在：**非 HTML 文件**（图片/字体/css/js/md/json）内容对谁都一样 → ETag（大小-修改时间）+ no-cache，
+    //   没改动就 304 零字节；改过立刻拿新的（AI 刚改完点开一定是最新版）。
+    // HTML 例外，仍然 no-store：它的响应体里**按人注入**了存档 API（injectSaveApi(html, p, me)），
+    //   同一个网址对不同用户内容不同，缓存会串味 —— 这点小文件重下就重下吧。
+    const isHtml = ext === "html" || ext === "htm";
+    const etag = '"' + st.size.toString(16) + "-" + Math.floor(st.mtimeMs).toString(16) + '"';
+    if (!isHtml && req.headers["if-none-match"] === etag) {
+      res.writeHead(304, { etag, "cache-control": "no-cache" });
+      return true;
+    }
     const head = {
       "content-type": MIME[ext] ?? "application/octet-stream",
-      "cache-control": "no-store",
+      "cache-control": isHtml ? "no-store" : "no-cache",
+      ...(isHtml ? {} : { etag, "last-modified": new Date(st.mtimeMs).toUTCString() }),
       "x-content-type-options": "nosniff",
     };
     if (ext === "html" || ext === "htm") {
@@ -459,7 +473,7 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
         res.end(shellHtml(req, me, p, embed));
         return true;
       }
-      serveSnapshotFile(res, me, p, rest.join("/"));
+      serveSnapshotFile(req, res, me, p, rest.join("/"));
       return true;
     }
 

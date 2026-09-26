@@ -269,8 +269,29 @@ function showLogin(msg) {
   if (msg) $("#loginMsg").innerHTML = "<span style=\"color:#e08b8b\">" + esc(msg) + "</span>";
 }
 
+/** 提前把工作台那台机器的 DNS/连接热好（2026-09-26 夜加，性能优化）
+ *  为什么要：工作台的地址是 u<账号>.<平台域名>，跟平台页不同源。
+ *  跨境链路一次 DNS+握手 200–400ms，等学生点了「打开工作台」才开始做，
+ *  这几百毫秒就白等；页面一进来先 preconnect/dns-prefetch，点的时候直接发请求。 */
+function warmWorkbenchHost(user) {
+  try {
+    if (!user || !user.username) return;
+    var h = location.hostname, i = h.indexOf(".");
+    if (i < 0) return;                                   // 裸 IP/本机时没有子域，跳过
+    var base = location.protocol + "//u" + String(user.username).toLowerCase() + "." + h.slice(i + 1) +
+      (location.port ? ":" + location.port : "");
+    ["dns-prefetch", "preconnect"].forEach(function (rel) {
+      if (document.querySelector('link[rel="' + rel + '"][data-ws-warm]')) return;
+      var l = document.createElement("link");
+      l.rel = rel; l.href = base; l.setAttribute("data-ws-warm", "1");
+      document.head.appendChild(l);
+    });
+  } catch (e) { /* 预热失败无所谓 */ }
+}
+
 async function enter(user) {
   ME = user;
+  warmWorkbenchHost(user);
   var _b2 = document.getElementById("boot"); if (_b2) _b2.style.display = "none";
   $("#loginBox").style.display = "none"; $("#app").classList.remove("hide");
   $("#navUser").textContent = user.displayName || user.username;
