@@ -1,0 +1,60 @@
+# 一台"dsh 电脑"的镜像 —— 设计见 doc/硬隔离-容器方案.md
+#
+# 三条硬要求（改这个文件前先读）：
+#  1. **dsh 版本必须与线上宿主机一致**，否则插件/补丁行为会漂移（升级时两边一起改）。
+#  2. **平台插件放在与宿主机相同的绝对路径** `/opt/ai-platform/packages/…`，
+#     这样 skin.patch.yml 里那些 file:// 路径不用改写，两边共用同一份补丁生成逻辑。
+#  3. 镜像里**不放** server/、data/、任何凭据 —— 学生只能看见挂进来的 dsh-home 与 workspace。
+FROM node:22-bookworm-slim
+
+ARG DSH_VERSION=0.1.5-rc.2
+ARG PNPM_VERSION=12.4.2
+
+# 工具链必须与宿主机对齐 —— 缺一样 dsh 可能就起不来：
+#   pnpm 是**硬依赖**（dsh 用它建 profile 树：cordis.yml / pnpm-workspace.yaml），
+#   缺了报 "plugin(s) failed to load: @deepseek-ai/dsh-sandbox-local"（第一次构建就踩了）。
+#   git / python3 / curl 是给同学干活用的（宿主上都有），版本也照着宿主来。
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends git python3 python3-pip curl ca-certificates procps \
+ && rm -rf /var/lib/apt/lists/*
+RUN npm i -g pnpm@${PNPM_VERSION} && npm cache clean --force
+
+# dsh 本体**不打进镜像**：改成运行时把宿主那棵树只读挂进来
+#   -v /usr/lib/node_modules/@deepseek-ai/dsh:/usr/local/lib/node_modules/@deepseek-ai/dsh:ro
+# 为什么：`npm i -g @deepseek-ai/dsh` 在容器里只装出 ~120 个包，而宿主这棵树有 240 个
+# （web profile 要用的 dsh-sandbox-local / dsh-client-ui-* / dsh-llm-* 会缺 → 启动即
+#  "plugin(s) failed to load: @deepseek-ai/dsh-sandbox-local"）。挂宿主那棵树同时解决
+# 两件事：插件一个不少，而且**版本永远和宿主一致**（不会出现镜像/宿主两套 dsh）。
+# 这里放一个入口脚本，指向挂进来的位置。
+RUN printf '#!/bin/sh\nexec node /usr/local/lib/node_modules/@deepseek-ai/dsh/lib/bin.js "$@"\n' > /usr/local/bin/dsh \
+ && chmod 0755 /usr/local/bin/dsh
+
+# 平台插件（皮肤 / 工作台 UI / 身份说明书 / 复盘工具）
+COPY packages/ /opt/ai-platform/packages/
+
+# 容器内非 root；/work 是学生的工作区挂载点。
+# UID/GID 特意与宿主机的 aiplatform（999:988）对齐：挂载目录里的文件属主两边一致，
+# 否则容器里写的文件在宿主上属于别人，平台（aiplatform）会读得到、改不了。
+# 注意：这不是放宽隔离 —— 容器仍然没有 capability、看不到挂载之外的一切。
+RUN groupadd -g 988 student \
+ && useradd -m -u 999 -g 988 -s /bin/bash student \
+ && mkdir -p /work \
+ && chown -R student:student /work
+# 容器内转发层：dsh 只肯绑回环，靠它在容器内把 0.0.0.0:3080 转到 127.0.0.1:3081。
+# 注意顺序：这两行必须在 `USER student` **之前** —— 切了用户再 chmod /usr/local/bin 会 Operation not permitted。
+# 别用 COPY --chmod=0755：那是 BuildKit 专有语法，经典构建器会报
+# "the --chmod option requires BuildKit"。这里就用普通 COPY + root 身份 chmod。
+COPY forward.mjs /usr/local/bin/forward.mjs
+COPY entry.sh /usr/local/bin/entry.sh
+RUN chmod 0755 /usr/local/bin/forward.mjs /usr/local/bin/entry.sh
+
+USER student
+WORKDIR /work
+ENV HOME=/home/student \
+    DSH_HOME=/home/student/.dsh \
+    NODE_ENV=production
+
+EXPOSE 3080
+
+# 入口会先起转发层，再把参数交给 dsh（见 entry.sh 顶部的端口约定）
+ENTRYPOINT ["/usr/local/bin/entry.sh"]
