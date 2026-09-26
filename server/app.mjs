@@ -176,13 +176,20 @@ function sessionUsage(file) {
   let st; try { st = fs.statSync(file); } catch { return null; }
   const hit = usageCache.get(file);
   if (hit && hit.mtimeMs === st.mtimeMs) return hit;
-  let inTok = 0, outTok = 0;
+  // 口径（2026-09-26 实测修正）：一条 usage 里有五个字段
+  //   inputTokens / outputTokens / cacheReadTokens（缓存读取，通常是大头）/ totalTokens / reasoningTokens
+  //   totalTokens 正好 = input + output + cacheRead
+  // 工作台界面上显示的是 totalTokens；平台原来只加 input+output → 比界面小几十倍（学生报"更新不对"的真因）
+  let inTok = 0, outTok = 0, totTok = 0, cacheTok = 0;
   try {
     const { events } = parseEvents(decodeFrames(fs.readFileSync(file)));
     for (const e of events) {
       if (e.type !== "assistant/message") continue;
       const u = e.data?.usage;
-      if (u) { inTok += u.inputTokens ?? 0; outTok += u.outputTokens ?? 0; }
+      if (!u) continue;
+      const i = u.inputTokens ?? 0, o = u.outputTokens ?? 0, c = u.cacheReadTokens ?? 0;
+      inTok += i; outTok += o; cacheTok += c;
+      totTok += u.totalTokens ?? (i + o + c);
     }
   } catch { return null; }
   const rec = { mtimeMs: st.mtimeMs, in: inTok, out: outTok };
@@ -193,7 +200,7 @@ function sessionUsage(file) {
 /** 某账号一共用了多少 token（给本人看，不打分不排名）*/
 function usageOf(username) {
   const { dshHome } = instancePaths(username);
-  let inTok = 0, outTok = 0, sessions = 0, asOf = 0;
+  let inTok = 0, outTok = 0, totTok = 0, cacheTok = 0, sessions = 0, asOf = 0;
   const walk = (dir, depth) => {
     if (depth < 0) return;
     let ents; try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
@@ -204,6 +211,7 @@ function usageOf(username) {
       const u = sessionUsage(full);
       if (u) {
         inTok += u.in; outTok += u.out;
+        totTok += u.total ?? (u.in + u.out); cacheTok += u.cached ?? 0;
         // 0 消耗的空会话不算"聊过几次"（开一次工作台就会建一个 300B 的空会话）
         if (u.in + u.out > 0) sessions++;
         try { const m = fs.statSync(full).mtimeMs; if (m > asOf) asOf = m; } catch {}
@@ -212,7 +220,10 @@ function usageOf(username) {
   };
   walk(path.join(dshHome, "sessions"), 4);
   // asOf：这些数字是**快照** —— dsh 不是每条消息都立刻落盘，所以要说清"统计到什么时候"
-  return { in: inTok, out: outTok, total: inTok + outTok, sessions, asOf };
+  // 两个数都给，别让人再猜：
+  //   total    —— 和工作台界面一致（含缓存读取，dsh 显示的就是它）
+  //   billed   —— 真正"新算"的输入+输出（缓存读取通常便宜得多，所以区分开）
+  return { total: totTok, billed: inTok + outTok, cached: cacheTok, in: inTok, out: outTok, sessions, asOf };
 }
 
 
