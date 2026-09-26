@@ -10,9 +10,10 @@ import { fileURLToPath } from "node:url";
 import { decodeFrames, parseEvents } from "../tools/dsh-session-export.mjs";
 import { ensureSecret, loadUsers, saveUsers, findUser, nameTaken, verifyPassword, signSession, verifySession, publicUser, hashPassword } from "./auth.mjs";
 import { consumeInvite, loadInvites, saveInvites, newCode, findInvite } from "./invites.mjs";
-import { applyUserModel, clearUserModel, readUserModel, publicProviders } from "./mymodel.mjs";
+import { applyUserModel, clearUserModel, readUserModel, publicProviders, applyPoolModel, readPoolModel } from "./mymodel.mjs";
+import { startLlmGateway } from "./llm-gateway.mjs";
 import { groupProjects } from "./projects.mjs";
-import { start as startInstance, stop as stopInstance, isAlive, adoptOrReap, reapOrphans, forgetInstance, refreshDockerAlive, containerAlive, runnerInfo, INSTANCES_ROOT, paths as instancePaths } from "./instances.mjs";
+import { start as startInstance, stop as stopInstance, isAlive, adoptOrReap, reapOrphans, forgetInstance, refreshDockerAlive, containerAlive, runnerInfo, runnerFor, INSTANCES_ROOT, paths as instancePaths } from "./instances.mjs";
 import { syncRoutes, waitRouteReady, subdomainEnabled, subdomainOf, legacySubdomainOf } from "./nginx-routes.mjs";
 import { createCommunity } from "./community.mjs";
 import { issueToken, revokeToken, userFromToken } from "./platform-token.mjs";
@@ -32,6 +33,13 @@ const running = new Map();
   if (killed.length) console.log("[instances] 已回收上次遗留的实例:", killed.join(", "));
 }
 syncRoutes(running);   // 启动即生成一份 nginx 路由表（非子域模式是 no-op）
+
+// 模型网关（容器里 AI 的模型请求会打到它）：起不来只记日志，不影响平台本身
+try {
+  startLlmGateway({ root: ROOT, port: LLM_PORT, auth: (req) => userFromToken(ROOT, req) });
+} catch (e) {
+  console.log("[pool] 模型网关没起来（不影响平台）：" + String(e?.message ?? e));
+}
 import { groupTurns, render, buildPrompt } from "../tools/dsh-session-recap.mjs";
 import { buildProfilePrompt } from "../tools/dsh-profile.mjs";
 
@@ -81,6 +89,20 @@ const MAX_INSTANCES = Number(process.env.MAX_INSTANCES ?? 4);
 // 闲置多久回收实例（分钟）。按"文件最后被改动的时间"判定 —— 实例流量走 nginx
 // 子域名直连，不经过平台，所以不能用平台 API 心跳来判活跃。
 const IDLE_MINUTES = Number(process.env.IDLE_MINUTES ?? 20);
+
+// ── 模型池（免费优先 → 付费兜底）：见 doc/模型通道与额度.md ──
+// 灰度名单为空 = 谁都不用池子（默认，安全）；写成 again 就是只有他走池子。
+const LLM_PORT = Number(process.env.PLATFORM_LLM_PORT ?? 9002);
+const POOL_USERS = String(process.env.PLATFORM_LLM_POOL_USERS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+/** 容器里连宿主要走网桥网关（见 instances.mjs 的 ensureApiBridge）；native 直接连本机 */
+function poolBaseURL(username) {
+  const host = runnerFor(username) === "docker" ? "host.docker.internal" : "127.0.0.1";
+  return "http://" + host + ":" + LLM_PORT + "/v1";
+}
+/** 这台实例的平台钥匙（网关用它认人，和 /api 是同一把）*/
+function platformKeyOf(username) {
+  try { return fs.readFileSync(path.join(instancePaths(username).dshHome, "platform.token"), "utf8").trim(); } catch { return ""; }
+}
 // 公网 IP：dsh 的 /api 信任栅栏需要（旧模式 IP:端口 仍要能访问）
 const PUBLIC_IP = process.env.PLATFORM_PUBLIC_IP ?? "";
 const SUBDOMAIN_SUFFIX = process.env.PLATFORM_SUBDOMAIN_SUFFIX ?? "";
@@ -896,6 +918,17 @@ const server = http.createServer(async (req, res) => {
         });
         running.set(me.username, { ...inst, username: me.username });
         syncRoutes(running);   // 刷新 nginx 路由表（非子域模式是 no-op）
+        // 模型池（灰度名单）：把模型请求指向平台网关 —— 免费优先、挂了自动兜底付费。
+        // 只在**学生没自带钥匙**时写，免得白写一次又被下面覆盖。
+        const broughtKey = Boolean(body && body.model && body.model.apiKey);
+        if (!broughtKey && POOL_USERS.includes(me.username)) {
+          try {
+            const key = platformKeyOf(me.username);
+            if (!key) throw new Error("还没有平台钥匙");
+            applyPoolModel(instancePaths(me.username).dshHome, { baseURL: poolBaseURL(me.username), apiKey: key, model: "pool" });
+            console.log("[pool] 已把 " + me.username + " 的模型指向网关：" + poolBaseURL(me.username));
+          } catch (e) { console.log("[pool] 没写进去（不影响起工作台）:", String(e.message ?? e)); }
+        }
         // 学生自带模型：**必须在 startInstance 之后写**（startInstance 里的 seedConfig 会用平台那份
         // settings.yaml 覆盖掉实例的配置，先写就会被冲掉）。浏览器把配置带上来，平台只做搬运。
         if (body && body.model && body.model.apiKey) {

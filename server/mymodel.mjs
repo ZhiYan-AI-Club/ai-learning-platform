@@ -283,6 +283,58 @@ export function clearUserModel(dshHome) {
   } catch {}
 }
 
+// ── 平台自己的「模型池」路线：走平台网关（免费优先 → 付费兜底）──
+//    和学生自带钥匙并存，优先级**更低**：学生填了自己的钥匙，就用他自己的（applyUserModel
+//    会覆盖 agent-default-model）。
+export const POOL_ROUTE = "pool";
+export const POOL_KEY_ENV = "PLATFORM_POOL_KEY";
+
+/** 把模型池写进这台工作台；网关的钥匙就复用这台实例的平台钥匙（同一身份体系，关台即失效）*/
+export function applyPoolModel(dshHome, { baseURL, apiKey, model = "pool" }) {
+  if (!baseURL) throw new Error("要给出网关地址");
+  if (!apiKey) throw new Error("要给出网关钥匙");
+  const settingsPath = path.join(dshHome, SETTINGS);
+  const credsPath = path.join(dshHome, CREDS);
+  fs.mkdirSync(dshHome, { recursive: true });
+
+  const body = [
+    "apiKeyEnv: " + POOL_KEY_ENV,
+    'displayName: "模型池"',
+    "api: openai-completions",
+    "baseURL: " + String(baseURL).replace(/\/+$/, ""),
+    "models:",
+    "  - id: pool",
+    '    name: "免费优先（不够就兜底）"',
+    "    contextWindow: 1000000",     // 按最宽的那家声明：上下文长了免费通道会拒，
+    "    maxTokens: 384000",          // 网关那边会自动换到付费通道，不用学生操心
+    "    input: [text]",
+    "  - id: pool-paid",
+    '    name: "稳定通道（不走免费）"',
+    "    contextWindow: 1000000",
+    "    maxTokens: 384000",
+    "    input: [text]",
+  ];
+  let settings = fs.existsSync(settingsPath) ? fs.readFileSync(settingsPath, "utf8") : "";
+  settings = setUserProvider(settings, POOL_ROUTE, body);
+  settings = removeTopLevelBlock(settings, "agent-default-model");
+  settings = settings.replace(/\n*$/, "\n") + "agent-default-model:\n  provider: " + POOL_ROUTE + "\n  model: " + model + "\n";
+  fs.writeFileSync(settingsPath, settings);
+
+  let creds = fs.existsSync(credsPath) ? fs.readFileSync(credsPath, "utf8") : "version: 1\n";
+  creds = setCredentialRef(creds, POOL_KEY_ENV, String(apiKey).trim());
+  fs.writeFileSync(credsPath, creds, { mode: 0o600 });
+  return { route: POOL_ROUTE, model, baseURL };
+}
+
+/** 这台工作台现在是不是在用模型池（给界面/排障看）*/
+export function readPoolModel(dshHome) {
+  try {
+    const t = fs.readFileSync(path.join(dshHome, SETTINGS), "utf8");
+    const m = t.match(/^agent-default-model:\n\s+provider:\s*(\S+)\n\s+model:\s*(\S+)/m);
+    return m && m[1] === POOL_ROUTE ? { route: POOL_ROUTE, model: m[2] } : null;
+  } catch { return null; }
+}
+
 /** 只看"用了哪家、哪个模型"，绝不回钥匙 */
 export function readUserModel(dshHome) {
   try {

@@ -1,0 +1,225 @@
+/**
+ * 「免费模型路由池」网关 —— 模型请求的统一入口。
+ *
+ * 为什么要有它（一句话）：**免费通道会随时死掉、额度会用完、价钱差 200 倍**；
+ * 只有一个中间层，才能在一处做"免费优先 → 付费兜底 → 换一家重试 → 记账"。
+ * 具体动机与设计见 doc/模型通道与额度.md。
+ *
+ * 形态：
+ *   容器里的 dsh ── baseURL 指过来 ──> 本网关 ──┬─> 免费通道（智谱 GLM-4-Flash …）
+ *                                              ├─> 付费通道（deepseek-flash）
+ *                                              └─> （学生自带钥匙不走这里）
+ *   鉴权：用实例那把平台钥匙（platform.token，同一个身份体系）
+ *   记账：data/usage/<账号>/<日期>.jsonl，一行一次请求（含缓存命中/未命中/输出 + 价格点数）
+ *
+ * 设计取舍：
+ *   · **零依赖**：只用 node 内置 http/fetch/fs —— 平台一贯风格，服务器上不会因装包失败起不来。
+ *   · **只加载有钥匙的通道**：配了 5 家、只给了 1 把钥匙 → 就只启用 1 家（其余在 /v1/pool 里说明原因）。
+ *   · **不编模型名**：默认配置里只放**已核实**的通道（智谱 GLM-4-Flash 官方免费；
+ *     deepseek 付费兜底用现成钥匙）。其余通道留好位置但默认关着，等拿到钥匙再按各家控制台的模型名填。
+ *   · **上游原样透传**：请求体只改 model 字段；流式(SSE)原样转发，只在旁边偷看 usage。
+ */
+import fs from "node:fs";
+import path from "node:path";
+import http from "node:http";
+
+/** 默认池配置（可以用 data/platform/llm-pool.json 覆盖，改完不用发版） */
+export const DEFAULT_POOL = {
+  note: "通道按顺序尝试；只有 enabled!==false 且环境变量里有钥匙的通道才会启用。模型名以各家控制台为准。",
+  channels: [
+    { id: "zhipu", kind: "free", label: "智谱 GLM-4-Flash（官方免费）",
+      baseURL: "https://open.bigmodel.cn/api/paas/v4", apiKeyEnv: "ZHIPU_API_KEY", model: "glm-4-flash" },
+    { id: "gemini", kind: "free", label: "Google Gemini（免费层）", enabled: false,
+      baseURL: "https://generativelanguage.googleapis.com/v1beta/openai", apiKeyEnv: "GEMINI_API_KEY", model: "" },
+    { id: "groq", kind: "free", label: "Groq（免费层）", enabled: false,
+      baseURL: "https://api.groq.com/openai/v1", apiKeyEnv: "GROQ_API_KEY", model: "" },
+    { id: "openrouter", kind: "free", label: "OpenRouter（:free 模型）", enabled: false,
+      baseURL: "https://openrouter.ai/api/v1", apiKeyEnv: "OPENROUTER_API_KEY", model: "" },
+    { id: "deepseek", kind: "paid", label: "DeepSeek 官方（付费兜底）",
+      baseURL: "https://api.deepseek.com", apiKeyEnv: "DEEPSEEK_API_KEY", model: "deepseek-flash" },
+  ],
+  // 模型名 → 用哪些 kind 的通道（顺序即优先级）。dsh 那边把 model 填成 pool / pool-free / pool-paid
+  routes: { pool: ["free", "paid"], auto: ["free", "paid"], "pool-free": ["free"], "pool-paid": ["paid"] },
+  // 每一百万 token 的美元价（用于把 token 折成"点数"；比例来自官方价目，见 doc/模型通道与额度.md）
+  prices: { "deepseek-flash": { hit: 0.003, miss: 0.15, out: 0.6 }, "deepseek-v4-pro": { hit: 0.022, miss: 0.66, out: 1.98 } },
+  // 这些状态码视为"这家不行，换下一家"（免费额度用光通常是 429）
+  failoverStatus: [400, 401, 403, 404, 408, 409, 429, 500, 502, 503, 504],
+  timeoutMs: 180000,
+};
+
+export function loadPool(root) {
+  const f = path.join(root, "data", "platform", "llm-pool.json");
+  try {
+    const j = JSON.parse(fs.readFileSync(f, "utf8"));
+    if (Array.isArray(j.channels) && j.channels.length) return { ...DEFAULT_POOL, ...j, file: f };
+  } catch {}
+  return { ...DEFAULT_POOL, file: f };
+}
+
+/** 这次可用的通道（有钥匙 + 没被显式关掉）*/
+export function liveChannels(pool, env = process.env) {
+  return pool.channels.filter((c) => c.enabled !== false && c.model && env[c.apiKeyEnv]);
+}
+
+/**
+ * token → 点数：以"未命中输入"为 1 个单位（官方价目：命中 0.02、未命中 1、输出 4）。
+ * 价格表里没有的模型返回 null（那就只记 token 数，不假装知道钱）。
+ */
+export function pointsOf(model, { hit = 0, miss = 0, out = 0 }, prices) {
+  const p = prices?.[model];
+  if (!p || !p.miss) return null;
+  return Number(((hit * p.hit + miss * p.miss + out * p.out) / p.miss).toFixed(4));
+}
+/** 同一份价目折成美元（给管理页看钱）*/
+export function costOf(model, { hit = 0, miss = 0, out = 0 }, prices) {
+  const p = prices?.[model];
+  if (!p) return null;
+  return Number(((hit * p.hit + miss * p.miss + out * p.out) / 1e6).toFixed(6));
+}
+
+/** 从一次响应/一个 SSE 片段里把 usage 抽出来（各家字段略有差异，都兜住）*/
+export function usageFrom(j) {
+  const u = j?.usage;
+  if (!u) return null;
+  const hit = u.prompt_cache_hit_tokens ?? u.prompt_tokens_details?.cached_tokens ?? 0;
+  const miss = u.prompt_cache_miss_tokens ?? Math.max(0, (u.prompt_tokens ?? 0) - hit);
+  return { hit, miss, out: u.completion_tokens ?? 0, reasoning: u.completion_tokens_details?.reasoning_tokens ?? 0 };
+}
+
+function appendLedger(root, user, line) {
+  try {
+    const day = new Date().toISOString().slice(0, 10);
+    const dir = path.join(root, "data", "usage", user);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.appendFileSync(path.join(dir, day + ".jsonl"), JSON.stringify(line) + "\n");
+  } catch (e) { console.error("[pool] 记账失败:", e.message); }
+}
+
+/**
+ * 启动网关。
+ * @param {object} o
+ * @param {string} o.root     平台根目录（决定 data/ 与配置文件位置）
+ * @param {number} [o.port]   监听端口（默认 9002）
+ * @param {function} [o.auth] (req) => 账号名 | null（默认调用平台的钥匙校验；单测可注入假实现）
+ */
+export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_PORT ?? 9002), host = "127.0.0.1", auth, log = console.log }) {
+  const server = http.createServer(async (req, res) => {
+    const t0 = Date.now();
+    let user = null;
+    try { user = auth ? auth(req) : null; } catch { user = null; }
+    if (!user) { res.writeHead(401, { "content-type": "application/json" }).end('{"error":"未登录"}'); return; }
+
+    const url = new URL(req.url, "http://x");
+    const pool = loadPool(root);
+    const live = liveChannels(pool);
+
+    if (url.pathname === "/v1/pool" || url.pathname === "/pool") {
+      res.writeHead(200, { "content-type": "application/json; charset=utf-8" }).end(JSON.stringify({
+        channels: pool.channels.map((c) => ({
+          id: c.id, kind: c.kind, label: c.label, model: c.model,
+          ready: live.includes(c),
+          why: c.enabled === false ? "配置里关着" : (!c.model ? "还没填模型名" : (!process.env[c.apiKeyEnv] ? "没有钥匙（" + c.apiKeyEnv + "）" : "可用")),
+        })),
+        live: live.map((c) => c.id), routes: pool.routes, file: pool.file,
+      }, null, 2));
+      return;
+    }
+    if (url.pathname === "/healthz") { res.writeHead(200).end("ok"); return; }
+
+    if (url.pathname !== "/v1/chat/completions" || req.method !== "POST") {
+      res.writeHead(404, { "content-type": "application/json" }).end('{"error":"只有 POST /v1/chat/completions"}');
+      return;
+    }
+
+    // ── 读请求体 ──
+    let raw = "";
+    for await (const c of req) { raw += c; if (raw.length > 32 * 1024 * 1024) { res.writeHead(413).end('{"error":"太大"}'); return; } }
+    let body = null;
+    try { body = JSON.parse(raw || "{}"); } catch { res.writeHead(400, { "content-type": "application/json" }).end('{"error":"请求体不是 JSON"}'); return; }
+
+    const asked = String(body.model ?? "pool");
+    const kinds = pool.routes[asked] ?? null;            // 认识的名字（pool/pool-free/pool-paid）→ 按 kind 选
+    const chain = kinds
+      ? live.filter((c) => kinds.includes(c.kind))
+      : live.filter((c) => c.kind === "paid");           // 不认识的模型名 → 走付费兜底（保持老行为）
+    if (!chain.length) {
+      res.writeHead(503, { "content-type": "application/json; charset=utf-8" })
+        .end(JSON.stringify({ error: "池子里没有可用通道（检查钥匙/配置）", asked, live: live.map((c) => c.id) }, null, 2));
+      return;
+    }
+
+    // ── 依次尝试 ──
+    let lastErr = "";
+    for (let i = 0; i < chain.length; i++) {
+      const ch = chain[i];
+      const upstream = ch.baseURL.replace(/\/+$/, "") + "/chat/completions";
+      const ac = new AbortController();
+      const timer = setTimeout(() => ac.abort(), pool.timeoutMs);
+      try {
+        const r = await fetch(upstream, {
+          method: "POST", signal: ac.signal,
+          headers: { "content-type": "application/json", authorization: "Bearer " + process.env[ch.apiKeyEnv] },
+          body: JSON.stringify({ ...body, model: ch.model }),
+        });
+        if (pool.failoverStatus.includes(r.status)) {
+          lastErr = ch.id + " → HTTP " + r.status;
+          try { r.body?.cancel(); } catch {}
+          log("[pool] " + user + " " + asked + "：" + ch.id + " 返回 " + r.status + "，换下一家");
+          clearTimeout(timer);
+          continue;
+        }
+
+        // 成功（含流式）：原样转发，顺手把 usage 抓下来
+        const headers = { "content-type": r.headers.get("content-type") ?? "application/json" };
+        for (const h of ["cache-control", "x-request-id"]) { const v = r.headers.get(h); if (v) headers[h] = v; }
+        headers["x-pool-channel"] = ch.id;
+        if (i > 0) headers["x-pool-fallback"] = chain.slice(0, i).map((c) => c.id).join(",");
+        res.writeHead(r.status, headers);
+
+        let u = null;
+        const isStream = (headers["content-type"] ?? "").includes("text/event-stream");
+        if (isStream && r.body) {
+          let buf = "";
+          for await (const chunk of r.body) {
+            res.write(chunk);
+            buf += Buffer.from(chunk).toString("utf8");
+            let nl;
+            while ((nl = buf.indexOf("\n")) >= 0) {
+              const line = buf.slice(0, nl).trim(); buf = buf.slice(nl + 1);
+              if (!line.startsWith("data:")) continue;
+              const payload = line.slice(5).trim();
+              if (payload === "[DONE]") continue;
+              try { const j = usageFrom(JSON.parse(payload)); if (j) u = j; } catch {}
+            }
+          }
+          res.end();
+        } else {
+          const text = await r.text();
+          try { u = usageFrom(JSON.parse(text)); } catch {}
+          res.end(text);
+        }
+        clearTimeout(timer);
+        for (let k = 0; k < i; k++) log("[pool] " + user + " 已经从 " + chain[k].id + " 换到 " + ch.id);
+        appendLedger(root, user, {
+          at: Date.now(), user, asked, channel: ch.id, kind: ch.kind, model: ch.model,
+          status: r.status, ms: Date.now() - t0, stream: isStream,
+          hit: u?.hit ?? null, miss: u?.miss ?? null, out: u?.out ?? null, reasoning: u?.reasoning ?? null,
+          points: u ? pointsOf(ch.model, u, pool.prices) : null,
+          cost: u ? costOf(ch.model, u, pool.prices) : null,
+          fellBackFrom: i > 0 ? chain.slice(0, i).map((c) => c.id) : null,
+        });
+        return;
+      } catch (e) {
+        clearTimeout(timer);
+        lastErr = ch.id + " → " + String(e?.name === "AbortError" ? "超时" : (e?.message ?? e)).slice(0, 120);
+        log("[pool] " + user + " " + asked + "：" + lastErr + "，换下一家");
+      }
+    }
+    appendLedger(root, user, { at: Date.now(), user, asked, channel: null, status: 0, ms: Date.now() - t0, error: lastErr });
+    res.writeHead(502, { "content-type": "application/json; charset=utf-8" })
+      .end(JSON.stringify({ error: "池子里所有通道都失败了：" + lastErr }, null, 2));
+  });
+
+  server.listen(port, host, () => log("[pool] 模型网关已就绪 http://" + host + ":" + port + "（免费优先 → 付费兜底）"));
+  return server;
+}
