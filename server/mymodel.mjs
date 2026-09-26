@@ -354,8 +354,11 @@ export function applyPoolModel(dshHome, { baseURL, apiKey, model = "pool", setDe
     settings = removeTopLevelBlock(settings, "llm-deepseek");
     settings = settings.replace(/\n*$/, "\n") + "llm-deepseek:\n  models: []      # 学生直连付费模型已收起（见 server/mymodel.mjs 的注释）\n";
     settings = removeTopLevelBlock(settings, "agent-default-model");
-    // reasoningEffort: high —— 思考强度；不带的话 dsh 可能按最低档跑
-    settings = settings.replace(/\n*$/, "\n") + "agent-default-model:\n  provider: " + POOL_ROUTE + "\n  model: " + model + "\n  reasoningEffort: high\n";
+    // reasoningEffort: off —— **默认不开思考**（2026-09-27 他拍板，全部学生）。
+    //    依据：他实测把 DeepSeek-V4.1-Flash 的思考关掉之后"又快、做的也还可以、效果没低多少"。
+    //    机制：dsh 的 pi-ai 里 `clampedReasoning === "off" ? undefined` —— off 会被夹成"不请求思考"，
+    //    所以不会给上游多发参数（不是"发个 off 让上游自己理解"），走网关那几家不会因此 400。
+    settings = settings.replace(/\n*$/, "\n") + "agent-default-model:\n  provider: " + POOL_ROUTE + "\n  model: " + model + "\n  reasoningEffort: off\n";
   }
   fs.writeFileSync(settingsPath, settings);
 

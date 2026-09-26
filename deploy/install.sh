@@ -121,7 +121,7 @@ else
 agent-default-model:
   provider: $MODEL_PROVIDER
   model: $MODEL_NAME
-  reasoningEffort: high
+  reasoningEffort: off
 # 这一行必须有：它启用 dsh 内置的 DeepSeek provider。
 # 少了它，agent-default-model 指向的 provider 不会被挂载 —— 实例能起来但没模型可用（真踩过）。
 llm-deepseek: {}
