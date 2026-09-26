@@ -12,7 +12,7 @@ import { ensureSecret, loadUsers, saveUsers, findUser, nameTaken, verifyPassword
 import { consumeInvite, loadInvites, saveInvites, newCode, findInvite } from "./invites.mjs";
 import { applyUserModel, clearUserModel, readUserModel, publicProviders } from "./mymodel.mjs";
 import { groupProjects } from "./projects.mjs";
-import { start as startInstance, stop as stopInstance, isAlive, adoptOrReap, reapOrphans, forgetInstance, refreshDockerAlive, runnerInfo, INSTANCES_ROOT, paths as instancePaths } from "./instances.mjs";
+import { start as startInstance, stop as stopInstance, isAlive, adoptOrReap, reapOrphans, forgetInstance, refreshDockerAlive, containerAlive, runnerInfo, INSTANCES_ROOT, paths as instancePaths } from "./instances.mjs";
 import { syncRoutes, subdomainEnabled, subdomainOf, legacySubdomainOf } from "./nginx-routes.mjs";
 import { createCommunity } from "./community.mjs";
 import { issueToken, revokeToken, userFromToken } from "./platform-token.mjs";
@@ -869,7 +869,14 @@ const server = http.createServer(async (req, res) => {
       // 地址按「访问者用的 Host」拼：子域模式给 <账号>.<suffix>（同一个标准端口，
       // 手机不再依赖 3100-3199 是否放行）；裸 IP 访问则退回旧的 IP:端口。
       aliveRunning();
-      const cur = running.get(me.username);
+      let cur = running.get(me.username);
+      // 容器模式必须**真查一次**：缓存 60 秒才刷一次，容器已经没了的时候它还会说"活着"，
+      // 于是学生拿到一个打不开的旧地址、还白占一个"满员"名额（2026-09-26 实测踩到）。
+      if (cur && cur.runner === "docker" && cur.container && !(await containerAlive(cur.container))) {
+        console.log("[instances] 记录说还开着、容器其实没了，清掉记录重开：" + me.username);
+        running.delete(me.username); forgetInstance(me.username); syncRoutes(running);
+        cur = null;
+      }
       const mine = cur && isAlive(cur);
       if (!mine && running.size >= MAX_INSTANCES) {
         return json(res, 429, { error: "现在满员了（最多 " + MAX_INSTANCES + " 个工作台同时在线）。请稍后再开，或让先开的同学点「关掉工作台」。" });
