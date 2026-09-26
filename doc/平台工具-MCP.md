@@ -91,3 +91,23 @@ initialize 回声、工具名合法、中文描述、错误走 isError、stdout 
 - 容器内按 MCP 协议真调用 `my_usage`，拿回「总计：0.00M…」。
 
 （另见 `doc/硬隔离-容器方案.md` §10：全量切换与一键回退。）
+
+## 7. 反馈的出口：CLI + "直接发给管理员"（2026-09-26 加）
+
+反馈现在**三条进来的路**（都落到服务器上同一个 `data/platform/feedback.json`）：
+
+1. 学生在网页上点「反馈」；
+2. 工作台里的 AI 用 MCP 工具 **`send_feedback`**（学生只要说"帮我报个 bug"，AI 会把页面、复现步骤、
+   实测状态码整理好 —— 2026-09-26 那个"HTML 预览 404"的报告就是这么进来的，质量比人写的还清楚）；
+3. `node tools/feedback.mjs send "文本" --page 页面`（你或别的 agent 在命令行提）。
+
+**两条出去的路**：
+
+| 出路 | 怎么用 |
+|---|---|
+| `tools/feedback.mjs`（零依赖 CLI，默认走 SSH 读服务器上同一个文件，本机不存任何密码） | `list [--open] [--json]` 看；`watch [--every 30]` 盯着并在有新反馈时弹 **macOS 通知**，同时把原文追加到 `.runtime/feedback-inbox.md`（agent 下次能直接读）；`done <id>` 标记处理完 |
+| 平台侧 **webhook**（"直接发给管理员"） | 配 `data/platform/feedback-hook.json`（`{"url":"...","headers":{...}}`）或环境变量 `FEEDBACK_WEBHOOK`，新反馈会**立刻 POST 过去**（企业微信机器人 / 飞书 / Server酱 都吃 JSON：body 里既有一句现成的 `text`，也有原始字段）。**没配就什么都不做**；推送失败只记一行日志，绝不影响学生提交反馈本身 |
+
+> 实测（2026-09-26）：服务器上起一个监听口当 webhook → 用学生身份提交一条反馈 →
+> 监听口收到 `{"text":"【平台反馈】千早爱音 @ …","id":"f-…","user":"qianzaoaiyin",…}` ✅
+> （测试条目、hook 配置、监听进程都当场清掉了。）
