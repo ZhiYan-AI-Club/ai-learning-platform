@@ -67,6 +67,11 @@ export function renderRoutes(entries) {
   lines.push("    listen [::]:" + LISTEN_PORT + ";");
   lines.push("    server_name ~^(?<iuser>[a-z0-9_]+)\\." + escDots(SUFFIX) + "$;");
   lines.push("    if ($instance_port = 0) { return 404; }");   // 该账号没在跑 → 明确 404
+  // 请求体上限：nginx 默认只有 **1m**，工作台里"把文件丢给 AI"超过 1MB 就 413
+  //（2026-09-26 实锤：学生传 5.1MB 的 exe，连点三次全 413，而平台主页那边 30m 是好的 —— 
+  //  这个 server 块是独立的一份配置，主页设了不等于这里也设了）。
+  // 值和平台主页的 client_max_body_size 保持一致；再大也没意义：实例内存上限 768M。
+  lines.push("    client_max_body_size 30m;");
   // 鉴权门：没登录平台的人，访问任何工作台子域都先去登录页（不能直接打开）
   lines.push("    location = /__platform_auth {");
   lines.push("        internal;");
