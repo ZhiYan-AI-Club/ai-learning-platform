@@ -1086,4 +1086,17 @@ const server = http.createServer(async (req, res) => {
   }
 });
 
+// ── 兜底：任何"没人接"的异步错误都不许把平台带走 ──
+// 一个学生的某次操作失败，绝不能变成"全班掉线"。
+// 2026-09-26 实测踩到过一次真事：起实例时目录权限不对（EACCES），
+// 那个错落在 async 执行器里没被接住 → 进程 exit 1 → systemd 重启，所有在线同学的工作台全断。
+// 根因已经修掉（startNative 改成普通 async 函数），这里再加一道网：
+// **只保证进程活着 + 把现场写进日志**，不装死也不掩盖 —— 日志会明确说"这是 bug，要去修"。
+process.on("unhandledRejection", (e) => {
+  console.error("[unhandledRejection] 有异步错误没人接（平台继续跑，但这是 bug，必须去修）：", e?.stack ?? e);
+});
+process.on("uncaughtException", (e) => {
+  console.error("[uncaughtException] 有异常没人接（平台继续跑，但这是 bug，必须去修）：", e?.stack ?? e);
+});
+
 server.listen(PORT, "127.0.0.1", () => console.log("[api] listening on http://127.0.0.1:" + PORT));

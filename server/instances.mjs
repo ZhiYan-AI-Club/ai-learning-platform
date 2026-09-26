@@ -635,21 +635,28 @@ async function startDocker(username, opts = {}) {
   throw new Error("容器 90 秒没起来，日志尾部：\n" + log.slice(-500));
 }
 
-function startNative(username, opts = {}) {
-  return new Promise(async (resolve, reject) => {
-    const { dshHome, workspace } = paths(username, opts.workspaceDir);
-    fs.mkdirSync(workspace, { recursive: true });
-    seedConfig(dshHome);
-    seedWorkspace(dshHome, workspace, !opts.workspaceDir);   // 预置工作区登记（用户指定的目录里不放任何东西）
-    const port = opts.port && await portFree(opts.port) ? opts.port : await pickPort();
-    const fresh = !fs.existsSync(path.join(dshHome, "profiles", username, "package.json"));
-    const args = ["--profile", username];
-    if (fresh) args.push("--from-default-profile", "web");
-    args.push("--patch", writeSkinPatch(paths(username).dir));   // 平台皮肤
-    // 每个信任项单独给一个 --trusted-host（该 flag 是可变参数；这样写不会被后面的选项吃掉）
-    for (const h of opts.trustedHosts ?? []) args.push("--trusted-host", String(h));
-    args.push("--no-open", "--port", String(port));
+async function startNative(username, opts = {}) {
+  // ⚠️ 这里**绝对不能**写成 `new Promise(async (resolve, reject) => { … })`：
+  // async 执行器里抛的错不会 reject 外层 promise，而是变成一个**没人接的**未处理拒绝，
+  // node 直接退出 → systemd 重启 → **全班同学一起掉线**。
+  // 2026-09-26 实测踩到：某个账号起实例时目录权限不对（EACCES），平台进程 exit 1，
+  // 而 /api/instance/start 里明明包着 try/catch，那个 catch 永远等不到 reject。
+  // 现在的写法：准备动作直接写在 async 函数体（出错由调用方 catch），
+  // 只有"等 dsh 起来"这一段用 Promise —— 执行器是**非 async** 的，这种才安全。
+  const { dshHome, workspace } = paths(username, opts.workspaceDir);
+  fs.mkdirSync(workspace, { recursive: true });
+  seedConfig(dshHome);
+  seedWorkspace(dshHome, workspace, !opts.workspaceDir);   // 预置工作区登记（用户指定的目录里不放任何东西）
+  const port = opts.port && await portFree(opts.port) ? opts.port : await pickPort();
+  const fresh = !fs.existsSync(path.join(dshHome, "profiles", username, "package.json"));
+  const args = ["--profile", username];
+  if (fresh) args.push("--from-default-profile", "web");
+  args.push("--patch", writeSkinPatch(paths(username).dir));   // 平台皮肤
+  // 每个信任项单独给一个 --trusted-host（该 flag 是可变参数；这样写不会被后面的选项吃掉）
+  for (const h of opts.trustedHosts ?? []) args.push("--trusted-host", String(h));
+  args.push("--no-open", "--port", String(port));
 
+  return new Promise((resolve, reject) => {
     const child = spawn("dsh", args, {
       env: { ...process.env, DSH_HOME: dshHome },
       cwd: workspace,
