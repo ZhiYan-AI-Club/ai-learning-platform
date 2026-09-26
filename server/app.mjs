@@ -19,6 +19,7 @@ import { start as startInstance, stop as stopInstance, isAlive, adoptOrReap, rea
 import { syncRoutes, waitRouteReady, subdomainEnabled, subdomainOf, legacySubdomainOf } from "./nginx-routes.mjs";
 import { createCommunity } from "./community.mjs";
 import { issueToken, revokeToken, userFromToken } from "./platform-token.mjs";
+import { startWsCompress } from "./ws-compress.mjs";
 
 // 正在运行的实例（内存表：账号 → {pid, port, token, url}）
 const running = new Map();
@@ -1259,3 +1260,14 @@ process.on("uncaughtException", (e) => {
 });
 
 server.listen(PORT, "127.0.0.1", () => console.log("[api] listening on http://127.0.0.1:" + PORT));
+
+// 工作台实时通道的压缩中转（为什么要它，见 server/ws-compress.mjs 开头）。
+// **默认关**：只有 PLATFORM_WS_COMPRESS=1 时才起；nginx 那边也只把
+// PLATFORM_WS_COMPRESS_USERS 名单里的账号指过来（见 nginx-routes.mjs），所以是双保险的灰度。
+if (process.env.PLATFORM_WS_COMPRESS === "1") {
+  try {
+    startWsCompress({ log: console.log });
+  } catch (e) {
+    console.log("[ws-compress] 没起来（不影响其它功能，走原路）:", String((e && e.message) || e));
+  }
+}
