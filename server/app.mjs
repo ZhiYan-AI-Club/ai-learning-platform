@@ -482,6 +482,7 @@ const server = http.createServer(async (req, res) => {
         max: MAX_INSTANCES,
         idleMinutes: IDLE_MINUTES,
         full: running.size >= MAX_INSTANCES,
+        ...runnerInfo(),          // runner / grayscale / 镜像与限额：灰度到底生效没有，一眼可查
       });
     }
     if (url.pathname === "/api/me") {
