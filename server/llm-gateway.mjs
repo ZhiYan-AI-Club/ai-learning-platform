@@ -161,39 +161,67 @@ export function costOf(model, { hit = 0, miss = 0, out = 0 }, prices) {
  * 目的：免费通道不限（那是零成本的），但**花钱的强模型给每人每天一个小额度** ——
  * 真有难题能顶一下，又不会一不小心把余额烧穿。
  * 额度用完不是"报错"，而是**降级**：大提示词也硬走免费通道（慢、糙，但不断活、不花钱）。
- * 后期学校有经费 / 自己搭了推理机：换 key、加通道、把 PLATFORM_STRONG_DAILY_USD 调大即可 —— 代码不用动。
- *   PLATFORM_STRONG_DAILY_USD   每人每天允许花在付费通道上的美元（默认 0.15；设 0 = 完全禁止付费）
- *   PLATFORM_STRONG_NO_LIMIT    不受限的账号（逗号分隔，比如管理员自己）
+ * 后期学校有经费 / 自己搭了推理机：换 key、加通道、把额度调大即可 —— 代码不用动。
+ *   PLATFORM_STRONG_DAILY_TOKENS  每人每天在**付费通道**上最多烧多少 token（默认 1000 万）
+ *   PLATFORM_STRONG_DAILY_USD     每人每天最多花多少美元（默认 0 = 不启用；设 0.15 就同时卡钱）
+ *   PLATFORM_STRONG_NO_LIMIT      不受限的账号（逗号分隔，比如管理员自己）
  */
 export function paidSpentToday(root, user) {
   try {
     const day = new Date().toISOString().slice(0, 10);
-    return Number(paidSpend(root, user, day).toFixed(6));
+    return Number(paidSpend(root, user, day).spentUSD.toFixed(6));
   } catch { return 0; }
 }
-const spendCache = new Map();   // key: 文件路径 → { mtimeMs, cost }
+/** 今天在**付费通道**上消耗的 token 总量（hit+miss+out）—— 额度按 token 算就用它 */
+export function paidTokensToday(root, user) {
+  try {
+    const day = new Date().toISOString().slice(0, 10);
+    return paidSpend(root, user, day).tokens;
+  } catch { return 0; }
+}
+const spendCache = new Map();   // key: 文件路径 → { mtimeMs, spentUSD, tokens }
 function paidSpend(root, user, day) {
   const f = path.join(root, "data", "usage", user, day + ".jsonl");
-  let st; try { st = fs.statSync(f); } catch { return 0; }
-  const hit = spendCache.get(f);
-  if (hit && hit.mtimeMs === st.mtimeMs) return hit.cost;   // 同一秒内的多次请求不用重读（高频时不烧 CPU）
-  let cost = 0;
+  const zero = { spentUSD: 0, tokens: 0 };
+  let st; try { st = fs.statSync(f); } catch { return zero; }
+  const cached = spendCache.get(f);
+  if (cached && cached.mtimeMs === st.mtimeMs) return cached;   // 同一秒内的多次请求不用重读（高频时不烧 CPU）
+  let spentUSD = 0, tokens = 0;
   try {
     for (const line of fs.readFileSync(f, "utf8").split("\n")) {
       if (!line) continue;
-      try { const r = JSON.parse(line); if (r.cost > 0) cost += r.cost; } catch {}
+      try {
+        const r = JSON.parse(line);
+        if (r.kind === "free" || !(r.cost > 0)) continue;     // 免费通道不占额度（零成本）
+        spentUSD += r.cost;
+        tokens += (r.hit ?? 0) + (r.miss ?? 0) + (r.out ?? 0);
+      } catch {}
     }
-  } catch { return 0; }
-  spendCache.set(f, { mtimeMs: st.mtimeMs, cost });
-  return cost;
+  } catch { return zero; }
+  const out = { mtimeMs: st.mtimeMs, spentUSD, tokens };
+  spendCache.set(f, out);
+  return out;
 }
-/** 某人今天的强模型额度状态 */
+/** 某人今天的强模型额度状态（token 和美元两个口子，谁设了谁生效，都设就都要满足） */
 export function strongBudget(root, user, env = process.env) {
-  const cap = Number(env.PLATFORM_STRONG_DAILY_USD ?? 0.15);
+  const capTokens = Number(env.PLATFORM_STRONG_DAILY_TOKENS ?? 10000000);
+  const capUSD = Number(env.PLATFORM_STRONG_DAILY_USD ?? 0);
   const noLimit = String(env.PLATFORM_STRONG_NO_LIMIT ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
-  if (noLimit.includes(String(user).toLowerCase())) return { cap, spent: paidSpentToday(root, user), left: null, exhausted: false, unlimited: true };
-  const spent = paidSpentToday(root, user);
-  return { cap, spent, left: Number(Math.max(0, cap - spent).toFixed(6)), exhausted: spent >= cap };
+  const { spentUSD, tokens } = paidSpend(root, user, new Date().toISOString().slice(0, 10));
+  if (noLimit.includes(String(user).toLowerCase())) {
+    return { capTokens, capUSD, spentTokens: tokens, spentUSD, leftTokens: null, leftUSD: null, exhausted: false, unlimited: true };
+  }
+  const overTokens = capTokens > 0 && tokens >= capTokens;
+  const overUSD = capUSD > 0 && spentUSD >= capUSD;
+  let why = null;
+  if (overTokens) why = "今天付费通道已用 " + tokens.toLocaleString("en-US") + " token（上限 " + capTokens.toLocaleString("en-US") + "）";
+  else if (overUSD) why = "今天付费通道已花 " + spentUSD.toFixed(4) + " 美元（上限 " + capUSD + " 美元）";
+  return {
+    capTokens, capUSD, spentTokens: tokens, spentUSD,
+    leftTokens: capTokens > 0 ? Math.max(0, capTokens - tokens) : null,
+    leftUSD: capUSD > 0 ? Number(Math.max(0, capUSD - spentUSD).toFixed(6)) : null,
+    exhausted: overTokens || overUSD, why,
+  };
 }
 
 /** 从一次响应/一个 SSE 片段里把 usage 抽出来（各家字段略有差异，都兜住）*/
@@ -240,8 +268,15 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
           why: c.enabled === false ? "配置里关着" : (!c.model ? "还没填模型名" : (!keyOf(root, c) ? "没有钥匙（环境变量 " + c.apiKeyEnv + " 或 data/platform/llm-keys.json 的 " + c.id + "）" : "可用")),
         })),
         live: live.map((c) => c.id), routes: pool.routes, file: pool.file,
-        strongQuota: (() => { const b = strongBudget(root, user); return { capUSD: b.cap, spentTodayUSD: b.spent, leftUSD: b.left,
-          unlimited: !!b.unlimited, note: "免费通道不限；付费的「强模型」每人每天这个额度，用完自动降级走免费" }; })(),
+        strongQuota: (() => {
+          const b = strongBudget(root, user);
+          return {
+            capTokens: b.capTokens, spentTodayTokens: b.spentTokens, leftTokens: b.leftTokens,
+            capUSD: b.capUSD || null, spentTodayUSD: Number(b.spentUSD.toFixed(6)), leftUSD: b.leftUSD,
+            exhausted: b.exhausted, why: b.why, unlimited: !!b.unlimited,
+            note: "免费通道不限；付费的「强模型」每人每天这个额度（按 token 算），用完自动降级走免费",
+          };
+        })(),
       }, null, 2));
       return;
     }
@@ -273,7 +308,8 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
     const budget = strongBudget(root, user);
     if (budget.exhausted) {
       const free = chain.filter((c) => c.kind === "free");
-      log("[pool] " + user + " 今日强模型额度已用完（$" + budget.spent + " / $" + budget.cap + "）→ 只用免费通道" +
+      log("[pool] " + user + " 今日强模型额度已用完（" + Math.round(budget.spentTokens / 1000) + "k/" + Math.round(budget.capTokens / 1000) + "k token" +
+        (budget.capUSD > 0 ? "，$" + budget.spentUSD.toFixed(4) + "/$" + budget.capUSD : "") + "）→ 只用免费通道" +
         (free.length ? "：" + free.map((c) => c.id).join(",") : "（但免费通道这会儿没有可用的）"));
       if (!free.length) {
         appendLedger(root, user, { at: Date.now(), user, asked, channel: null, status: 0, ms: Date.now() - t0,
@@ -282,7 +318,7 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
           .end(JSON.stringify({
             error: "今天的强模型额度已经用完了（免费通道这会儿也不可用）。明天额度会自动重置；" +
               "现在要跑大活的话，可以在工作台里把模型切到「省钱模式」再试，或者找我临时加额度。",
-            strongQuota: { capUSD: budget.cap, spentUSD: budget.spent, resetAt: "明天 0 点（UTC）" },
+            strongQuota: { capTokens: budget.capTokens, spentTokens: budget.spentTokens, resetAt: "明天 0 点（UTC）" },
           }, null, 2));
         return;
       }
@@ -290,7 +326,7 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
       // 剩下的小通道放在后面兜底 —— 别把两万 token 的活先丢给最小的那个。
       const fitFree = free.filter((c) => !c.maxPromptTokens || estPromptTokens <= c.maxPromptTokens);
       chain = fitFree.length ? [...fitFree, ...free.filter((c) => !fitFree.includes(c))] : free;
-      quotaNote = "强模型额度已用完 → 降级走免费通道（今日已花 $" + budget.spent + " / $" + budget.cap + "）";
+      quotaNote = "strong-quota-exhausted";
     } else {
       const fit = chain.filter((c) => !c.maxPromptTokens || estPromptTokens <= c.maxPromptTokens);
       if (fit.length && fit.length < chain.length) {
@@ -338,7 +374,10 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
         headers["x-pool-channel"] = ch.id;
         if (i > 0) headers["x-pool-fallback"] = chain.slice(0, i).map((c) => c.id).join(",");
         if (body.tool_choice === "required" && ch.noToolChoiceRequired) headers["x-pool-note"] = "tool_choice-degraded";
-        if (!budget.unlimited) headers["x-pool-strong-left"] = String(budget.left);     // 今天还能花多少（美元）
+        if (!budget.unlimited) {
+          if (budget.leftTokens != null) headers["x-pool-strong-left-tokens"] = String(budget.leftTokens);   // 今天还能烧多少 token
+          if (budget.leftUSD != null) headers["x-pool-strong-left"] = String(budget.leftUSD);               // 或者还能花多少美元
+        }
         if (quotaNote) headers["x-pool-note"] = (headers["x-pool-note"] ? headers["x-pool-note"] + "," : "") + "strong-quota-exhausted";
         res.writeHead(r.status, headers);
 
@@ -373,7 +412,7 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
           points: u ? pointsOf(ch.model, u, pool.prices) : null,
           cost: u ? costOf(ch.model, u, pool.prices) : null,
           fellBackFrom: i > 0 ? chain.slice(0, i).map((c) => c.id) : null,
-          note: [quotaNote,
+          note: [quotaNote ? "强模型额度已用完 → 降级走免费通道（今日 " + budget.spentTokens + " / " + budget.capTokens + " token）" : null,
             body.tool_choice === "required" && ch.noToolChoiceRequired ? "tool_choice 降级为 auto（这家不支持 required）" : null,
           ].filter(Boolean).join("；") || null,
         });
