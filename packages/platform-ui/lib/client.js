@@ -279,15 +279,43 @@ window.__ModuleLoader__.load({
 		/** AI 能力画像：平台根据历史会话生成的「你和 AI 怎么配合」 */
 		function ProfileBody() {
 			var st = useFetch("/api/profile");
+			var tS = React.useState(null), text = tS[0], setText = tS[1];
+			var jS = React.useState(null), job = jS[0], setJob = jS[1];
+			React.useEffect(function () {
+				if (st.data && st.data.report) setText(st.data.report);
+			}, [st.data && st.data.report]);
+			/* 生成入口就在这儿 —— 以前这里只写"去平台首页生成"，可首页那个页面早就变成
+			   自动跳回首页的指路牌了，于是谁也生成不了（线上 0 份画像就是这个原因）。 */
+			function generate() {
+				setJob({ text: "正在排队…" });
+				api("/api/profile", { method: "POST", headers: { "content-type": "application/json" }, body: "{}" })
+					.then(function () {
+						var tick = setInterval(function () {
+							api("/api/profile").then(function (j) {
+								if (j.status === "running") { setJob({ text: j.progress || "AI 正在读你过去的对话…" }); return; }
+								clearInterval(tick);
+								if (j.report) { setText(j.report); setJob(null); }
+								else setJob({ text: "没能生成：" + (j.error || "对话还太少（要够长的一段才会进画像）") });
+							}).catch(function () { clearInterval(tick); setJob({ text: "查询失败" }); });
+						}, 3000);
+					})
+					.catch(function (e) { setJob({ text: "启动失败：" + (e && e.message) }); });
+			}
 			if (st.loading) return React.createElement("div", { style: S.wrap }, React.createElement("div", { style: S.hint }, "读取中…"));
 			if (st.error) return React.createElement("div", { style: S.wrap }, React.createElement("div", { style: S.hint }, "读取失败：" + st.error));
-			var text = st.data && st.data.report;
+			var btn = React.createElement("button", { style: S.btn, onClick: generate }, text ? "重新生成画像" : "生成我的画像");
+			if (job) return React.createElement("div", { style: S.wrap },
+				React.createElement("div", { style: S.title }, "🧭 AI 能力画像"),
+				React.createElement("div", { style: S.hint }, job.text));
 			if (!text) return React.createElement("div", { style: S.wrap },
 				React.createElement("div", { style: S.title }, "🧭 AI 能力画像"),
-				React.createElement("div", { style: S.hint }, "还没生成。先去平台首页的「AI 个人能力」页生成一次，这里就能看到了。"));
+				React.createElement("div", { style: S.hint }, "还没有画像。它看的是你过去和 AI 怎么配合 —— 点下面这个按钮，AI 会把你的对话读一遍再写。"),
+				btn,
+				React.createElement("div", { style: mix(S.hint, { marginTop: "8px" }) }, "大概十几秒到一分钟；对话太少时可能生成不出东西"));
 			return React.createElement("div", { style: S.wrap },
 				React.createElement("div", { style: S.title }, "🧭 AI 能力画像"),
-				React.createElement(Markdown, { text: text }));
+				React.createElement(Markdown, { text: text }),
+				React.createElement("div", { style: { marginTop: "12px" } }, btn));
 		}
 
 		/* ── 空会话「起手式」：6 张卡，点一张把那句话填进输入框 ──
