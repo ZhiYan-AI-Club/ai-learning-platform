@@ -1080,12 +1080,23 @@ const server = http.createServer(async (req, res) => {
         try { st = fs.statSync(idx); full = idx; } catch { return json(res, 404, { error: "这个文件夹里没有 index.html" }); }
       }
       const ext = path.extname(full).slice(1).toLowerCase();
+      // ── 缓存（2026-09-26 夜加）──
+      // 原来这里是 no-store：每次点开预览都要重下一遍（实测学生的 300KB index.html 被连下两次）。
+      // 改成"存下来 + 每次复验"：带 ETag（大小+修改时间），没变就 304，一个字节都不重发；
+      // 变了（AI 刚改过）立刻拿到新的 —— 学生点开预览看到的一定是最新版。
+      const etag = '"' + st.size.toString(16) + "-" + Math.floor(st.mtimeMs).toString(16) + '"';
+      if (req.headers["if-none-match"] === etag) {
+        res.writeHead(304, { etag, "cache-control": "no-cache" });
+        return res.end();
+      }
       let body; try { body = fs.readFileSync(full); } catch (e) { return json(res, 500, { error: "读不了：" + String(e.message ?? e) }); }
       if (ext === "html" || ext === "htm") body = Buffer.from(injectStorageShim(body.toString("utf8")), "utf8");
       res.writeHead(200, {
         "content-type": MIME[ext] ?? "application/octet-stream",
         "content-length": body.length,
-        "cache-control": "no-store",
+        "cache-control": "no-cache",
+        etag,
+        "last-modified": new Date(st.mtimeMs).toUTCString(),
         "x-content-type-options": "nosniff",
         "content-security-policy": "sandbox allow-scripts",   // 和 raw 一样：即便被直接打开也进不了平台上下文
       });
