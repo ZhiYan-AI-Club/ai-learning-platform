@@ -164,7 +164,7 @@ async function call(name, a = {}) {
       "　入口 " + (p.entry ?? "index.html") + "　" + (p.files ?? "?") + " 个文件\n" +
       (p.desc ? "说明：" + p.desc + "\n" : "") +
       "网址：/p/" + p.id + "\n" +
-      "版本历史：" + ((p.history ?? []).map((h) => "v" + h.version + " " + (h.note ?? "")).join("，") || "只有一版") + "\n" +
+      "版本历史：" + ((p.history ?? []).map((h) => "v" + (h.v ?? h.version ?? "?") + " " + (h.note ?? "")).join("，") || "只有一版") + "\n" +
       "评论（" + (j.comments ?? []).length + "）：" +
       ((j.comments ?? []).map((c) => (c.authorName ?? c.author) + "：" + String(c.text ?? "").slice(0, 60)).join("；") || "还没有");
   }
