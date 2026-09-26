@@ -83,6 +83,32 @@ export function writeSkinPatch(dir, opts = {}) {
       "          - '300000'",
     );
   }
+  // ② 平台工具（MCP）：让工作台里的 AI 能拿**学生本人的身份**替他发布作品 / 提反馈 / 看用量。
+  //    为什么必须由平台来挂：AI 不在浏览器里，没有 cookie 登录态，直接调平台写接口一律 401
+  //    （学生原话："我都用 AI 了还能没有登录态？"）。平台起实例时写进 DSH_HOME 的
+  //    「平台钥匙」就是它的身份，这个小程序负责拿钥匙去调接口 —— 见 packages/platform-mcp/。
+  //    没设 failOnStartupError（dsh 默认 false）：这个工具挂了也**不能**拖住工作台启动，
+  //    学生该能正常进来聊天，只是少了几个工具。
+  const mcpServer = path.join(REPO, "packages", "platform-mcp", "server.mjs");
+  if (fs.existsSync(mcpServer)) {
+    const tokenFile = opts.tokenFile || path.join(dir, "dsh-home", "platform.token");
+    const apiBase = opts.apiBase || process.env.PLATFORM_MCP_API || "http://127.0.0.1:9000";
+    lines.push(
+      "    - id: mcp-platform",
+      "      name: '@deepseek-ai/dsh-mcp-client'",
+      "      config:",
+      "        serverName: platform",
+      "        transport: stdio",
+      "        command: node",
+      "        args:",
+      "          - '" + mcpServer + "'",
+      "          - '--token-file'",
+      "          - '" + tokenFile + "'",
+      "          - '--api'",
+      "          - '" + apiBase + "'",
+    );
+  }
+
   // ③ 关掉一个"重得离谱"的浏览器插件：侧栏的文件预览页签。
   //    它的 client bundle 单独就有 6.57MB（53 个客户端插件总共 10.65MB），
   //    桌面 Chrome 扛得住，但手机的微信浏览器加载 11MB 的客户端包会直接失败
@@ -140,6 +166,11 @@ const DOCKER_PIDS = process.env.PLATFORM_DOCKER_PIDS ?? "512";
 const DOCKER_DSH_TREE = process.env.PLATFORM_DOCKER_DSH_TREE ?? "/usr/lib/node_modules/@deepseek-ai/dsh";
 const DOCKER_DSH_PORT = 3081;          // 容器内 dsh 听它；转发层听 3080 对外
 const WORKSPACE_IN_CONTAINER = "/work";
+const DSH_HOME_IN_CONTAINER = "/home/student/.dsh";
+// 容器里 AI 要调平台接口（发布/反馈/用量）。平台自己只听 127.0.0.1，容器进不来，
+// 所以走 host.docker.internal（run 时加 --add-host=host.docker.internal:host-gateway），
+// 平台进程那边还需要一个**只绑在 docker 网桥上**的转发口 —— 见 doc/硬隔离-容器方案.md。
+const DOCKER_PLATFORM_API = process.env.PLATFORM_MCP_API_DOCKER ?? "http://host.docker.internal:9000";
 
 /**
  * 按账号灰度：PLATFORM_DOCKER_USERS=whh,666 只让名单里的账号走容器，其余照旧 native。
@@ -383,7 +414,7 @@ export async function pickPort(from = 3100, to = 3199) {
 
 
 /** 当前身份说明书版本：模板升级时改这里，实例下次启动会自动换成新版 */
-const AGENTS_VERSION = "platform-agents v6";   // v4：加「一件作品=一个文件夹」的打包规矩（2026-09-26）   // v3：补上"存档/公共"与"发到广场"（2026-09-26）   // 改了 AGENTS.md 就要在这里升版本，否则老实例不会重新写入
+const AGENTS_VERSION = "platform-agents v7";   // v7：平台工具（MCP）上线 —— 发布/反馈/用量变成原生工具，钥匙退到"工具用不了才手动用"（2026-09-26）   // v4：加「一件作品=一个文件夹」的打包规矩（2026-09-26）   // v3：补上"存档/公共"与"发到广场"（2026-09-26）   // 改了 AGENTS.md 就要在这里升版本，否则老实例不会重新写入
 
 /**
  * 把平台身份说明书写进实例的 DSH_HOME。规则：
@@ -520,7 +551,12 @@ async function startDocker(username, opts = {}) {
   const name = containerName(username);
   const net = networkName(username);
   const port = opts.port && await portFree(opts.port) ? opts.port : await pickPort();
-  const patchFile = writeSkinPatch(dir, { skipMcpBrowser: true });
+  // 平台工具在容器里也要能用：钥匙文件走容器内路径，平台接口走 host.docker.internal
+  const patchFile = writeSkinPatch(dir, {
+    skipMcpBrowser: true,
+    tokenFile: DSH_HOME_IN_CONTAINER + "/platform.token",
+    apiBase: DOCKER_PLATFORM_API,
+  });
   const fresh = !fs.existsSync(path.join(dshHome, "profiles", username, "package.json"));
 
   try { await docker(["image", "inspect", DOCKER_IMAGE]); }
@@ -543,7 +579,8 @@ async function startDocker(username, opts = {}) {
     "--memory", DOCKER_MEMORY, "--cpus", DOCKER_CPUS, "--pids-limit", DOCKER_PIDS,
     "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
     "-p", "127.0.0.1:" + port + ":3080",
-    "-v", dshHome + ":/home/student/.dsh",
+    "--add-host", "host.docker.internal:host-gateway",
+    "-v", dshHome + ":" + DSH_HOME_IN_CONTAINER,
     "-v", workspace + ":" + WORKSPACE_IN_CONTAINER,
     "-v", patchFile + ":/home/student/skin.patch.yml:ro",
     "-v", DOCKER_DSH_TREE + ":/usr/local/lib/node_modules/@deepseek-ai/dsh:ro",
