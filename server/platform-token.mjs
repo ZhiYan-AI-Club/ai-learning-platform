@@ -40,8 +40,11 @@ export function issueToken(root, username, dshHome) {
 /** 关台就收回：删文件 + 删哈希 */
 export function revokeToken(root, username, dshHome) {
   try {
+    // 无条件删：以前写成 `if (map[username])`，一旦 load 出问题（读到坏 JSON 就返回 {}）
+    // 就会跳过 save → 哈希留在盘上 → **关台后旧钥匙还能用**（2026-09-26 实测踩到）
     const map = load(root);
-    if (map[username]) { delete map[username]; save(root, map); }
+    delete map[username];
+    save(root, map);
   } catch {}
   try { fs.rmSync(path.join(dshHome, "platform.token"), { force: true }); } catch {}
 }
