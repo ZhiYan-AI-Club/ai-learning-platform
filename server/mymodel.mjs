@@ -289,8 +289,9 @@ export function clearUserModel(dshHome) {
 export const POOL_ROUTE = "pool";
 export const POOL_KEY_ENV = "PLATFORM_POOL_KEY";
 
-/** 把模型池写进这台工作台；网关的钥匙就复用这台实例的平台钥匙（同一身份体系，关台即失效）*/
-export function applyPoolModel(dshHome, { baseURL, apiKey, model = "pool" }) {
+/** 把模型池写进这台工作台；网关的钥匙就复用这台实例的平台钥匙（同一身份体系，关台即失效）
+ * @param opts.setDefault - 只有明确要"把默认模型也换成模型池"时才给 true；默认**不碰**用户的默认模型。 */
+export function applyPoolModel(dshHome, { baseURL, apiKey, model = "pool", setDefault = false }) {
   if (!baseURL) throw new Error("要给出网关地址");
   if (!apiKey) throw new Error("要给出网关钥匙");
   const settingsPath = path.join(dshHome, SETTINGS);
@@ -325,9 +326,18 @@ export function applyPoolModel(dshHome, { baseURL, apiKey, model = "pool" }) {
   ];
   let settings = fs.existsSync(settingsPath) ? fs.readFileSync(settingsPath, "utf8") : "";
   settings = setUserProvider(settings, POOL_ROUTE, body);
-  settings = removeTopLevelBlock(settings, "agent-default-model");
-  // reasoningEffort: high —— 平台默认就带这个（思考强度）；不带的话 dsh 可能按最低档跑
-  settings = settings.replace(/\n*$/, "\n") + "agent-default-model:\n  provider: " + POOL_ROUTE + "\n  model: " + model + "\n  reasoningEffort: high\n";
+  // ⚠️ ⚠️ 除非调用方明确要（setDefault: true），**绝不动 agent-default-model**。
+  //    这是 2026-09-26 我踩的坑：给工作台"加一个免费池"的同时顺手把 agent-default-model 改成
+  //    pool/pool —— 等于把人家正在用的默认模型换掉了。他的原话："加完免费模型之后，
+  //    我的主模型跟免费模型都不能思考了"。主模型其实还能思考（会话记录里切回去那轮有 6527 字思考），
+  //    真正发生的是两件事：① 他一打开工作台就落在"省钱模式"上，不再是主模型；
+  //    ② 免费那几家多数**根本不返回思考过程**（智谱 glm-4-flash 就没有），落到谁身上是自动的。
+  //    → 规矩："加通道"和"换默认模型"是两件事，后者必须由人要（或在 POOL_DEFAULT_USERS 名单里）。
+  if (setDefault) {
+    settings = removeTopLevelBlock(settings, "agent-default-model");
+    // reasoningEffort: high —— 思考强度；不带的话 dsh 可能按最低档跑
+    settings = settings.replace(/\n*$/, "\n") + "agent-default-model:\n  provider: " + POOL_ROUTE + "\n  model: " + model + "\n  reasoningEffort: high\n";
+  }
   fs.writeFileSync(settingsPath, settings);
 
   let creds = fs.existsSync(credsPath) ? fs.readFileSync(credsPath, "utf8") : "version: 1\n";
