@@ -13,7 +13,7 @@ import { consumeInvite, loadInvites, saveInvites, newCode, findInvite } from "./
 import { applyUserModel, clearUserModel, readUserModel, publicProviders } from "./mymodel.mjs";
 import { groupProjects } from "./projects.mjs";
 import { start as startInstance, stop as stopInstance, isAlive, adoptOrReap, reapOrphans, forgetInstance, refreshDockerAlive, containerAlive, runnerInfo, INSTANCES_ROOT, paths as instancePaths } from "./instances.mjs";
-import { syncRoutes, subdomainEnabled, subdomainOf, legacySubdomainOf } from "./nginx-routes.mjs";
+import { syncRoutes, waitRouteReady, subdomainEnabled, subdomainOf, legacySubdomainOf } from "./nginx-routes.mjs";
 import { createCommunity } from "./community.mjs";
 import { issueToken, revokeToken, userFromToken } from "./platform-token.mjs";
 
@@ -881,8 +881,12 @@ const server = http.createServer(async (req, res) => {
       if (!mine && running.size >= MAX_INSTANCES) {
         return json(res, 429, { error: "现在满员了（最多 " + MAX_INSTANCES + " 个工作台同时在线）。请稍后再开，或让先开的同学点「关掉工作台」。" });
       }
-      if (mine) return json(res, 200, { status: "running", port: cur.port,
-        url: instanceOrigin(req, me.username, cur.port) + "/?token=" + cur.token, hasToken: true, managed: true, already: true });
+      if (mine) {
+        // 已经在跑：也要确认路由生效再给地址（平台刚重启时路由表可能还没重载）
+        await waitRouteReady(me.username);
+        return json(res, 200, { status: "running", port: cur.port,
+          url: instanceOrigin(req, me.username, cur.port) + "/?token=" + cur.token, hasToken: true, managed: true, already: true });
+      }
       try {
         // 起实例顺手给这台工作台里的 AI 发一把平台钥匙（AGENTS.md 里告诉它路径）
         try { issueToken(ROOT, me.username, instancePaths(me.username).dshHome); } catch {}
@@ -905,6 +909,9 @@ const server = http.createServer(async (req, res) => {
             console.log("[mymodel] 已把学生自带的模型写进实例:", me.username);
           } catch (e) { console.log("[mymodel] 没写进去（不影响起工作台）:", String(e.message ?? e)); }
         }
+        // 关键：nginx 重载是异步的，**确认这条子域真能服务**了再把地址交出去 ——
+        // 否则学生点开就是 404（"打不开，刷新一下又好了"）
+        await waitRouteReady(me.username);
         return json(res, 200, { status: "running", port: inst.port,
           url: instanceOrigin(req, me.username, inst.port) + "/?token=" + inst.token, hasToken: true, managed: true, fresh: inst.fresh });
       } catch (e) {
