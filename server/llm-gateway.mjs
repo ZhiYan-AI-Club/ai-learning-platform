@@ -32,6 +32,8 @@ export const DEFAULT_POOL = {
     // glm-5.3-flash / glm-4-air 要余额。选最快的那个。
     { id: "zhipu", kind: "free", label: "智谱 GLM-4-Flash（官方免费）",
       baseURL: "https://open.bigmodel.cn/api/paas/v4", apiKeyEnv: "ZHIPU_API_KEY", model: "glm-4-flash-250414",
+      // 免费只管**日常小问答**：请求一大就退出参选，自动落到付费兜底（2026-09-26 定）
+      maxPromptTokens: 12000,
       applyUrl: "https://open.bigmodel.cn/usercenter/proj-mgmt/apikeys" },
     // ❌ 2026-09-26 实测（带真 key 发请求）：400 "User location is not supported for the API use."
     // —— **香港不在 Gemini 支持的地区里**。未带 key 时它回 403，看着像"可达"，其实不行：
@@ -47,6 +49,7 @@ export const DEFAULT_POOL = {
       applyUrl: "https://console.groq.com/keys" },
     { id: "openrouter", kind: "free", label: "OpenRouter（:free 模型）", enabled: true,
       baseURL: "https://openrouter.ai/api/v1", apiKeyEnv: "OPENROUTER_API_KEY",
+      maxPromptTokens: 12000,
       // 实测（2026-09-26，强制工具调用 tool_choice=required 才算数）：17 个 :free 里
       // 多数要么 403/429、要么根本不会调工具（cohere/north-mini、liquid/lfm-2.5）；
       // inclusionai/ling-3.0-flash-fin:free 是唯一「免费 + 真调工具」的（约 1.2s）。
@@ -61,12 +64,12 @@ export const DEFAULT_POOL = {
     // 模型名从它自己的 /models 里抄的，不是我编的。
     { id: "modelscope", kind: "free", label: "魔搭 ModelScope（每日免费额度）", enabled: true,
       baseURL: "https://api-inference.modelscope.cn/v1", apiKeyEnv: "MODELSCOPE_API_KEY",
+      maxPromptTokens: 12000,
       // 实测（2026-09-26，绑定阿里云+实名后）：模型全部可用（此前 401 要求绑定阿里云），
       // 但**只有 DeepSeek-V4.1-Flash 真会调工具**（强制 tool_choice=required 也照调）；
       // 更快的 EA-29B-A4B(360ms)/LongCat-Flash-Lite(378ms) 都拒绝调工具 → agent 用不了。
       // 它 3.5s 比智谱慢 8 倍，所以定位是**大额度备胎**（每天约 2000 次），不是主泳道。
       model: "deepseek-ai/DeepSeek-V4.1-Flash",
-      strong: true,          // 大请求优先它（会调工具、上下文大；慢点但真能干活）
       applyUrl: "https://modelscope.cn/my/myaccesstoken" },
     // ✅ 2026-09-26 实测：/models 未带 key 就返回 200（可达）。免费额度按它自己的政策。
     { id: "nvidia", kind: "free", label: "NVIDIA NIM（免费额度）", enabled: true,
@@ -96,10 +99,6 @@ export const DEFAULT_POOL = {
     "deepseek-ai/DeepSeek-V4.1-Flash": { hit: 0, miss: 0, out: 0 },
     "qwen/qwen3.8-27b:free": { hit: 0, miss: 0, out: 0 },
   },
-  // 请求很大时（估出来的输入 token 超过这个数），把 strong:true 的通道提到最前面。
-  // 为什么需要：免费小模型在长上下文 + 工具协议下经常"只聊天、不动手"（实测：他的大项目
-  // 那两轮一次工具都没调，只回了段客套话），大活必须交给能扛的模型。
-  strongForPromptTokens: 12000,
   // 这些状态码视为"这家不行，换下一家"（免费额度用光通常是 429）
   failoverStatus: [400, 401, 403, 404, 408, 409, 429, 500, 502, 503, 504],
   timeoutMs: 180000,
@@ -217,14 +216,14 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
     let chain = kinds
       ? live.filter((c) => kinds.includes(c.kind))
       : live.filter((c) => c.kind === "paid");           // 不认识的模型名 → 走付费兜底（保持老行为）
-    // 估算输入规模（字符数/3 对中英文混排够用），大请求优先给"能扛"的通道
+    // 估算输入规模（字符数/3 对中英文混排够用），然后**把扛不住的通道剔掉**：
+    // 免费通道设了 maxPromptTokens（默认只管日常小问答），请求一大就自动落到付费兜底。
+    // 为什么这样：免费小模型在长上下文 + 工具链里既慢又会"闷头推理不出正文"（实测过）。
     const estPromptTokens = Math.round(JSON.stringify(body.messages ?? body.prompt ?? "").length / 3);
-    if (pool.strongForPromptTokens && estPromptTokens >= pool.strongForPromptTokens) {
-      const strong = chain.filter((c) => c.strong);
-      if (strong.length && strong.length < chain.length) {
-        chain = [...strong, ...chain.filter((c) => !c.strong)];
-        log("[pool] 大请求（约 " + estPromptTokens + " tokens）→ 优先用能扛的：" + strong.map((c) => c.id).join(","));
-      }
+    const fit = chain.filter((c) => !c.maxPromptTokens || estPromptTokens <= c.maxPromptTokens);
+    if (fit.length && fit.length < chain.length) {
+      log("[pool] 请求约 " + estPromptTokens + " tokens → 免费通道扛不住，只用：" + fit.map((c) => c.id).join(","));
+      chain = fit;
     }
     if (!chain.length) {
       res.writeHead(503, { "content-type": "application/json; charset=utf-8" })
