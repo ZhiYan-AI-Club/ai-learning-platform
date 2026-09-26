@@ -16,7 +16,7 @@ cp -a "$PLATFORM/packages" "$CTX/packages"
 rm -rf "$CTX"/packages/*/node_modules          # 上下文尽量小，别把 node_modules 塞进去
 
 cd "$CTX"
-echo "构建 platform-dsh:$VERSION（上下文 $(du -sh "$CTX" | cut -f1)）"
+echo "构建 platform-dsh:${VERSION}（上下文 $(du -sh "$CTX" | cut -f1)）"
 docker build -t "platform-dsh:$VERSION" .
 echo
 echo "== 自检 =="

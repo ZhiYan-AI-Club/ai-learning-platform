@@ -21,7 +21,7 @@ finish(){
   echo
   echo "────────────────────────────────"
   echo "$PASS 通过 / $FAIL 失败"
-  echo "（清理：docker rm -f $NAME; docker network rm $NET; rm -rf $BASE）"
+  echo "（清理：docker rm -f $NAME; docker network rm $NET; rm -rf ${BASE}）"
   exit $([ "$FAIL" = 0 ] && echo 0 || echo 1)
 }
 
