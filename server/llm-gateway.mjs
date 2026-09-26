@@ -175,7 +175,12 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
         const r = await fetch(upstream, {
           method: "POST", signal: ac.signal,
           headers: { "content-type": "application/json", authorization: "Bearer " + keyOf(root, ch) },
-          body: JSON.stringify({ ...body, model: ch.model }),
+          // 流式要显式要 usage：否则大多数上游的 SSE 里**不带** token 数，账就是空的
+          // （长对话项目全靠这个记账，不能漏）。个别不吃这个字段的通道可以用 noStreamUsage 关掉。
+          body: JSON.stringify({
+            ...body, model: ch.model,
+            ...(body.stream && !ch.noStreamUsage ? { stream_options: { include_usage: true } } : {}),
+          }),
         });
         if (pool.failoverStatus.includes(r.status)) {
           lastErr = ch.id + " → HTTP " + r.status;
