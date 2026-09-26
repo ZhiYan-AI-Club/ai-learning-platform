@@ -193,7 +193,7 @@ function sessionUsage(file) {
 /** 某账号一共用了多少 token（给本人看，不打分不排名）*/
 function usageOf(username) {
   const { dshHome } = instancePaths(username);
-  let inTok = 0, outTok = 0, sessions = 0;
+  let inTok = 0, outTok = 0, sessions = 0, asOf = 0;
   const walk = (dir, depth) => {
     if (depth < 0) return;
     let ents; try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
@@ -202,11 +202,17 @@ function usageOf(username) {
       if (e.isDirectory()) { walk(full, depth - 1); continue; }
       if (!e.name.endsWith(".jsonl.zstd")) continue;
       const u = sessionUsage(full);
-      if (u) { inTok += u.in; outTok += u.out; sessions++; }
+      if (u) {
+        inTok += u.in; outTok += u.out;
+        // 0 消耗的空会话不算"聊过几次"（开一次工作台就会建一个 300B 的空会话）
+        if (u.in + u.out > 0) sessions++;
+        try { const m = fs.statSync(full).mtimeMs; if (m > asOf) asOf = m; } catch {}
+      }
     }
   };
   walk(path.join(dshHome, "sessions"), 4);
-  return { in: inTok, out: outTok, total: inTok + outTok, sessions };
+  // asOf：这些数字是**快照** —— dsh 不是每条消息都立刻落盘，所以要说清"统计到什么时候"
+  return { in: inTok, out: outTok, total: inTok + outTok, sessions, asOf };
 }
 
 
