@@ -816,6 +816,8 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
     return { entry, type: typeOfEntry(entry), cover: pickCover(names), files, bytes, uses: scanUses(dir) };
   }
 
-  return { handle, DATA_DIR: DATA, _test: { pinInside, typeOfEntry, pickEntry, pickCover, loadDb, scanUses,
+  // shellHtml 也放进 _test：它是**服务端生成的页面**，静态检查扫不到它（2026-09-27 的
+  // 模板字符串转义 bug 就是从这儿溜过去、一路通过 preflight 的）——上线前要能单独渲一遍检查。
+  return { handle, DATA_DIR: DATA, _test: { shellHtml, pinInside, typeOfEntry, pickEntry, pickCover, loadDb, scanUses,
     projectOf, versionDir, copySnapshot, readSave, writeSave, savesUsageBytes, injectSaveApi } };
 }
