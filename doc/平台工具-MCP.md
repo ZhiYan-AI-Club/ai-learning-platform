@@ -73,10 +73,21 @@ initialize 回声、工具名合法、中文描述、错误走 isError、stdout 
 - 测试脚本以 root 跑，`issueToken` 顺手 mkdir 出 **root 归属**的实例目录 → 平台（aiplatform）建不了子目录。
   验收脚本必须以将被测的那个身份跑。
 
-## 6. 待办：容器模式下的一个缺口
+## 6. 容器模式（已打通，2026-09-26）
 
-容器里 AI 要调平台接口，但平台只听 `127.0.0.1:9000`，容器进不来。补丁里已经按
-`http://host.docker.internal:9000` 写（`docker run` 也加了 `--add-host=host.docker.internal:host-gateway`），
-**还差**平台侧一个**只绑在 docker 网桥网关上**的转发口（容器能到、公网到不了）。
-这件事跟着容器切换（`doc/硬隔离-容器方案.md`）一起做，属于 P5→P6 之间的一个明确小项。
-在原生模式下（当前生产）没有这个缺口。
+容器里的 AI 用「平台工具」原本缺两环，都补上了：
+
+1. **程序路径**：补丁里原本写的是宿主路径 —— 容器里没有，dsh 在容器里 spawn 会 ENOENT
+   （实测报 `Cannot find module '/opt/ai-platform/packages/platform-mcp'`）。
+   现在把宿主 `packages/` **只读挂进容器同一条绝对路径**，容器内外路径一致；
+   容器依然看不到 `server/`、`data/`、`web/`。
+2. **平台接口**：平台只听 `127.0.0.1:9000`，容器进不来。平台在该实例**自己的 docker 网桥网关上**
+   开转发口（`<网关>:9000 → 127.0.0.1:9000`），并把 `host.docker.internal` **显式指到这个网关**
+   —— 用 docker 的 `host-gateway` 会指到 docker0（172.17.0.1），实测连不上。
+
+验收（`sudo -u aiplatform -H node .runtime/container-e2e.mjs v1`，19 项全绿）里与本文档相关的两条：
+
+- 容器内 → 平台接口 `HTTP 200`；
+- 容器内按 MCP 协议真调用 `my_usage`，拿回「总计：0.00M…」。
+
+（另见 `doc/硬隔离-容器方案.md` §10：全量切换与一键回退。）
