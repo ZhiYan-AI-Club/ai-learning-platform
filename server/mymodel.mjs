@@ -288,6 +288,14 @@ export function clearUserModel(dshHome) {
 //    会覆盖 agent-default-model）。
 export const POOL_ROUTE = "pool";
 export const POOL_KEY_ENV = "PLATFORM_POOL_KEY";
+/**
+ * 池子模型声明给 dsh 的"上下文窗口"（= 什么时候开始压缩历史：窗口 × 0.8 是水位线）。
+ * 2026-09-26 定 30 万：原来写 100 万 → 水位线 80 万 → 长会话从不压缩，
+ * 每一步都重发整段历史（实测一条会话 9140 万 token）。30 万把水位线压到 24 万，
+ * 用量能降一半以上；代价是"很早的细节被摘要替代"。
+ * 主模型路线（llm-deepseek）的那份在 seed settings 里同步改（见 doc/工程经验.md §51）。
+ */
+export const POOL_CONTEXT_WINDOW = Number(process.env.PLATFORM_AGENT_CONTEXT_WINDOW ?? 300000);
 
 /** 把模型池写进这台工作台；网关的钥匙就复用这台实例的平台钥匙（同一身份体系，关台即失效）
  * @param opts.setDefault - 只有明确要"把默认模型也换成模型池"时才给 true；默认**不碰**用户的默认模型。 */
@@ -315,12 +323,16 @@ export function applyPoolModel(dshHome, { baseURL, apiKey, model = "pool", setDe
     //    都带上思考参数发给免费通道（智谱/魔搭可能 400 → 网关当"这家不行"换下一家），
     //    而**思考链本来就能显示**：上游返回的 reasoning_content 会被 pi-ai 原样映射成思考块。
     //    真正让界面看不见思考链的原因在显示层，见 packages/platform-skin/plugins/skin.mjs。
-    "    contextWindow: 1000000",     // 按最宽的那家声明：上下文长了免费通道会拒，
+    // contextWindow 决定"什么时候压缩历史"：dsh-compaction-basic 的水位线 = 窗口 × 0.8。
+    // 原来写 100 万 → 水位线 80 万 → 一条会话涨到 30-54 万也**从不压缩**，
+    // 于是每一步都把整段历史重发一遍（实测学生一条会话 301 次请求 × 平均 30 万 token = 9140 万）。
+    // 2026-09-26 定：30 万（水位线 24 万），省一半以上，代价只是"很早的细节变摘要"。
+    "    contextWindow: " + POOL_CONTEXT_WINDOW,   // 见 POOL_CONTEXT_WINDOW 的注释
     "    maxTokens: 384000",          // 网关那边会自动换到付费通道，不用学生操心
     "    input: [text]",
     "  - id: pool-paid",
     '    name: "稳快模式（全走付费，不排队）"',
-    "    contextWindow: 1000000",
+    "    contextWindow: " + POOL_CONTEXT_WINDOW,
     "    maxTokens: 384000",
     "    input: [text]",
   ];
