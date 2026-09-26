@@ -175,8 +175,17 @@ if [ "$DRY_RUN" = 0 ]; then
         "$REPO_ROOT/deploy/nginx.prod.conf.template" > /etc/nginx/conf.d/ai-platform.conf
   else
     # 没有域名时用 IP + HTTP 版；平台会按 sslip.io 子域名对外提供工作台
-    sed -e "s#/opt/ai-platform#$PREFIX#g" \
-        "$REPO_ROOT/deploy/nginx.http.conf" > /etc/nginx/conf.d/ai-platform.conf
+    if [ -n "$PUBLIC_IP" ] && [ -n "$SUBDOMAIN_SUFFIX" ]; then
+      # 裸 IP 访问 → 302 抬到子域站点（登录态 cookie 只在 .<suffix> 下有效，裸 IP 会被浏览器丢掉）
+      sed -e "s#/opt/ai-platform#$PREFIX#g" \
+          -e "s#__PUBLIC_IP__#$PUBLIC_IP#g" \
+          -e "s#__SUFFIX__#$SUBDOMAIN_SUFFIX#g" \
+          "$REPO_ROOT/deploy/nginx.http.conf" > /etc/nginx/conf.d/ai-platform.conf
+    else
+      warn "没拿到公网 IP 或子域后缀 → 不生成「裸 IP 跳转」那一节"
+      sed -e "s#/opt/ai-platform#$PREFIX#g" -e '/# BEGIN-IP-REDIRECT/,/# END-IP-REDIRECT/d' \
+          "$REPO_ROOT/deploy/nginx.http.conf" > /etc/nginx/conf.d/ai-platform.conf
+    fi
   fi
   nginx -t && systemctl reload nginx && ok "nginx 配置已装载"
 else
