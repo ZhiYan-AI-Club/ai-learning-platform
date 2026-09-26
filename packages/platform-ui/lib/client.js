@@ -598,9 +598,11 @@ window.__ModuleLoader__.load({
 						type: "button", className: "pui-btn pui-btn--ghost", onClick: ack,
 					}, "知道了")),
 				React.createElement("div", { style: { marginTop: "4px" } },
-					"今天你已经在「强模型」上用了 " + fmtWan(q.tokensToday) + " token（每天 " + fmtWan(q.capTokens) +
-					"）。接下来这一整天都走免费模型：能干活，但想得慢一些、复杂活容易出错。" +
-					" 想省着点用，可以把模型切成「省钱模式」；" + (q.resetAt || "明天 0 点（UTC）自动恢复") + "，额度就回来了。"));
+					// 文案零术语（他 2026-09-19 定的规矩）：不写 token、不写 UTC、不写任何实现词。
+					// "字"是给学生看的说法（一个 token ≈ 一个字上下），够他判断"我今天用了多少"。
+					"今天你在「强模型」上已经用掉了 " + fmtWan(q.tokensToday) + " 字（每天就这么多）。" +
+					"接下来这一整天都走免费模型：活照样能干完，就是想得慢一些、复杂一点的活容易出错。" +
+					"想省着点用，可以把模型切成「省钱模式」；" + (q.resetAt || "第二天早上 8 点额度自动恢复") + "。"));
 		}
 
 		/* ── 「这个会话太长了」提示（2026-09-26 他要的）──
