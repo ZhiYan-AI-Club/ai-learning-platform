@@ -70,6 +70,11 @@ export const DEFAULT_POOL = {
       // 更快的 EA-29B-A4B(360ms)/LongCat-Flash-Lite(378ms) 都拒绝调工具 → agent 用不了。
       // 它 3.5s 比智谱慢 8 倍，所以定位是**大额度备胎**（每天约 2000 次），不是主泳道。
       model: "deepseek-ai/DeepSeek-V4.1-Flash",
+      // 2026-09-26 夜按他的决定：**免费通道能扛的上限抬到 6 万**（原来 1.2 万）——
+      // 目标是"大活儿也先走免费"，只有超过 6 万的请求才落到付费兜底。
+      // 为什么抬的是这一条而不是智谱：智谱快（0.3s）但小，适合小问答；魔搭这条是 DeepSeek-V4.1-Flash，
+      // 复杂活儿质量更好（也免费，就是慢些 ~3.5s）→ 大提示词交给它，质量损失最小。
+      maxPromptTokens: 60000,
       applyUrl: "https://modelscope.cn/my/myaccesstoken" },
     // ✅ 2026-09-26 实测：/models 未带 key 就返回 200（可达）。免费额度按它自己的政策。
     { id: "nvidia", kind: "free", label: "NVIDIA NIM（免费额度）", enabled: true,
