@@ -141,6 +141,13 @@
     <span class="pill"><span class="dot" id="stDot"></span><span id="stText">检查中</span></span>
   </div>
   <p class="mine" id="mineLine" style="margin:12px 0 0;font-size:13px;color:var(--pui-ink-3)"></p>
+
+  <!-- 我的项目（工作台外只做"一览"：看 + 发布；改代码、聊天都在工作台里） -->
+  <div id="projSec" style="display:none;margin-top:30px">
+    <div style="font-size:12.5px;letter-spacing:.12em;color:var(--pui-caption);margin-bottom:12px">我的项目</div>
+    <div id="myProj" class="cards"></div>
+    <div id="looseLine" class="cap" style="display:none;margin-top:12px"></div>
+  </div>
 </div>
 
 <div class="overlay" id="loginBox">
@@ -451,6 +458,46 @@ $("#loginForm").onsubmit = async (e) => {
   showLogin("");
 })().catch(() => showLogin("页面出错了，请刷新重试"));
 
+</script>
+<script>
+/* 我的项目一览：只显示"打包清楚"的项目（文件夹）；散在根目录的折叠成一行提示。
+   为什么这么分：首页是门厅（看 + 发布），不是工作台（改代码、聊天）。 */
+(async function () {
+  function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+  function fmt(b){return b<1024?b+" B":b<1048576?(b/1024).toFixed(1)+" KB":(b/1048576).toFixed(1)+" MB";}
+  function when(ms){var d=Date.now()-(ms||0);return d<3600e3?Math.max(1,Math.round(d/60e3))+" 分钟前":d<86400e3?Math.round(d/3600e3)+" 小时前":Math.round(d/86400e3)+" 天前";}
+  try {
+    var me = await (await fetch("/api/me", {cache:"no-store"})).json();
+    if (!me || !me.user) return;                       // 没登录就什么都不显示
+    var j = await (await fetch("/api/workspace/projects", {cache:"no-store"})).json();
+    var all = (j && j.projects) || [];
+    var tidy = all.filter(function (p) { return p.kind === "folder"; });
+    var loose = all.filter(function (p) { return p.kind !== "folder"; });
+    var sec = document.getElementById("projSec"), box = document.getElementById("myProj"), line = document.getElementById("looseLine");
+    if (!all.length) return;                            // 一个项目都没有：保持首页干净
+    sec.style.display = "";
+    box.innerHTML = tidy.map(function (p) {
+      var pub = "/community.html?publish=" + encodeURIComponent(p.name + "/");
+      return '<div class="card" data-open="1">' +
+        '<div class="t">📦 ' + esc(p.name) + "</div>" +
+        '<div class="d">' + p.count + " 个文件 · " + fmt(p.bytes) + " · " + when(p.newest) + "</div>" +
+        '<div style="margin-top:10px;display:flex;gap:8px;align-items:center">' +
+          '<button class="lnk" data-act="open">打开工作台 ›</button>' +
+          '<a class="lnk" href="' + pub + '" style="opacity:.8">发布到广场</a>' +
+        "</div></div>";
+    }).join("") || '<div class="cap">还没有"打包好"的项目 —— 在工作台里让 AI 把作品放进一个文件夹，它就会出现在这里。</div>';
+    if (loose.length) {
+      var n = loose.reduce(function (a, p) { return a + (p.count || 1); }, 0);
+      line.style.display = "";
+      line.innerHTML = "还有 " + n + " 个文件散在工作区里（" +
+        esc(loose.slice(0, 4).map(function (p) { return p.name; }).join("、")) + (loose.length > 4 ? " 等" : "") +
+        "）—— 在工作台里说一句「按项目整理进文件夹」，它们就会变成上面的卡片。";
+    }
+    box.addEventListener("click", function (e) {
+      if (e.target.closest("[data-act=open]")) { var b = document.getElementById("openWs"); if (b) b.click(); }
+    });
+  } catch (e) { /* 首页不该因为这块坏了整页 */ }
+})();
 </script>
 </body>
 </html>
