@@ -73,9 +73,13 @@ for (const ch of targets) {
   const list = await listModels(ch);
   let cand = [];
   if (list.ids?.length) {
-    console.log("  列模型：拿到 " + list.ids.length + " 个");
-    cand = list.ids.filter((id) => !SKIP.test(id));
-    // 名字像「轻量/快」的排前面；配置里指定的那个永远排第一
+    console.log("  列模型：/models 里有 " + list.ids.length + " 个（配置里那个也一并测，它可能不在这个列表里）");
+    // ⚠️ 一定要把**配置里填的那个**也塞进来：实测智谱的 /models 列了 11 个收费模型，
+    // 而免费的那两个（glm-4-flash / glm-4-flash-250414）**根本不在列表里** ——
+    // 只按 /models 测，会把真正能用的那个漏掉（我第一版就这么漏了）。
+    const ids2 = list.ids.filter((id) => !SKIP.test(id));
+    cand = Array.from(new Set([ch.model, ...ids2].filter(Boolean)));
+    // 配置里指定的永远排第一；其余名字像「轻量/快」的靠前
     cand.sort((a, b) => (b === ch.model ? 1 : 0) - (a === ch.model ? 1 : 0) || (LIKELY.test(b) ? 1 : 0) - (LIKELY.test(a) ? 1 : 0));
     cand = cand.slice(0, MAX_CANDIDATES);
   } else {
