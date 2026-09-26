@@ -399,6 +399,7 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
     const etag = '"' + st.size.toString(16) + "-" + Math.floor(st.mtimeMs).toString(16) + '"';
     if (!isHtml && req.headers["if-none-match"] === etag) {
       res.writeHead(304, { etag, "cache-control": "no-cache" });
+      res.end();                      // ⚠️ 必须 end()：只 writeHead 不发 body，客户端会一直等到超时（nginx 504）
       return true;
     }
     const head = {
