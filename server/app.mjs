@@ -15,6 +15,7 @@ import { applyUserModel, clearUserModel, readUserModel, publicProviders, applyPo
 import { startLlmGateway, quotaView } from "./llm-gateway.mjs";
 import { poolView } from "./pool-view.mjs";
 import { groupProjects } from "./projects.mjs";
+import { collectEntries, buildZip, contentDisposition, zipName, safeZipBase, MAX_TOTAL } from "./workspace-download.mjs";
 import { start as startInstance, stop as stopInstance, isAlive, adoptOrReap, reapOrphans, forgetInstance, refreshDockerAlive, containerAlive, runnerInfo, runnerFor, ensureBridges, INSTANCES_ROOT, paths as instancePaths } from "./instances.mjs";
 import { syncRoutes, waitRouteReady, subdomainEnabled, subdomainOf, legacySubdomainOf } from "./nginx-routes.mjs";
 import { createCommunity } from "./community.mjs";
@@ -1153,6 +1154,53 @@ const server = http.createServer(async (req, res) => {
         }
         return json(res, 200, { saved, dir });
       } catch (err) { return json(res, 500, { error: String(err.message ?? err) }); }
+    }
+
+    // ── 把做出来的东西整个打包下载（一个项目 / 一个文件夹 / 一整个工作区）──
+    // 为什么要有这条：以前学生只能一个一个文件点「下载」，一个多文件项目要下十几遍还容易漏。
+    // 现在一次拿到一个 zip，解压出来就是原来的目录结构。
+    //
+    // 三条防呆（都有意的）：
+    //   ① 直接发字节流，不先落盘 —— 临时文件会攒满服务器；
+    //   ② 单次合计 ≤200MB、≤2000 条，超了明确回 413 让学生分批拿，而不是把内存吃光；
+    //   ③ 连 zlib 都不用：学生项目里最重的是 png/jpg/mp4，本来就压过了，再压一遍几乎不省字节，
+    //      只白烧 CPU。zip 的 store 模式 = 原样装箱，「放什么进去、出来就是什么」，一眼可验。
+    //
+    // 用法：
+    //   GET /api/workspace/download             → 打包整个工作区
+    //   GET /api/workspace/download?path=海龟汤   → 只打包这个文件夹（/ 结尾也行）
+    if (url.pathname === "/api/workspace/download") {
+      const rawPath = url.searchParams.get("path") ?? "";
+      const segs = safeZipBase(rawPath);
+      if (!segs) return json(res, 400, { error: "路径不合法" });
+      // 注意：safeWorkspacePath() 对**空路径**返回 null（它按"必须指到某个文件"设计）——
+      // 所以"打包整个工作区"（不带 path）不能走它，直接钉在 workspaceDirOf 上。
+      if (segs.length) {
+        const full = safeWorkspacePath(me, segs.join("/"));
+        if (!full) return json(res, 400, { error: "路径不合法" });
+      }
+      let got;
+      try { got = collectEntries({ base: workspaceDirOf(me), segs }); }
+      catch (e) { return json(res, 500, { error: "打包失败：" + String(e.message ?? e) }); }
+      if (got.error) return json(res, 404, { error: got.error });
+      if (!got.entries.length) return json(res, 404, { error: rawPath ? "这里没有可以打包的东西" : "你的工作区还是空的" });
+      if (got.truncated) {
+        return json(res, 413, {
+          error: "这些文件加起来太大了（一次最多 " + Math.round(MAX_TOTAL / 1048576) + "MB、2000 个文件）" +
+                 "—— 点进某一个文件夹单独下载，分几次拿。",
+        });
+      }
+      const name = zipName(segs.length ? segs[segs.length - 1] : (me.displayName || me.username));
+      const zip = buildZip(got.entries);
+      res.writeHead(200, {
+        "content-type": "application/zip",
+        "content-length": zip.length,
+        "content-disposition": contentDisposition(name),
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff",
+        "x-download-options": "noopen",
+      });
+      return res.end(zip);
     }
 
     // ── 工作区文件列表（"我的文件"）──

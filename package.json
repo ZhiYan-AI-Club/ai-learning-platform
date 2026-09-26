@@ -6,6 +6,7 @@
   "description": "零基础 AI 学习平台（本机验证阶段）",
   "scripts": {
     "record": "bash e2e/record/record.sh",
+    "test:download": "node tools/test-download.mjs",
     "dev:up": "bash dev/scripts/dev-up.sh",
     "dev:down": "bash dev/scripts/dev-down.sh"
   },
