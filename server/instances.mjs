@@ -524,7 +524,16 @@ async function startDocker(username, opts = {}) {
   const fresh = !fs.existsSync(path.join(dshHome, "profiles", username, "package.json"));
 
   try { await docker(["image", "inspect", DOCKER_IMAGE]); }
-  catch { throw new Error("找不到镜像 " + DOCKER_IMAGE + "：先在服务器上跑 bash deploy/docker/build.sh"); }
+  catch (e) {
+    const msg = String(e.message ?? e);
+    // 别把"没权限"说成"没镜像" —— 平台进程（aiplatform）不在 docker 组时就是这样，
+    // 我照着这条错误信息找了半天"镜像为什么不见了"（见 doc/工程经验.md §31 那次复盘）。
+    if (/permission denied|docker\.sock/i.test(msg)) {
+      throw new Error("平台进程没有 docker 权限：把账号加进 docker 组再重启平台 —— " +
+        "usermod -aG docker aiplatform && systemctl restart ai-platform（详细原因：" + msg.slice(0, 120) + "）");
+    }
+    throw new Error("找不到镜像 " + DOCKER_IMAGE + "：先在服务器上跑 bash deploy/docker/build.sh（详细原因：" + msg.slice(0, 120) + "）");
+  }
 
   await docker(["rm", "-f", name]).catch(() => {});          // 清掉同名残留（崩过之后重启会碰上）
   try { await docker(["network", "inspect", net]); }
