@@ -31,15 +31,23 @@ export const DEFAULT_POOL = {
     // glm-4-flash = 1100ms；glm-4.7-flash 返回 429「访问量过大」（就是"卡"的来源）；
     // glm-5.3-flash / glm-4-air 要余额。选最快的那个。
     { id: "zhipu", kind: "free", label: "智谱 GLM-4-Flash（官方免费）",
-      baseURL: "https://open.bigmodel.cn/api/paas/v4", apiKeyEnv: "ZHIPU_API_KEY", model: "glm-4-flash-250414" },
+      baseURL: "https://open.bigmodel.cn/api/paas/v4", apiKeyEnv: "ZHIPU_API_KEY", model: "glm-4-flash-250414",
+      applyUrl: "https://open.bigmodel.cn/usercenter/proj-mgmt/apikeys" },
     { id: "gemini", kind: "free", label: "Google Gemini（免费层）", enabled: false,
-      baseURL: "https://generativelanguage.googleapis.com/v1beta/openai", apiKeyEnv: "GEMINI_API_KEY", model: "" },
-    { id: "groq", kind: "free", label: "Groq（免费层）", enabled: false,
-      baseURL: "https://api.groq.com/openai/v1", apiKeyEnv: "GROQ_API_KEY", model: "" },
+      baseURL: "https://generativelanguage.googleapis.com/v1beta/openai", apiKeyEnv: "GEMINI_API_KEY", model: "",
+      applyUrl: "https://aistudio.google.com/apikey" },
+    { id: "groq", kind: "free", label: "Groq（免费层，很快）", enabled: false,
+      baseURL: "https://api.groq.com/openai/v1", apiKeyEnv: "GROQ_API_KEY", model: "",
+      applyUrl: "https://console.groq.com/keys" },
     { id: "openrouter", kind: "free", label: "OpenRouter（:free 模型）", enabled: false,
-      baseURL: "https://openrouter.ai/api/v1", apiKeyEnv: "OPENROUTER_API_KEY", model: "" },
+      baseURL: "https://openrouter.ai/api/v1", apiKeyEnv: "OPENROUTER_API_KEY", model: "",
+      applyUrl: "https://openrouter.ai/keys" },
+    { id: "cerebras", kind: "free", label: "Cerebras（免费层，很快）", enabled: false,
+      baseURL: "https://api.cerebras.ai/v1", apiKeyEnv: "CEREBRAS_API_KEY", model: "",
+      applyUrl: "https://cloud.cerebras.ai/" },
     { id: "deepseek", kind: "paid", label: "DeepSeek 官方（付费兜底）",
-      baseURL: "https://api.deepseek.com", apiKeyEnv: "DEEPSEEK_API_KEY", model: "deepseek-flash" },
+      baseURL: "https://api.deepseek.com", apiKeyEnv: "DEEPSEEK_API_KEY", model: "deepseek-flash",
+      applyUrl: "https://platform.deepseek.com/api_keys" },
   ],
   // 模型名 → 用哪些 kind 的通道（顺序即优先级）。dsh 那边把 model 填成 pool / pool-free / pool-paid
   routes: { pool: ["free", "paid"], auto: ["free", "paid"], "pool-free": ["free"], "pool-paid": ["paid"] },
@@ -142,7 +150,7 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
     if (url.pathname === "/v1/pool" || url.pathname === "/pool") {
       res.writeHead(200, { "content-type": "application/json; charset=utf-8" }).end(JSON.stringify({
         channels: pool.channels.map((c) => ({
-          id: c.id, kind: c.kind, label: c.label, model: c.model,
+          id: c.id, kind: c.kind, label: c.label, model: c.model, applyUrl: c.applyUrl ?? null,
           ready: live.includes(c),
           why: c.enabled === false ? "配置里关着" : (!c.model ? "还没填模型名" : (!keyOf(root, c) ? "没有钥匙（环境变量 " + c.apiKeyEnv + " 或 data/platform/llm-keys.json 的 " + c.id + "）" : "可用")),
         })),
