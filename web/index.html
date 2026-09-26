@@ -197,7 +197,7 @@
   <iframe id="wsFrame" title="我的工作台"></iframe>
   <div class="wshelp hide" id="wsHelp">
     <p class="h1">还没打开？按顺序试这三步 👇</p>
-    <p><b>1.</b> 点上面的「重新加载」—— 多半这一下就好（第一次要下载的东西比较大）</p>
+    <p><b>1.</b> 点上面的「重新加载」—— 多半这一下就好。慢的两个真实原因：① 我改过工作台，代码变了要重下（几兆，之后就吃浏览器缓存了）；② 工作台闲置太久被收回，这次要重新启动（十几秒）</p>
     <p><b>2.</b> 换手机自带的浏览器打开这个网站（微信里偶尔会拦住在下载的东西）</p>
     <p><b>3.</b> 还不行就换台电脑，或者过几分钟再试</p>
     <div class="wsrow">
@@ -307,9 +307,9 @@ function wsTickStart() {
     if (wsLoaded) return;
     const s = Math.round((Date.now() - t0) / 1000);
     if (s >= 45) { wsStopTick(); wsSay('<span style="color:#e8b263">等得有点久了…</span>'); wsHelp(true); }
-    else wsSay("正在打开…已经 <b>" + s + "</b> 秒（第一次会慢一点）");
+    else wsSay("正在打开…已经 <b>" + s + "</b> 秒（刚改过工作台、或者隔了一阵子没开，会慢一点）");
   }, 1000);
-  wsSay("正在打开…已经 <b>0</b> 秒（第一次会慢一点）");
+  wsSay("正在打开…已经 <b>0</b> 秒（刚改过工作台、或者隔了一阵子没开，会慢一点）");
 }
 function wsLoad(url) {
   wsLoaded = false;

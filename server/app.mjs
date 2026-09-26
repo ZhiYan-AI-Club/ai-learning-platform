@@ -121,6 +121,18 @@ const MAX_INSTANCES = Number(process.env.MAX_INSTANCES ?? 4);
 // 闲置多久回收实例（分钟）。按"文件最后被改动的时间"判定 —— 实例流量走 nginx
 // 子域名直连，不经过平台，所以不能用平台 API 心跳来判活跃。
 const IDLE_MINUTES = Number(process.env.IDLE_MINUTES ?? 20);
+/** 少数账号延长保活："again:120,foo:60"（分钟）。为什么要这个开关（2026-09-26）：
+ *  工作台闲置会被回收，下次打开要**重新启动**（实测约 10 秒）—— 频繁打开的人会觉得"每次都好慢"。
+ *  但也不能把所有账号都留着：一个实例常驻约 200-500MB 内存，机器只有 3.7GB。 */
+const KEEP_WARM = (() => {
+  const m = new Map();
+  for (const part of String(process.env.PLATFORM_KEEP_WARM ?? "").split(",")) {
+    const [u, n] = part.split(":").map((x) => String(x ?? "").trim());
+    if (u && Number(n) > 0) m.set(u, Number(n));
+  }
+  return m;
+})();
+const idleMinutesFor = (username) => KEEP_WARM.get(username) ?? IDLE_MINUTES;
 
 // ── 模型池（免费优先 → 付费兜底）：见 doc/模型通道与额度.md ──
 // 灰度名单为空 = 谁都不用池子（默认，安全）；写成 again 就是只有他走池子。
@@ -223,7 +235,7 @@ function sweepIdle() {
       running.delete(u); forgetInstance(u); changed = true; continue;
     }
     const last = Math.max(inst.startedAt ?? 0, lastActivityAt(u));
-    if (now - last > IDLE_MINUTES * 60000) {
+    if (now - last > idleMinutesFor(u) * 60000) {
       stopInstance(inst); running.delete(u); forgetInstance(u); changed = true;
       clearUserModel(instancePaths(u).dshHome);   // 闲置回收同样清掉自带模型的钥匙
       revokeToken(ROOT, u, instancePaths(u).dshHome);
@@ -233,6 +245,8 @@ function sweepIdle() {
   if (changed) syncRoutes(running);
 }
 setInterval(sweepIdle, 60000).unref();
+console.log("[instances] 闲置回收：" + IDLE_MINUTES + " 分钟" +
+  (KEEP_WARM.size ? "；保活名单：" + [...KEEP_WARM].map(([u, n]) => u + "=" + n + " 分钟").join("、") : "（没有保活账号）"));
 
 /** 会话文件里累计的 token 用量（按 mtime 缓存，只重解析变过的文件）*/
 const usageCache = new Map();

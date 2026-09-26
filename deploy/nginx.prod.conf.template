@@ -29,15 +29,16 @@ server {
     root  /opt/ai-platform/web;
     index index.html;
 
+    # 页面与脚本：可缓存、但每次都复验（no-cache → 没变就 304，不用重下）。理由同 nginx.http.conf
     location ~* \.(html|js|css)$ {
-        add_header Cache-Control "no-store";
+        add_header Cache-Control "no-cache";
         try_files $uri =404;
     }
 
     location / {
         # 不能写 $uri/ —— 缺 index.html 时会 403，落不到后端
-        # 首页也必须 no-store：否则设备（尤其老安卓浏览器）会一直跑缓存的旧前端
-        add_header Cache-Control "no-store";
+        # 首页用 no-cache：存下来但每次复验；no-store 会让每次打开都重下，长 max-age 会让老浏览器跑旧前端
+        add_header Cache-Control "no-cache";
         try_files $uri $uri/index.html @backend;
     }
 
