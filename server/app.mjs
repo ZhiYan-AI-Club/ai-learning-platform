@@ -223,12 +223,18 @@ function lastActivityAt(username) {
 }
 
 /** 每分钟扫一遍：闲置太久就回收（工作区文件保留，下次点开约 5 秒回来）*/
-function sweepIdle() {
+async function sweepIdle() {
   const now = Date.now();
   let changed = false;
-  refreshDockerAlive().catch(() => {});   // docker 的存活是异步查的，刷新给同步判断用
+  // ⚠️ 判生死前必须**等**这次存活刷新落地（原来是 `refreshDockerAlive().catch()` 不等）：
+  // 2026-09-26 夜我删旧镜像时 `docker ps` 瞬时变慢，存活表刷了个空 →
+  // 下一轮巡检拿旧数据判死 → 把两台**正在用**的工作台 `docker rm -f` 了（学生当场断线）。
+  // 判死不可逆，所以：① 等刷新；② 二审再刷一次，两次都说死才动手。
+  await refreshDockerAlive().catch(() => {});
   for (const [u, inst] of [...running]) {
     if (!isAlive(inst)) {
+      await refreshDockerAlive().catch(() => {});
+      if (isAlive(inst)) { console.log("[instances] 巡检：一审说不活、二审还活着，放过:", u); continue; }
       // 判死也要**先收尸**：容器模式下如果只删记录不删容器，那个容器会一直占着内存和
       // 实例名额，直到下次平台重启才被清掉（2026-09-26 灰度实测：回收日志打了、容器还在）。
       // stop() 对不存在的容器是幂等的（docker rm -f 失败也不报错），所以这里无条件调一次。
@@ -245,7 +251,7 @@ function sweepIdle() {
   }
   if (changed) syncRoutes(running);
 }
-setInterval(sweepIdle, 60000).unref();
+setInterval(() => { sweepIdle().catch((e) => console.error("[instances] 巡检出错:", e?.message ?? e)); }, 60000).unref();
 console.log("[instances] 闲置回收：" + IDLE_MINUTES + " 分钟" +
   (KEEP_WARM.size ? "；保活名单：" + [...KEEP_WARM].map(([u, n]) => u + "=" + n + " 分钟").join("、") : "（没有保活账号）"));
 
