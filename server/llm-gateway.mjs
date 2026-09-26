@@ -36,15 +36,29 @@ export const DEFAULT_POOL = {
     { id: "gemini", kind: "free", label: "Google Gemini（免费层）", enabled: false,
       baseURL: "https://generativelanguage.googleapis.com/v1beta/openai", apiKeyEnv: "GEMINI_API_KEY", model: "",
       applyUrl: "https://aistudio.google.com/apikey" },
-    { id: "groq", kind: "free", label: "Groq（免费层，很快）", enabled: false,
+    // ❌ 2026-09-26 实测：api.groq.com / console.groq.com 对本机与服务器**都返回 403 Forbidden**
+    // （机房出口被封），拿到 key 也用不了 —— 留在这只是记着"别再来一轮"。
+    { id: "groq", kind: "free", label: "Groq（❌ 本环境 403，别用）", enabled: false,
       baseURL: "https://api.groq.com/openai/v1", apiKeyEnv: "GROQ_API_KEY", model: "",
       applyUrl: "https://console.groq.com/keys" },
-    { id: "openrouter", kind: "free", label: "OpenRouter（:free 模型）", enabled: false,
-      baseURL: "https://openrouter.ai/api/v1", apiKeyEnv: "OPENROUTER_API_KEY", model: "",
+    { id: "openrouter", kind: "free", label: "OpenRouter（:free 模型）", enabled: true,
+      baseURL: "https://openrouter.ai/api/v1", apiKeyEnv: "OPENROUTER_API_KEY",
+      model: "qwen/qwen3.8-27b:free",     // 从它自己的 /models 里抄的（17 个 :free 之一，262K 上下文）
       applyUrl: "https://openrouter.ai/keys" },
-    { id: "cerebras", kind: "free", label: "Cerebras（免费层，很快）", enabled: false,
+    // ❌ 同上：api.cerebras.ai 返回 403（Cloudflare 拦）
+    { id: "cerebras", kind: "free", label: "Cerebras（❌ 本环境 403，别用）", enabled: false,
       baseURL: "https://api.cerebras.ai/v1", apiKeyEnv: "CEREBRAS_API_KEY", model: "",
       applyUrl: "https://cloud.cerebras.ai/" },
+    // ✅ 2026-09-26 实测：无需 key 就能列模型（35 个），国内线路稳；有每日免费额度（要实名）。
+    // 模型名从它自己的 /models 里抄的，不是我编的。
+    { id: "modelscope", kind: "free", label: "魔搭 ModelScope（每日免费额度）", enabled: true,
+      baseURL: "https://api-inference.modelscope.cn/v1", apiKeyEnv: "MODELSCOPE_API_KEY",
+      model: "Qwen/Qwen3.8-Flash-Next",
+      applyUrl: "https://modelscope.cn/my/myaccesstoken" },
+    // ✅ 实测可达（401 = 只差 key），国内线路；免费额度要实名。
+    { id: "siliconflow", kind: "free", label: "硅基流动 SiliconFlow", enabled: true,
+      baseURL: "https://api.siliconflow.cn/v1", apiKeyEnv: "SILICONFLOW_API_KEY", model: "",
+      applyUrl: "https://cloud.siliconflow.cn/account/ak" },
     { id: "deepseek", kind: "paid", label: "DeepSeek 官方（付费兜底）",
       baseURL: "https://api.deepseek.com", apiKeyEnv: "DEEPSEEK_API_KEY", model: "deepseek-flash",
       applyUrl: "https://platform.deepseek.com/api_keys" },
@@ -58,6 +72,8 @@ export const DEFAULT_POOL = {
     // 免费通道显式记 0：账上"点数 0"比 null 清楚（null 说不清是免费还是没算出来）
     "glm-4-flash-250414": { hit: 0, miss: 0, out: 0 },
     "glm-4-flash": { hit: 0, miss: 0, out: 0 },
+    "Qwen/Qwen3.8-Flash-Next": { hit: 0, miss: 0, out: 0 },
+    "qwen/qwen3.8-27b:free": { hit: 0, miss: 0, out: 0 },
   },
   // 这些状态码视为"这家不行，换下一家"（免费额度用光通常是 429）
   failoverStatus: [400, 401, 403, 404, 408, 409, 429, 500, 502, 503, 504],
