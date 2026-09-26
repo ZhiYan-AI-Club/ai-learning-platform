@@ -130,6 +130,7 @@
       <span class="cap" id="dMeta"></span>
       <div class="sp"></div>
       <button class="btn ghost sm" id="dOpen">在新标签打开</button>
+      <button class="btn ghost sm" id="dImport">复制到我的平台</button>
       <button class="btn ghost sm" id="dVer">版本历史</button>
       <button class="btn ghost sm" id="dUpd">更新到广场</button>
       <button class="btn ghost sm" id="dHide">下架</button>
@@ -143,6 +144,7 @@
         <div class="sp" style="flex:1"></div>
         <button class="btn ghost sm" id="dAdminHide" style="display:none">管理员隐藏</button>
       </div>
+      <div id="dImportLog" style="display:none;margin:8px 0 0"></div>
       <div id="dSaveBox" style="margin:8px 0 0"></div>
       <div id="dVers" style="display:none;margin-top:12px"></div>
       <div id="dCmts" style="margin-top:12px"></div>
@@ -287,7 +289,19 @@ async function openDetail(id) {
   $("#dFrame").src = "/p/" + cur.id + "?embed=1";     // 壳页面：沙箱 iframe + 存档桥
   $("#dLikeN").textContent = cur.likes ?? 0;
   $("#dLike").classList.toggle("on", !!j.likedByMe);
-  $("#dStat").textContent = "👍 " + j.likes + " · 💬 " + j.comments.length + " · 👀 " + cur.views;
+  $("#dStat").textContent = "👍 " + j.likes + " · 💬 " + j.comments.length + " · 👀 " + cur.views +
+    ((j.imports && j.imports.count) ? " · 📥 被带走 " + j.imports.count + " 次" : "");
+  // 痕迹③：次数谁都看得到；**名单只有原作者/管理员**（j.imports.list 为 null 就是没权限）
+  const imp = j.imports || {};
+  if (imp.list && imp.list.length) {
+    $("#dImportLog").style.display = "";
+    $("#dImportLog").innerHTML = '<p class="cap" style="margin:2px 0"><b>谁带走过这份作品</b>（只你看得到）</p>' +
+      imp.list.map((x) => '<div class="cmt"><div class="av">' + esc(String(x.name || x.by).slice(0, 1)) +
+        '</div><div class="bd"><div class="nm">' + esc(x.name || x.by) +
+        ' <span class="at">' + when(x.at) + " · v" + x.v + '</span></div></div></div>').join("");
+  } else { $("#dImportLog").style.display = "none"; $("#dImportLog").innerHTML = ""; }
+  // 自己的作品没什么好"带走"的；隐藏的作品本来也带不走
+  $("#dImport").style.display = j.isAuthor ? "none" : "";
   renderSaveBox(j);
   const mine = j.isAuthor || j.admin;
   $("#dUpd").style.display = mine ? "" : "none";
@@ -312,6 +326,20 @@ async function openDetail(id) {
 }
 $("#dClose").onclick = () => { $("#detail").classList.remove("on"); $("#dFrame").src = "about:blank"; cur = null; };
 $("#dOpen").onclick = () => { if (cur) window.open("/p/" + cur.id, "_blank"); };
+// 「复制到我的平台」：把这份作品搬进自己的工作区（能随便改）。
+// 先说清楚会留什么痕迹再动手 —— 不搞"偷偷复制"那一套（他明确要"会留下痕迹"）。
+$("#dImport").onclick = async () => {
+  if (!cur) return;
+  if (!confirm("把《" + cur.title + "》复制一份到你的平台里，之后随便你改。\n\n" +
+    "会留下一处记录：原作者能看到这个作品被带走了几次（看不到你改了什么）。\n\n继续？")) return;
+  const b = $("#dImport"); b.disabled = true; b.textContent = "正在搬…";
+  try {
+    const j = await post("/api/community/import", { id: cur.id });
+    toast("搬好了：" + j.dir + "（在你的文件里）");
+    openDetail(cur.id);                       // 刷新一下，次数会 +1
+  } catch (e) { toast(e.message); }
+  finally { b.disabled = false; b.textContent = "复制到我的平台"; }
+};
 $("#dVer").onclick = () => { const v = $("#dVers"); v.style.display = v.style.display === "none" ? "" : "none"; };
 $("#dVers").onclick = async (e) => {
   const b = e.target.closest("button[data-rb]"); if (!b || !cur) return;
