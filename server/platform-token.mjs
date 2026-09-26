@@ -27,7 +27,10 @@ export function issueToken(root, username, dshHome) {
   try {
     const token = crypto.randomBytes(24).toString("base64url");
     const map = load(root);
-    map[username] = { hash: hash(token), at: Date.now() };
+    // 保留**上一代**哈希：轮换钥匙时，正在跑的那台工作台手里还是旧钥匙 ——
+    // 不认它的话，学生的 AI 会突然报「API 密钥无效」（2026-09-26 真把他打死了）。
+    // 关台时 revokeToken 会把整条记录删掉，所以旧钥匙不会一直有效。
+    map[username] = { hash: hash(token), prevHash: map[username]?.hash ?? null, at: Date.now() };
     save(root, map);
     fs.mkdirSync(dshHome, { recursive: true });
     const f = path.join(dshHome, "platform.token");
@@ -55,6 +58,33 @@ export function userFromToken(root, req) {
   if (!m) return null;
   const h = hash(m[1].trim());
   const map = load(root);
-  for (const [u, v] of Object.entries(map)) if (v && v.hash === h) return u;
+  for (const [u, v] of Object.entries(map)) if (v && (v.hash === h || v.prevHash === h)) return u;
   return null;
+}
+
+/**
+ * 需要"一把能用的钥匙"时用它，不要直接 issueToken。
+ * 为什么：issueToken 会**轮换**；如果那台工作台正在跑，轮换会让它手里的旧钥匙立刻失效。
+ * 这里先看实例目录里那把还能不能用，能用就原样返回，绝不轮换。
+ */
+export function ensureToken(root, username, dshHome) {
+  const f = path.join(dshHome, "platform.token");
+  try {
+    const t = fs.readFileSync(f, "utf8").trim();
+    const v = load(root)[username];
+    if (t && v && (v.hash === hash(t) || v.prevHash === hash(t))) return f;
+  } catch {}
+  return issueToken(root, username, dshHome);
+}
+
+/**
+ * 把一把已经发出、但被轮换掉的钥匙**收回成上一代**（救活正在跑的工作台用）。
+ * 场景：实例里存着旧钥匙 → 后来又签发过新钥匙 → 旧钥匙连网关都是 401。
+ */
+export function adoptPrevToken(root, username, token) {
+  const map = load(root);
+  if (!map[username]) return false;
+  map[username].prevHash = hash(String(token).trim());
+  save(root, map);
+  return true;
 }
