@@ -81,14 +81,21 @@ export function poolView(me, { root, date = new Date().toISOString().slice(0, 10
 
   const channels = pool.channels.map((c) => {
     const s = byCh.get(c.id) ?? null;
+    const used = s?.requests ?? 0;
+    // 每日额度（只有知道的线路才填，见 llm-gateway.mjs 的 dailyQuota 注释）。
+    // 免费线路的额度是**按账号/Key** 的，而全班共用一把 key → 这就是"全平台今天还剩多少"。
+    const quota = Number.isFinite(c.dailyQuota) && c.dailyQuota > 0 ? c.dailyQuota : null;
     return {
       id: c.id, label: c.label, kind: c.kind, model: c.model || null,
       ready: live.includes(c),
       why: c.enabled === false ? "配置里关着" : (!c.model ? "还没填模型名" : (!keyOf(root, c) ? "没有钥匙" : "可用")),
       applyUrl: c.applyUrl ?? null,
-      requests: s?.requests ?? 0, ok: s?.ok ?? 0, failed: s?.failed ?? 0,
+      requests: used, ok: s?.ok ?? 0, failed: s?.failed ?? 0,
       msAvg: s?.msAvg ?? null, points: s?.points ?? 0, cost: s?.cost ?? 0,
       lastAt: s?.lastAt || null, fellBack: s?.fellBack ?? 0,
+      dailyQuota: quota,
+      quotaLeft: quota == null ? null : Math.max(0, quota - used),
+      quotaUsedPct: quota == null ? null : Math.min(100, Math.round((used / quota) * 100)),
     };
   });
 

@@ -117,7 +117,7 @@ sudo -u aiplatform -H node /opt/ai-platform/tools/pool-bench.mjs      # 实测�
 
       var s = j.summary;
       $('summary').innerHTML = [
-        ['今天请求', s.requests + ' 次'],
+        ['今天全平台请求', s.requests + ' 次'],
         ['成功率', s.okRate == null ? '—' : s.okRate + '%'],
         ['免费占成功', s.freeShare == null ? '—' : s.freeShare + '%'],
         ['估算花费', money(s.cost)],
@@ -133,6 +133,14 @@ sudo -u aiplatform -H node /opt/ai-platform/tools/pool-bench.mjs      # 实测�
           '<div class="s">今天 ' + c.requests + ' 次 · 平均 ' + ms(c.msAvg) +
             (c.failed ? ' · 失败 ' + c.failed : '') +
             (c.fellBack ? ' · 救场 ' + c.fellBack : '') + '</div>' +
+          // 有每日额度的线路（目前只有魔搭 2000/天）：把"今天用了多少 / 还剩多少"摆出来。
+          // 额度是**按那把 key** 算的，而全班共用一把 —— 所以这就是"全平台今天用了多少"。
+          (c.dailyQuota ? '<div class="s" style="margin-top:6px">今天用了 <b>' + c.requests + '</b> / ' +
+            c.dailyQuota + ' 次 · 还剩 <b' + (c.quotaLeft === 0 ? ' style="color:var(--pui-warn)"' : '') + '>' +
+            c.quotaLeft + '</b> 次' +
+            '<span class="bar" style="margin-left:8px"><i style="width:' + c.quotaUsedPct + '%"></i></span></div>' +
+            (c.quotaLeft === 0 ? '<div class="why">今天的免费额度用完了 —— 会自动换下一条线路，不会报错</div>' : '')
+            : '') +
           (c.ready ? '' : '<div class="why">现在还不用它：' + esc(c.why) +
             (c.applyUrl ? ' · <a href="' + esc(c.applyUrl) + '" target="_blank" rel="noopener noreferrer">去申请</a>' : '') + '</div>') +
           '</div>';
