@@ -15,6 +15,7 @@ import { groupProjects } from "./projects.mjs";
 import { start as startInstance, stop as stopInstance, isAlive, adoptOrReap, reapOrphans, forgetInstance, refreshDockerAlive, runnerInfo, INSTANCES_ROOT, paths as instancePaths } from "./instances.mjs";
 import { syncRoutes, subdomainEnabled, subdomainOf, legacySubdomainOf } from "./nginx-routes.mjs";
 import { createCommunity } from "./community.mjs";
+import { issueToken, revokeToken, userFromToken } from "./platform-token.mjs";
 
 // 正在运行的实例（内存表：账号 → {pid, port, token, url}）
 const running = new Map();
@@ -161,6 +162,7 @@ function sweepIdle() {
     if (now - last > IDLE_MINUTES * 60000) {
       stopInstance(inst); running.delete(u); forgetInstance(u); changed = true;
       clearUserModel(instancePaths(u).dshHome);   // 闲置回收同样清掉自带模型的钥匙
+      revokeToken(ROOT, u, instancePaths(u).dshHome);
       console.log("[instances] 闲置回收:", u, "(空闲约 " + Math.round((now - last) / 60000) + " 分钟)");
     }
   }
@@ -560,7 +562,12 @@ const server = http.createServer(async (req, res) => {
     }
 
     // ── 以下都要登录 ─────────────────────────────────────────
-    const me = currentUser(req);
+    // 登录态两种来源：浏览器 cookie，或工作台 AI 手里的"平台钥匙"（Bearer 令牌）
+    let me = currentUser(req);
+    if (!me) {
+      const viaToken = userFromToken(ROOT, req);
+      if (viaToken) me = findUser(loadUsers(USERS_FILE), viaToken) ?? null;
+    }
     if (!me) return json(res, 401, { error: "未登录" });
 
     // 社群（广场）：/p/<id> 壳页面、/p/<id>/<文件> 快照、/api/community/*
@@ -719,6 +726,7 @@ const server = http.createServer(async (req, res) => {
       const inst = running.get(target);
       if (inst) {
         stopInstance(inst); running.delete(target); forgetInstance(target);
+        revokeToken(ROOT, target, instancePaths(target).dshHome);   // 管理员停台同样收钥匙
         clearUserModel(instancePaths(target).dshHome);
         syncRoutes(running);
       }
@@ -839,6 +847,8 @@ const server = http.createServer(async (req, res) => {
       if (mine) return json(res, 200, { status: "running", port: cur.port,
         url: instanceOrigin(req, me.username, cur.port) + "/?token=" + cur.token, hasToken: true, managed: true, already: true });
       try {
+        // 起实例顺手给这台工作台里的 AI 发一把平台钥匙（AGENTS.md 里告诉它路径）
+        try { issueToken(ROOT, me.username, instancePaths(me.username).dshHome); } catch {}
         const inst = await startInstance(me.username, {
           workspaceDir: me.instance?.workspaceDir,
           trustedHosts: trustedHostsFor(req, me.username),
@@ -869,7 +879,8 @@ const server = http.createServer(async (req, res) => {
       const cur = running.get(me.username);
       if (cur) { stopInstance(cur); running.delete(me.username); }
       forgetInstance(me.username);
-      clearUserModel(instancePaths(me.username).dshHome);   // 工作台关了 → 钥匙也从服务器上删掉
+      clearUserModel(instancePaths(me.username).dshHome);
+      revokeToken(ROOT, me.username, instancePaths(me.username).dshHome);   // 工作台关了 → 钥匙也从服务器上删掉
       syncRoutes(running);
       return json(res, 200, { status: "stopped" });
     }
