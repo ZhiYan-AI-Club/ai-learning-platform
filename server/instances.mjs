@@ -254,35 +254,40 @@ export async function containerAlive(name) {
 // 所以只要在**那个网关上**开一个转发口（<网关>:9000 → 127.0.0.1:9000）：
 // 同一张网桥里的那台容器能到，公网到不了，别的同学的网桥也到不了 ——
 // 比"让平台监听 0.0.0.0"安全得多（那等于把带令牌的接口挂到公网上）。
-const apiBridges = new Map();          // 网关 IP → net.Server（一个网关只开一次）
+const apiBridges = new Map();          // "网关IP:端口" → net.Server（一个组合只开一次）
 const API_BRIDGE_PORT = Number(process.env.PLATFORM_API_BRIDGE_PORT ?? 9000);
+// 容器里要连的宿主服务：平台接口(9000) + 模型网关(9002)。网桥按"哪个端口要露给容器"列在这里。
+const BRIDGE_PORTS = [API_BRIDGE_PORT, Number(process.env.PLATFORM_LLM_PORT ?? 9002)];
 
-/** 给某张实例网桥开转发口；开不起来返回 null（**不能拦住起工作台**：AI 少几个工具，人还能用）*/
+/** 给某张实例网桥开转发口（平台接口 9000 + 模型网关 9002）；开不起来返回 null
+ *  （**不能拦住起工作台**：最多是 AI 少几个工具 / 用不了池子，人还能用）*/
 export async function ensureApiBridge(netName) {
   let gw = "";
   try {
     gw = (await docker(["network", "inspect", netName, "--format", "{{(index .IPAM.Config 0).Gateway}}"])).trim();
   } catch { return null; }
   if (!gw) return null;
-  if (apiBridges.has(gw)) return gw;
-  try {
-    const srv = net.createServer((sock) => {
-      const up = net.connect(API_BRIDGE_PORT, "127.0.0.1");
-      const die = () => { try { sock.destroy(); } catch {} try { up.destroy(); } catch {} };
-      sock.on("error", die); up.on("error", die);
-      sock.pipe(up); up.pipe(sock);
-    });
-    await new Promise((res, rej) => {
-      srv.once("error", rej);
-      srv.listen(API_BRIDGE_PORT, gw, () => res());
-    });
-    apiBridges.set(gw, srv);
-    console.log("[bridge] 容器→平台接口转发口已开：" + gw + ":" + API_BRIDGE_PORT + "（" + netName + "）");
-    return gw;
-  } catch (e) {
-    console.log("[bridge] 转发口没开起来（不影响起工作台）：" + String(e?.message ?? e));
-    return null;
+  for (const port of BRIDGE_PORTS) {
+    const key = gw + ":" + port;
+    if (apiBridges.has(key)) continue;
+    try {
+      const srv = net.createServer((sock) => {
+        const up = net.connect(port, "127.0.0.1");
+        const die = () => { try { sock.destroy(); } catch {} try { up.destroy(); } catch {} };
+        sock.on("error", die); up.on("error", die);
+        sock.pipe(up); up.pipe(sock);
+      });
+      await new Promise((res, rej) => {
+        srv.once("error", rej);
+        srv.listen(port, gw, () => res());
+      });
+      apiBridges.set(key, srv);
+      console.log("[bridge] 容器→宿主转发口已开：" + gw + ":" + port + "（" + netName + "）");
+    } catch (e) {
+      console.log("[bridge] 转发口 " + port + " 没开起来（不影响起工作台）：" + String(e?.message ?? e));
+    }
   }
+  return gw;
 }
 
 /**
