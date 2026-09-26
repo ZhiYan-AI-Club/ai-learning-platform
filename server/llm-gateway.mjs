@@ -77,6 +77,10 @@ export const DEFAULT_POOL = {
       applyUrl: "https://cloud.siliconflow.cn/account/ak" },
     { id: "deepseek", kind: "paid", label: "DeepSeek 官方（付费兜底）",
       baseURL: "https://api.deepseek.com", apiKeyEnv: "DEEPSEEK_API_KEY", model: "deepseek-flash",
+      // 实测（2026-09-26）：思考模式下它**不接受** tool_choice="required"（HTTP 400
+      // "Thinking mode does not support this tool_choice"），但 auto 会正常调工具。
+      // 标上这个，网关会把 required 降级成 auto —— 否则万一客户端发 required，这条泳道就白挂了。
+      noToolChoiceRequired: true,
       applyUrl: "https://platform.deepseek.com/api_keys" },
   ],
   // 模型名 → 用哪些 kind 的通道（顺序即优先级）。dsh 那边把 model 填成 pool / pool-free / pool-paid
@@ -229,6 +233,8 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
           // （长对话项目全靠这个记账，不能漏）。个别不吃这个字段的通道可以用 noStreamUsage 关掉。
           body: JSON.stringify({
             ...body, model: ch.model,
+            // 有些家（DeepSeek 思考模式）不认 tool_choice=required → 降级成 auto，别让整条泳道白挂
+            ...(body.tool_choice === "required" && ch.noToolChoiceRequired ? { tool_choice: "auto" } : {}),
             ...(body.stream && !ch.noStreamUsage ? { stream_options: { include_usage: true } } : {}),
           }),
         });
@@ -245,6 +251,7 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
         for (const h of ["cache-control", "x-request-id"]) { const v = r.headers.get(h); if (v) headers[h] = v; }
         headers["x-pool-channel"] = ch.id;
         if (i > 0) headers["x-pool-fallback"] = chain.slice(0, i).map((c) => c.id).join(",");
+        if (body.tool_choice === "required" && ch.noToolChoiceRequired) headers["x-pool-note"] = "tool_choice-degraded";
         res.writeHead(r.status, headers);
 
         let u = null;
@@ -278,6 +285,7 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
           points: u ? pointsOf(ch.model, u, pool.prices) : null,
           cost: u ? costOf(ch.model, u, pool.prices) : null,
           fellBackFrom: i > 0 ? chain.slice(0, i).map((c) => c.id) : null,
+          note: body.tool_choice === "required" && ch.noToolChoiceRequired ? "tool_choice 降级为 auto（这家不支持 required）" : null,
         });
         return;
       } catch (e) {
