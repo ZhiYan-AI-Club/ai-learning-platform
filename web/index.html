@@ -441,8 +441,12 @@ $("#wsFile").onchange = async () => {
   try {
     const files = await Promise.all(list.map(async (f) => ({ name: f.name, dataBase64: await toBase64(f) })));
     const r = await fetch("/api/workspace/upload", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ files }) });
-    const j = await r.json();
-    if (!r.ok) { toast("上传失败：" + (j.error || r.status)); return; }
+    // 413 不是"平台拒绝了你的文件"，而是**请求根本没走到平台**（nginx 嫌太大，直接挡在门外）。
+    // 这种情况响应体是 nginx 的 HTML 报错页，不是 JSON —— 硬 JSON.parse 会抛异常，
+    // 前端就只剩一句"上传失败"，看不出是哪一层拦的（2026-09-27 学生反馈的就是这个）。
+    if (r.status === 413) { toast("上传失败：文件太大，被服务器门口挡下了（请压缩后再传，或分几次传小文件）"); return; }
+    let j = {}; try { j = await r.json(); } catch {}
+    if (!r.ok) { toast("上传失败：" + (j.error || ("服务器返回 " + r.status))); return; }
     toast("已上传 " + (j.saved ? j.saved.length : 0) + " 个文件");
     $("#wsFile").value = ""; loadOverview(); loadFiles();
   } catch (e) { toast("上传失败：" + e.message); }
