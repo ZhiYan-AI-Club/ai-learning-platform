@@ -14,8 +14,12 @@ ARG PNPM_VERSION=12.4.2
 #   pnpm 是**硬依赖**（dsh 用它建 profile 树：cordis.yml / pnpm-workspace.yaml），
 #   缺了报 "plugin(s) failed to load: @deepseek-ai/dsh-sandbox-local"（第一次构建就踩了）。
 #   git / python3 / curl 是给同学干活用的（宿主上都有），版本也照着宿主来。
+#   ripgrep —— 2026-09-27 加。省 token 的**大头**其实是"少读"，不是"压缩"：
+#     AI 找东西时常用 cat/grep 把整个文件或整份日志读进来，而 rg 能先把范围缩到"只要文件名"
+#     （实测：读一个文件 6076 字节 vs `rg -l` 19 字节；整份日志 68481 字节 vs 相关几行 452 字节）。
+#     它同时比 grep 快很多，默认跳过 .gitignore 与二进制文件。用法已写进 AI 工作规矩 v11。
 RUN apt-get update \
- && apt-get install -y --no-install-recommends git python3 python3-pip curl ca-certificates procps \
+ && apt-get install -y --no-install-recommends git python3 python3-pip curl ca-certificates procps ripgrep \
  && rm -rf /var/lib/apt/lists/*
 RUN npm i -g pnpm@${PNPM_VERSION} && npm cache clean --force
 
