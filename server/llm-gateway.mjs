@@ -394,9 +394,18 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
           }),
         });
         if (pool.failoverStatus.includes(r.status)) {
-          lastErr = ch.id + " → HTTP " + r.status;
+          // ⚠️ **必须把上游的报错正文记下来**（2026-09-27 加）。
+          // 原来只记了 "xx 返回 400"，而 400 的原因只有上游正文里才有 ——
+          // 结果就是"知道挂了、不知道为什么"，只能一个个去猜（这次就白查了一轮）。
+          // 取正文要用 clone()：r.body 后面还要 cancel，直接读会把流消耗掉。
+          let why = "";
+          try {
+            const t = await r.clone().text();
+            why = String(t).replace(/\s+/g, " ").slice(0, 300);
+          } catch {}
+          lastErr = ch.id + " → HTTP " + r.status + (why ? "：" + why : "");
           try { r.body?.cancel(); } catch {}
-          log("[pool] " + user + " " + asked + "：" + ch.id + " 返回 " + r.status + "，换下一家");
+          log("[pool] " + user + " " + asked + "：" + ch.id + " 返回 " + r.status + "，换下一家" + (why ? " —— " + why : "（上游没给正文）"));
           clearTimeout(timer);
           continue;
         }
