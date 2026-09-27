@@ -121,6 +121,7 @@
     <div class="sp"></div>
     <button class="lnk" id="navAbout">关于平台</button>
     <button class="lnk" id="navPool">模型池</button>
+    <button class="lnk" id="navUsage">用量</button>
     <span class="sep">·</span>
     <button class="lnk" id="navSquare">项目广场</button>
     <span class="sep">·</span>
@@ -429,6 +430,7 @@ $("#wsBack").onclick = () => {
 $("#stopWs").onclick = async () => { await fetch("/api/instance/stop", { method: "POST" }); toast("工作台已停止"); loadInstance(); };
 $("#navAbout").onclick = () => location.href = "/about.html";
 $("#navPool").onclick = () => location.href = "/pool.html";
+$("#navUsage").onclick = () => location.href = "/usage.html";
 $("#navSquare").onclick = () => location.href = "/community.html";
 $("#navAdmin").onclick = () => location.href = "/admin.html";
 $("#uploadWs").onclick = () => $("#wsFile").click();

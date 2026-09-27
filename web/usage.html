@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>用量 · 钱花在哪</title>
+<style>
+  /* 颜色不在这里定义：见设计系统 web/theme.css */
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--pui-bg);color:var(--pui-ink);line-height:1.7;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  a{color:var(--pui-accent)}
+  .shell{max-width:1000px;margin:0 auto;padding:0 20px 80px}
+  header{display:flex;align-items:center;gap:14px;padding:18px 0;border-bottom:1px solid var(--pui-line);margin-bottom:22px}
+  .brand{font-size:13.5px;letter-spacing:.1em;color:var(--pui-ink-3)}
+  .brand b{color:var(--pui-ink);font-weight:500}
+  header .sp{flex:1}
+  .lnk{font-size:13.5px;color:var(--pui-ink-3);text-decoration:none;background:none;border:0;cursor:pointer;font-family:inherit}
+  .lnk:hover{color:var(--pui-ink)}
+  h1{font-size:24px;font-weight:300;margin:0 0 6px}
+  h1 b{font-weight:600}
+  .lede{color:var(--pui-ink-3);font-size:13.5px;margin:0 0 4px}
+  .sec-t{font-size:12px;letter-spacing:.16em;color:var(--pui-caption);text-transform:uppercase;margin:32px 0 12px}
+  .card{background:var(--pui-card);border:1px solid var(--pui-line);border-radius:14px;padding:16px 18px}
+  .stats{display:flex;gap:26px;flex-wrap:wrap}
+  .num .k{font-size:12px;color:var(--pui-caption);display:block}
+  .num .v{font-size:20px;font-weight:600}
+  .split{display:flex;flex-direction:column;gap:10px;margin-top:6px}
+  .split .r{display:flex;align-items:center;gap:10px;font-size:13px}
+  .split .nm{width:104px;color:var(--pui-ink-2);flex:0 0 auto}
+  .split .bar{flex:1;height:14px;border-radius:99px;background:var(--pui-bg-raised);overflow:hidden}
+  .split .bar i{display:block;height:100%}
+  .split .pct{width:52px;text-align:right;font-variant-numeric:tabular-nums;flex:0 0 auto}
+  .split .tok{color:var(--pui-caption);font-size:12px;width:104px;text-align:right;flex:0 0 auto}
+  .c-hit{background:var(--pui-ok)}
+  .c-miss{background:var(--pui-warn)}
+  .c-out{background:var(--pui-accent)}
+  table{width:100%;border-collapse:collapse;border:1px solid var(--pui-line);border-radius:12px;overflow:hidden}
+  th,td{text-align:left;padding:8px 11px;border-bottom:1px solid var(--pui-line);font-size:12.5px}
+  th{background:var(--pui-card);color:var(--pui-caption);font-weight:500;font-size:11.5px}
+  tr:last-child td{border-bottom:0}
+  td.n{text-align:right;font-variant-numeric:tabular-nums}
+  .empty{color:var(--pui-caption);padding:22px 4px}
+  .tip{background:var(--pui-card);border:1px solid var(--pui-line);border-radius:12px;padding:12px 14px;font-size:13px;color:var(--pui-ink-2);margin-top:14px}
+  .tip b{color:var(--pui-ink)}
+  @media (max-width:700px){ .shell{padding:0 12px 60px} .split .tok{display:none} table{display:block;overflow-x:auto;white-space:nowrap} }
+</style>
+<link rel="stylesheet" href="/theme.css">
+</head>
+<body>
+<div class="shell">
+  <header>
+    <span class="brand">AI 学习平台 · <b>用量</b></span>
+    <span class="sp"></span>
+    <button class="lnk" id="refresh">刷新</button>
+    <a class="lnk" href="/">回首页</a>
+  </header>
+
+  <h1>钱<b>花在哪</b>了</h1>
+  <p class="lede">同一个金额，花在完全不同的地方 —— 这张表告诉你该从哪里省。</p>
+  <p class="lede" id="scope"></p>
+
+  <div class="sec-t">总量</div>
+  <div class="card stats" id="total"></div>
+
+  <div class="sec-t">花在哪（按钱算）</div>
+  <div class="card" id="split"></div>
+  <div class="tip" id="hint"></div>
+
+  <div class="sec-t">每天</div>
+  <div id="days"></div>
+
+  <div class="sec-t">按线路</div>
+  <div id="channels"></div>
+
+  <div id="adminSec" style="display:none">
+    <div class="sec-t">按人（只有管理员看得到）</div>
+    <div id="users"></div>
+    <p class="lede">平台一贯不打分、不排名 —— 这段只在管理员登录时显示。</p>
+  </div>
+</div>
+<div id="app"></div>
+<script src="/usage.js"></script>
+</body>
+</html>
