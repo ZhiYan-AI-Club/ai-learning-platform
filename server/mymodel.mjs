@@ -180,6 +180,46 @@ export function removeAllUserRoutes(text) {
   return lines.join("\n");
 }
 
+/**
+ * 把 `llm-pi-ai.providers` 下**不是平台给的**路线删掉。
+ *
+ * 为什么要有它（2026-09-27，他问「为什么我平台内的 dsh 变成了我平台外的模型配置」）：
+ *   `seedConfig()` 会把**平台宿主**的 ~/.dsh/settings.yaml 整份拷进每台工作台，而那份宿主配置
+ *   是装平台时从**他自己的电脑**传上去的（install.sh 的 SETTINGS_SRC）—— 于是"牛来"(zai)、
+ *   "kimi-coding" 这些**个人路线**就出现在每个学生的工作台里。更糟的是实例里**没有这些家的钥匙**
+ *   （只有 DEEPSEEK + 池子钥匙），学生一选就报错。
+ *   所以：平台给的工作台只留平台自己的路线，个人路线一律剥掉。
+ * @param keep 要保留的路线名（默认只保留模型池）
+ */
+export function stripForeignProviders(text, keep = [POOL_ROUTE]) {
+  const lines = text.split("\n");
+  const start = lines.findIndex((l) => /^llm-pi-ai:\s*(#.*)?$/.test(l));
+  if (start < 0) return text;
+  let end = start + 1;
+  while (end < lines.length && !/^\S/.test(lines[end])) end++;
+  const provIdx = lines.findIndex((l, i) => i > start && i < end && /^  providers:\s*(#.*)?$/.test(l));
+  if (provIdx < 0) return text;
+  const out = lines.slice(0, provIdx + 1);
+  let i = provIdx + 1;
+  let dropped = 0;
+  while (i < end) {
+    const mm = /^    ([A-Za-z0-9_-]+):\s*(#.*)?$/.exec(lines[i]);
+    if (mm) {
+      let j = i + 1;
+      while (j < end && (/^\s{6,}/.test(lines[j]) || lines[j].trim() === "")) j++;
+      if (keep.includes(mm[1])) out.push(...lines.slice(i, j));
+      else dropped++;
+      i = j;
+      continue;
+    }
+    out.push(lines[i]);
+    i++;
+  }
+  out.push(...lines.slice(end));
+  const joined = out.join("\n");
+  return joined;
+}
+
 /** 在 .credentials.yaml 的 refs: 下写/换一条 */
 export function setCredentialRef(text, envName, value) {
   let lines = text.split("\n");
@@ -313,7 +353,10 @@ export function applyPoolModel(dshHome, { baseURL, apiKey, model = "pool", setDe
     "baseURL: " + String(baseURL).replace(/\/+$/, ""),
     "models:",
     "  - id: pool",
-    '    name: "省钱模式（小问答走免费，大活儿自动付费）"',
+    // 学生看到的两条路之一：**免费**。2026-09-27 他定的「只给学生两条路」。
+    // 它其实是"免费优先、实在撑不住（比如提示词超过免费能扛的上限）才借付费"——
+    // 名字得诚实，但别写成"撑不住才花钱"那么长。
+    '    name: "免费模式（优先不花钱，实在扛不住才用付费）"',
     // ⚠️ 这里**不要**写 reasoning: true —— dsh 的模型条目根本没有这个字段（2026-09-26 踩过）。
     //    能写进模板块的只有 id/name/contextWindow/maxTokens/input/reasoningEfforts/compat
     //    （见 dsh-llm-pi-ai/lib/index.js 的 modelFields）。写了也不报错、也不生效 ——
@@ -331,7 +374,9 @@ export function applyPoolModel(dshHome, { baseURL, apiKey, model = "pool", setDe
     "    maxTokens: 384000",          // 网关那边会自动换到付费通道，不用学生操心
     "    input: [text]",
     "  - id: pool-paid",
-    '    name: "稳快模式（全走付费，不排队）"',
+    // 另一条：**付费稳定**。走全付费、更快更稳，但**有每日额度**（网关按账号记账，
+    // 用完自动降到免费通道，不会把活掐断 —— 见 llm-gateway 的 strong-quota）。
+    '    name: "稳定模式（更快更稳 · 每天有额度）"',
     "    contextWindow: " + POOL_CONTEXT_WINDOW,
     "    maxTokens: 384000",
     "    input: [text]",
@@ -353,6 +398,12 @@ export function applyPoolModel(dshHome, { baseURL, apiKey, model = "pool", setDe
     //    管理员自己别加进 PLATFORM_LLM_POOL_DEFAULT_USERS，就不会被这条影响。
     settings = removeTopLevelBlock(settings, "llm-deepseek");
     settings = settings.replace(/\n*$/, "\n") + "llm-deepseek:\n  models: []      # 学生直连付费模型已收起（见 server/mymodel.mjs 的注释）\n";
+    // 平台接手这台工作台的配置时，**只留平台自己的路线**：个人路线（"牛来"/kimi）和直连付费路线
+    // 一律剥掉 —— 它们在实例里连钥匙都没有，学生选了只会报错（详见 stripForeignProviders）。
+    // ⚠️ 只在 setDefault 里剥是有原因的：剥掉别人指着的路线会留下"默认模型指向不存在的 provider"的
+    //    悬空配置。这里紧接着就会把 agent-default-model 重写成池子，所以剥完不会悬空。
+    //    （"加通道 ≠ 换默认模型"那条老规矩在 setDefault=false 那条路上仍然成立。）
+    settings = stripForeignProviders(settings, [POOL_ROUTE]);
     settings = removeTopLevelBlock(settings, "agent-default-model");
     // reasoningEffort: off —— **默认不开思考**（2026-09-27 他拍板，全部学生）。
     //    依据：他实测把 DeepSeek-V4.1-Flash 的思考关掉之后"又快、做的也还可以、效果没低多少"。
