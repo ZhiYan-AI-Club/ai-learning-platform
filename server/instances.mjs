@@ -625,7 +625,15 @@ async function startDocker(username, opts = {}) {
   const { dir, dshHome, workspace } = paths(username, opts.workspaceDir);
   fs.mkdirSync(workspace, { recursive: true });
   seedConfig(dshHome);
-  seedWorkspace(dshHome, workspace, !opts.workspaceDir, WORKSPACE_IN_CONTAINER);
+  // ⚠️ 登记路径必须与**容器的 cwd** 一致（2026-09-27 修"选完工作区又跳回选择器"的**真正病根**）：
+  //   这里原来传的是 WORKSPACE_IN_CONTAINER（"/work"），而 dsh 会把"当前目录"也登记成一个工作区 ——
+  //   同一个文件夹于是变成**两个工作区**（/work 一个、宿主路径一个），而且平台这份是"只增不减"：
+  //   每次实例启动都会把 /work 补回来（我手删过两次，一启动就回来，就是这个函数干的）。
+  //   学生新建会话时选哪个都对不上，被弹回选择器；实测 30 秒里连建 9 个空会话，服务端一条报错都没有。
+  //   现在两边统一成**宿主那条路径**（startDocker 里 `-w workspace` 也改成它了；容器里这条路径
+  //   由那条"兼容挂载"保证存在），于是 cwd == 登记 == 会话 header 里的 cwd == 会话目录 slug，
+  //   工作区只剩一个，历史会话一个不动。
+  seedWorkspace(dshHome, workspace, !opts.workspaceDir, workspace);
 
   // 属主对齐：容器里是 uid 999，如果 dsh-home 是 root 建的，dsh 连 profiles/ 都建不了，
   // 启动即报 EACCES 秒退（第一次验收就是这么失败的：测试脚本用 root 跑，线上平台自己跑 999 所以没暴露）。
