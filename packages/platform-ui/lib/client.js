@@ -611,35 +611,46 @@ window.__ModuleLoader__.load({
 		   数据从哪来：挂在 dsh 自己的「会话统计」那一行的同一个插槽上，拿它的
 		   useProjection("sessionStats")（turns/steps/tokens），**不解析 DOM、不猜**。
 		   只在步数超过阈值时出现；点「知道了」就收起来（按浏览器标签记，不打扰别人）。 */
-		var LONG_SESSION_STEPS = 120;
-		var HINT_SEEN_KEY = "pui-long-session-hint";
+		/* 阈值怎么定的（2026-09-27 拿线上真会话量出来的）：
+		   一条 405 步的会话，输入合计 5855 万 token；一条 155 步的是 1062 万。
+		   会话的 token 是**步数的平方级**：每一步都要把前面整套重发一遍，
+		   实测上下文 ≈ 11k + 约 0.33k × 步数（40 步 ≈ 24k，120 步 ≈ 50k，400 步 ≈ 145k）。
+		   所以"做完一件事就换新会话"不是洁癖，是最省的一招：
+		   同样 400 步的活，拆成 10 条 40 步的会话，输入合计约 700 万，而不是 5855 万（省 ~88%）。
+		   原来阈值 120 步、而且"点过知道了就永远不再出现" —— 太晚，也太容易一次性关掉。
+		   现在：40 步开始提醒；之后每多 60 步再提醒一次（记的是"上次提醒时的步数"，不是布尔值）。 */
+		var LONG_SESSION_STEPS = 40;
+		var HINT_REPEAT_STEPS = 60;
+		var HINT_ACK_KEY = "pui-long-session-hint-steps";
 		function SessionLengthHint(props) {
 			// ⚠️ hooks 不能条件调用：先把 useProjection 定下来（拿不到就退化成永远返回 undefined）
 			var useProjection = props && typeof props.useProjection === "function"
 				? props.useProjection : function () { return undefined; };
 			var stats = useProjection("sessionStats");
-			var hidden = React.useState(function () {
-				try { return window.sessionStorage.getItem(HINT_SEEN_KEY) === "1"; } catch (e) { return false; }
+			var ack = React.useState(function () {
+				try { return Number(window.sessionStorage.getItem(HINT_ACK_KEY)) || 0; } catch (e) { return 0; }
 			});
-			if (hidden[0]) return null;
 			var steps = (stats && Number(stats.steps)) || 0;
 			if (steps < LONG_SESSION_STEPS) return null;
-			function ack() {
-				try { window.sessionStorage.setItem(HINT_SEEN_KEY, "1"); } catch (e) {}
-				hidden[1](true);
+			if (ack[0] && steps < ack[0] + HINT_REPEAT_STEPS) return null;
+			function ackIt() {
+				try { window.sessionStorage.setItem(HINT_ACK_KEY, String(steps)); } catch (e) {}
+				ack[1](steps);
 			}
 			return React.createElement("div", {
 				className: "pui-card",
 				style: { maxWidth: "640px", margin: "0 auto 8px", fontSize: "12.5px", color: C.ink2, lineHeight: 1.7 },
 			},
 				React.createElement("div", { style: { display: "flex", alignItems: "center", gap: "8px" } },
-					React.createElement("b", { style: { color: C.ink } }, "这个会话已经 " + steps + " 步了"),
+					React.createElement("b", { style: { color: C.ink } }, "这个会话已经 " + steps + " 步了，建议开个新的"),
 					React.createElement("span", { style: { flex: "1" } }),
 					React.createElement("button", {
-						type: "button", className: "pui-btn pui-btn--ghost", onClick: ack,
+						type: "button", className: "pui-btn pui-btn--ghost", onClick: ackIt,
 					}, "知道了")),
 				React.createElement("div", { style: { marginTop: "4px" } },
-					"会话越长，AI 每一步都要重新看一遍前面，所以越慢、也越费。做完一件事就点左上角「新会话」—— 那边从空白开始，会快很多；这条会话不会丢，随时能翻回来。"));
+					"会话越长，AI 每一步都要把前面整套重看一遍 —— 第 400 步比第 40 步贵十倍左右。" +
+					"做完一件事就点左上角「新会话」：新会话从空白开始，又快又省；" +
+					"这条会话不会丢，左边列表里随时能翻回来。"));
 		}
 
 		/* ── 把工作台固定成暗色 ──
