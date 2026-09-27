@@ -1,8 +1,18 @@
 {
-  "generatedAt": "2026-09-27T05:02:41.943Z",
-  "total": 278,
+  "generatedAt": "2026-09-27T05:14:37.193Z",
+  "total": 280,
   "note": "由 tools/gen-changelog.mjs 从 git 提交历史自动生成，别手改；关于平台的「技术细节」里显示的就是它。",
   "commits": [
+    {
+      "sha": "3b23d3f",
+      "date": "2026-09-27",
+      "subject": "工程经验§63：又一轮 5 次失败的复盘（两类根因）+ 沉淀 .runtime/inst-info.mjs（按账号取钥匙，不按下标）"
+    },
+    {
+      "sha": "0fa7c02",
+      "date": "2026-09-27",
+      "subject": "省输出：部署人格加「输出要精简」（TLDR 思路）；AGENTS v10；会话提示阈值按他说的回到 120 步"
+    },
     {
       "sha": "234b070",
       "date": "2026-09-27",
