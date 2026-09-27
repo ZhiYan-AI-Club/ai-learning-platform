@@ -1,8 +1,23 @@
 {
-  "generatedAt": "2026-09-27T05:25:14.571Z",
-  "total": 281,
+  "generatedAt": "2026-09-27T05:41:13.684Z",
+  "total": 284,
   "note": "由 tools/gen-changelog.mjs 从 git 提交历史自动生成，别手改；关于平台的「技术细节」里显示的就是它。",
   "commits": [
+    {
+      "sha": "53b6067",
+      "date": "2026-09-27",
+      "subject": "fix(上传): 裸IP跳转块漏了 client_max_body_size —— 1MB 以上文件全被 nginx 413 挡下"
+    },
+    {
+      "sha": "4cd6fde",
+      "date": "2026-09-27",
+      "subject": "docs(模型): §13 记下这轮省 token 的普查与结论（先少读，不是再压缩）"
+    },
+    {
+      "sha": "dce6c33",
+      "date": "2026-09-27",
+      "subject": "feat(省 token): 给学生容器装 ripgrep + 工作规矩 v11「先缩小范围再看内容」"
+    },
     {
       "sha": "878921a",
       "date": "2026-09-27",
