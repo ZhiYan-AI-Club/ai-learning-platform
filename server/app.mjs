@@ -14,6 +14,7 @@ import { consumeInvite, loadInvites, saveInvites, newCode, findInvite } from "./
 import { applyUserModel, clearUserModel, readUserModel, publicProviders, applyPoolModel, readPoolModel } from "./mymodel.mjs";
 import { startLlmGateway, quotaView } from "./llm-gateway.mjs";
 import { poolView } from "./pool-view.mjs";
+import { summarize as usSummarize, readUserLedger as usRead, allUsersWithUsage as usAllUsers } from "./usage-stats.mjs";
 import { groupProjects } from "./projects.mjs";
 import { collectEntries, buildZip, contentDisposition, zipName, safeZipBase, MAX_TOTAL } from "./workspace-download.mjs";
 import { start as startInstance, stop as stopInstance, isAlive, adoptOrReap, reapOrphans, forgetInstance, refreshDockerAlive, containerAlive, runnerInfo, runnerFor, ensureBridges, INSTANCES_ROOT, paths as instancePaths } from "./instances.mjs";
@@ -731,6 +732,28 @@ const server = http.createServer(async (req, res) => {
     // ── 用量（自己的，不打分不排名）──
     if (url.pathname === "/api/usage") {
       return json(res, 200, { ...usageOf(me.username), idleMinutes: IDLE_MINUTES, max: MAX_INSTANCES });
+    }
+
+    // ── 用量统计：**钱花在哪**（给 /usage.html 画图）──
+    //   数据源是网关台账（网关每发一次请求写一行），比 usageOf 覆盖面全：
+    //   usageOf 读 dsh 会话文件，只有真开过工作台的账号才有。
+    //   隐私（他定的）：**学生只看到自己的** —— 全平台和按账号的视图只给管理员。
+    //   这条必须在服务端强制：不能靠前端"不显示"，那等于没管。
+    if (url.pathname === "/api/usage-stats") {
+      const admin = me.role === "admin";
+      const days = Number(url.searchParams.get("days") || 14);
+      const rows = admin
+        ? usAllUsers(ROOT).flatMap((u) => usRead(ROOT, u))
+        : usRead(ROOT, me.username);
+      const stat = usSummarize(rows, { topUsers: 50 });
+      return json(res, 200, {
+        me: me.username, admin, days,
+        // 学生拿到的 byUser 只有他自己那一行 —— 结构不变，前端好画；但看不到别人。
+        ...stat,
+        byUser: admin ? stat.byUser : stat.byUser.filter((x) => x.user === me.username),
+        users: admin ? usAllUsers(ROOT) : [me.username],
+        hasUsage: admin ? usAllUsers(ROOT).length : stat.total.requests,
+      });
     }
 
     // ── 强模型（付费通道）额度：给工作台顶上那条提示用 ──
