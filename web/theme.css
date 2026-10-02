@@ -84,8 +84,8 @@
   --pui-grad-ok: linear-gradient(135deg, #4fd1a5 0%, #5b8cff 100%);
   /* 4) 氛围光：页面角落极淡的光晕，铺在背景上，不抢内容（Linear / Apple 官网都这么干） */
   --pui-grad-ambient:
-      radial-gradient(1100px 560px at 14% -12%, rgba(91, 140, 255, .26), transparent 70%),
-      radial-gradient(920px 480px at 98% 0%,    rgba(177, 140, 255, .22), transparent 70%);
+      radial-gradient(1000px 520px at 88% -8%, rgba(91, 140, 255, .20), transparent 68%),
+      radial-gradient(640px 340px at 100% 24%, rgba(177, 140, 255, .11), transparent 70%);
   /* 5) 文字渐变：给大标题用（配 background-clip: text） */
   --pui-grad-ink: linear-gradient(180deg, #ffffff 0%, #9fb2cf 100%);
 
