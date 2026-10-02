@@ -362,18 +362,14 @@ body:has(#siteNav) a {
               background-color var(--pui-t-fast) var(--pui-ease);
 }
 
-/* 输入框：focus 时边框提亮 + 一圈很淡的光。别加 outline:none（键盘用户要看得见焦点） */
+/* 输入框：只加过渡，让各页面自己写的 focus 样式变平滑 —— 这里**不替页面发明 focus 外观**。
+   ⚠️ 别在这里加 box-shadow 光环 / border-color 之类的静态特效：第一版加过（3px 光环），
+   被判"太粗"。**这一段只负责"让已有的状态变化变顺滑"，不负责新增视觉效果。** */
 body:has(#siteNav) input:not([type="checkbox"]):not([type="radio"]),
 body:has(#siteNav) textarea,
 body:has(#siteNav) select {
   transition: border-color var(--pui-t-fast) var(--pui-ease),
               box-shadow var(--pui-t-fast) var(--pui-ease);
-}
-body:has(#siteNav) input:focus:not([type="checkbox"]):not([type="radio"]),
-body:has(#siteNav) textarea:focus,
-body:has(#siteNav) select:focus {
-  border-color: var(--pui-accent);
-  box-shadow: 0 0 0 3px var(--pui-accent-dim);
 }
 
 /* 滚动进入（渐进增强）：浏览器支持才生效，不支持就老实显示，不会缺内容 */
