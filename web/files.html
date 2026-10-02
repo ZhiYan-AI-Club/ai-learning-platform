@@ -10,7 +10,7 @@
   body{margin:0;background:var(--pui-bg);color:var(--pui-ink);line-height:1.7;
     font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
   a{color:var(--pui-accent)}
-  .shell{max-width:1000px;margin:0 auto;padding:0 20px 90px}
+  .shell{max-width: var(--pui-w-wide);margin:0 auto;padding:0 20px 90px}
   header{display:flex;align-items:center;gap:14px;padding:18px 0;border-bottom:1px solid var(--pui-line);margin-bottom:22px}
   .brand{font-size:13.5px;letter-spacing:.1em;color:var(--pui-ink-3)}
   .brand b{color:var(--pui-ink);font-weight:500}
@@ -42,15 +42,11 @@
   .err{color:var(--pui-danger,#ff6b6b);padding:16px 4px}
   .foot{color:var(--pui-caption);font-size:12px;margin-top:22px}
 </style>
+<link rel="stylesheet" href="/nav.css">
 </head>
 <body>
 <div class="shell">
-  <header>
-    <span class="brand">AI 学习平台 · <b>我的文件</b></span>
-    <span class="sp"></span>
-    <a class="btn" id="dlAll" href="/api/workspace/download" download>全部打包带走</a>
-    <a class="btn" href="/">回首页</a>
-  </header>
+  <div id="siteNav"></div>
 
   <h1>我的<b>文件</b></h1>
   <p class="lede">你工作台里做出来的东西，都在这里。这个页面只列目录，<b>点开/下载才真的取文件</b> —— 所以再大的文件也不会拖慢工作台。</p>
@@ -157,5 +153,6 @@ function render(files) {
   $("#foot").textContent = "文件保存在你自己的服务器目录里；这里只列目录，内容点了才取。";
 }
 </script>
+<script src="/nav.js"></script>
 </body>
 </html>

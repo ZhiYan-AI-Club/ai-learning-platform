@@ -10,7 +10,7 @@
   body{margin:0;background:var(--pui-bg);color:var(--pui-ink);line-height:1.7;
     font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
   a{color:var(--pui-accent)}
-  .shell{max-width:1000px;margin:0 auto;padding:0 20px 80px}
+  .shell{max-width: var(--pui-w-wide);margin:0 auto;padding:0 20px 80px}
   header{display:flex;align-items:center;gap:14px;padding:18px 0;border-bottom:1px solid var(--pui-line);margin-bottom:22px}
   .brand{font-size:13.5px;letter-spacing:.1em;color:var(--pui-ink-3)}
   .brand b{color:var(--pui-ink);font-weight:500}
@@ -46,17 +46,14 @@
   @media (max-width:700px){ .shell{padding:0 12px 60px} .split .tok{display:none} table{display:block;overflow-x:auto;white-space:nowrap} }
 </style>
 <link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/nav.css">
 </head>
 <body>
 <div class="shell">
-  <header>
-    <span class="brand">AI 学习平台 · <b>用量</b></span>
-    <span class="sp"></span>
-    <button class="lnk" id="refresh">刷新</button>
-    <a class="lnk" href="/">回首页</a>
-  </header>
+  <div id="siteNav"></div>
 
   <h1>钱<b>花在哪</b>了</h1>
+  <p style="margin:-4px 0 6px"><button class="pui-btn" id="refresh" type="button">刷新</button></p>
   <p class="lede">同一个金额，花在完全不同的地方 —— 这张表告诉你该从哪里省。</p>
   <p class="lede" id="scope"></p>
 
@@ -81,5 +78,6 @@
 </div>
 <div id="app"></div>
 <script src="/usage.js"></script>
+<script src="/nav.js"></script>
 </body>
 </html>

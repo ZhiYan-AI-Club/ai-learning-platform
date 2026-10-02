@@ -17,7 +17,7 @@
   .btn{background:transparent;border:1px solid var(--pui-line-strong);color:var(--pui-ink-2);
     border-radius:9px;padding:6px 12px;cursor:pointer;text-decoration:none;font-size:13px}
   .btn.primary{background:var(--pui-accent-fill);color:var(--pui-on-accent);border:0}
-  .wrap{max-width:960px;margin:0 auto;padding:18px}
+  .wrap{max-width: var(--pui-w-wide);margin:0 auto;padding:18px}
   .cap{color:var(--pui-caption);font-size:12.5px}
   .files{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px;margin:12px 0 18px}
   .f{background:var(--pui-card);border:1px solid var(--pui-line);border-radius:12px;padding:11px 13px;cursor:pointer}
@@ -49,8 +49,10 @@
   .toast.on{opacity:1}
   .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 </style>
+<link rel="stylesheet" href="/nav.css">
 </head>
 <body>
+  <div id="siteNav"></div>
 <header>
   <span class="t" id="title">项目</span>
   <span class="cap" id="meta"></span>
@@ -166,5 +168,6 @@ $("#toWs").onclick = async () => {                       // 起工作台（已�
   b.textContent = "去工作台改";
 };
 </script>
+<script src="/nav.js"></script>
 </body>
 </html>

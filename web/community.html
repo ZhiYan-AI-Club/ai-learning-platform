@@ -10,7 +10,7 @@
   *{box-sizing:border-box}
   body{margin:0;background:var(--pui-bg);color:var(--pui-ink);line-height:1.75;
     font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
-  .wrap{max-width:1040px;margin:0 auto;padding:20px 18px 90px}
+  .wrap{max-width: var(--pui-w-wide);margin:0 auto;padding:20px 18px 90px}
   a{color:var(--pui-link)}
   header{display:flex;align-items:center;gap:12px;padding-bottom:14px;border-bottom:1px solid var(--pui-line);flex-wrap:wrap}
   header .sp{flex:1}
@@ -79,9 +79,11 @@
     h1{font-size:19px} .wrap{padding:14px 13px 70px} .grid{grid-template-columns:1fr} .frame{height:50vh}
   }
 </style>
+<link rel="stylesheet" href="/nav.css">
 </head>
 <body>
 <div class="wrap">
+  <div id="siteNav"></div>
   <header>
     <h1>项目广场</h1>
     <span class="cap" id="who"></span>
@@ -495,5 +497,6 @@ document.querySelectorAll(".overlay").forEach((o) => o.addEventListener("click",
   }
 })();
 </script>
+<script src="/nav.js"></script>
 </body>
 </html>

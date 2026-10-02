@@ -11,14 +11,23 @@
     font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
     -webkit-font-smoothing:antialiased;line-height:1.75}
   a{color:inherit}
-  .shell{max-width:940px;margin:0 auto;padding:0 26px 96px}
+  /* 主页：**容器通栏、文字段落收窄**
+     （2026-10-02 他说"被拉长了、不自然"，根因就在这：
+      整页放宽后，那句"你做的每个东西都会存进自己的文件夹"一行能放 94 个汉字 ——
+      中文超过 45 字/行，眼睛换行会丢行。所以容器宽、但段落自己限宽 46em ≈ 45 字。） */
+  /* 容器通栏，但**内容整体居中留白**，不要贴着屏幕边（贴边看着"没排过版"）。
+     用 --pui-w-full 当"最大内容区"，两侧自动均分剩余空间。 */
+  .shell{max-width: var(--pui-w-full);margin:0 auto;padding:0 var(--pui-pad) 96px}
+  .hello, .lede, .hint, .row, .card > p, .wsbar{max-width: 46em}
+  .proj-grid{grid-template-columns:repeat(auto-fill,minmax(250px,1fr))!important}
 
-  /* 顶栏：细、克制 */
+  /* 顶栏：细、克制；**按钮不许折行** */
   header{display:flex;align-items:center;gap:18px;padding:22px 0;border-bottom:1px solid var(--pui-line);margin-bottom:52px}
-  .brand{font-size:14.5px;letter-spacing:.14em;color:var(--pui-ink-2);text-transform:uppercase}
+  .brand{font-size:14.5px;letter-spacing:.14em;color:var(--pui-ink-2);text-transform:uppercase;white-space:nowrap}
   .brand b{color:var(--pui-ink);letter-spacing:.06em;font-weight:500}
-  header .sp{flex:1}
-  .lnk{font-size:13.5px;color:var(--pui-ink-3);cursor:pointer;background:none;border:0;padding:5px 0;transition:color .18s}
+  header .sp{flex:1;min-width:8px}
+  .lnk{font-size:13.5px;color:var(--pui-ink-3);cursor:pointer;background:none;border:0;padding:5px 0;transition:color .18s;
+    white-space:nowrap}   /* ⚠️ 没有它，窗口一窄按钮就被挤成竖排文字 */
   .lnk:hover{color:var(--pui-ink)}
   .sep{color:var(--pui-line-strong)}
 
@@ -86,7 +95,30 @@
   .toast.on{opacity:1}
   .hide{display:none!important}
 
+  /* ── 消息通知（每人一份）：铃声 + 面板 ── */
+  .ndot{position:absolute;top:0;right:-4px;background:var(--pui-warn);color:#fff;border-radius:99px;font-size:10px;
+    line-height:15px;min-width:15px;padding:0 4px;text-align:center;font-weight:600}
+  #navNotify{position:relative}
+  #notifyPanel{position:fixed;top:60px;right:18px;width:min(390px,92vw);max-height:72vh;overflow:auto;z-index:60;
+    background:var(--pui-card);border:1px solid var(--pui-line);border-radius:14px;box-shadow:0 14px 44px rgba(0,0,0,.4);padding:8px}
+  .np-i{padding:10px 10px;border-bottom:1px solid var(--pui-line)}
+  .np-i:last-child{border-bottom:0}
+  .np-i.unread{background:var(--pui-bg-raised);border-radius:10px}
+  .np-h{font-size:13.5px;font-weight:600;margin-bottom:3px}
+  .np-b{font-size:12.5px;color:var(--pui-ink-3);line-height:1.6}
+  .np-time{font-size:11.5px;color:var(--pui-caption);margin-top:5px}
+  .np-a{margin-top:8px;display:flex;gap:8px}
+  .np-a button{font:inherit;font-size:12.5px;padding:4px 12px;border-radius:8px;border:1px solid var(--pui-accent);
+    background:var(--pui-accent);color:#fff;cursor:pointer}
+  .np-a button.ghost{background:none;color:var(--pui-ink-2);border-color:var(--pui-line-strong)}
+  .np-empty{font-size:13px;color:var(--pui-ink-3);padding:14px 10px}
+  .np-t{font-size:11.5px;letter-spacing:.16em;color:var(--pui-caption);text-transform:uppercase;padding:6px 10px 2px}
+
   /* ── 手机端（这是"每个手机都能用"的一半：布局别溢出）── */
+  @media (max-width:1100px){
+    .shell{padding:0 26px 88px}
+    header{gap:12px;flex-wrap:wrap;row-gap:6px}
+  }
   @media (max-width:640px){
     .shell{padding:0 15px 72px}
     header{flex-wrap:wrap;gap:8px 14px;padding:16px 0;margin-bottom:32px}
@@ -119,11 +151,15 @@
   <header>
     <div class="brand">零基础 AI 学习平台 · <b>你的 AI 工作台</b></div>
     <div class="sp"></div>
-    <button class="lnk" id="navAbout">关于平台</button>
-    <button class="lnk" id="navPool">模型池</button>
-    <button class="lnk" id="navUsage">用量</button>
-    <span class="sep">·</span>
+    <button class="lnk" id="navLearn">学习中心</button>
     <button class="lnk" id="navSquare">项目广场</button>
+    <button class="lnk" id="navCode">开发中心</button>
+    <span class="sep">·</span>
+    <button class="lnk" id="navPool">模型与额度</button>
+    <button class="lnk" id="navUsage">用量</button>
+    <button class="lnk" id="navDocs">文档</button>
+    <button class="lnk" id="navAbout">关于</button>
+    <button class="lnk" id="navNotify" title="消息通知">🔔<span class="ndot" id="notifyDot" style="display:none"></span></button>
     <span class="sep">·</span>
     <button class="lnk hide" id="navAdmin">管理</button>
     <span class="sep hide" id="sepAdmin">·</span>
@@ -131,6 +167,8 @@
     <span class="sep">·</span>
     <button class="lnk" id="logout">退出</button>
   </header>
+
+  <div id="notifyPanel" class="hide"></div>
 
   <p class="hello" id="hello">你好</p>
   <p class="lede" id="lede">正在读取你的工作台…</p>
@@ -300,6 +338,7 @@ async function enter(user) {
   if (user.role === "admin") { $("#navAdmin").classList.remove("hide"); $("#sepAdmin").classList.remove("hide"); }
   renderMineLine();
   await Promise.all([loadInstance()]);
+  loadNotify();   // 登录完成后再拉消息（邀请等）
 }
 
 
@@ -322,6 +361,33 @@ let wsUrl = "", wsTick = null, wsLoaded = false;
 const wsSay = (html) => { $("#wsHint").innerHTML = html; };
 const wsHelp = (on) => { $("#wsHelp").classList.toggle("hide", !on); };
 function wsStopTick() { if (wsTick) { clearInterval(wsTick); wsTick = null; } }
+/* ── 工作台「自愈」：token 被换掉时自动用新地址重载（2026-10-02 加）──
+   为什么需要：工作台的 `?token=` 是**每次起台重新生成的**（闲置回收 20 分钟、崩溃、平台重启都会换）。
+   而 dsh 收到**旧 token** 时是直接 401，**不会**给新 cookie —— 于是页面永远卡在
+   「dsh web authentication required; reopen the URL printed by dsh web.」，学生点多少次都没用。
+   这里在开着工作台的时候轻轻地问一下 `/api/instance`（本机 JSON，很便宜），
+   一旦发现地址变了，就用新地址重载 iframe —— 学生感觉不到，只会看到界面自己回来了。 */
+let wsWatch = null, wsWatching = "";
+function wsWatchStart() {
+  wsWatchStop();
+  wsWatch = setInterval(async () => {
+    if (document.hidden) return;                 // 页面在后台就别打扰服务器
+    if (!$("#wsView") || $("#wsView").classList.contains("hide")) return;
+    if (!wsUrl || wsWatching === wsUrl) return;   // 正在换的时候别重复触发
+    try {
+      const j = await (await fetch("/api/instance", { cache: "no-store" })).json();
+      if (j && j.url && j.url !== wsUrl) {
+        wsWatching = wsUrl;              // 记下"正在从哪个地址换过去"，防同一轮重复触发
+        wsUrl = j.url;
+        $("#wsNewTab").href = wsUrl;     // 顺手更新"在新标签打开"，免得它还是旧 token
+        wsSay("工作台换过钥匙，正在自动接回去…");
+        $("#wsFrame").src = "about:blank";
+        setTimeout(() => { wsLoad(wsUrl); wsWatching = ""; }, 60);
+      } else { wsWatching = ""; }
+    } catch { /* 网络抖一下就算了，下一轮再说 */ }
+  }, 20000);
+}
+function wsWatchStop() { if (wsWatch) { clearInterval(wsWatch); wsWatch = null; } wsWatching = ""; }
 function wsTickStart() {
   wsStopTick();
   const t0 = Date.now();
@@ -385,6 +451,7 @@ async function openWs() {
     $("#wsRetry").classList.remove("hide");
     $("#wsNewTab").href = wsUrl; $("#wsNewTab").style.display = "";
     wsLoad(wsUrl);
+    wsWatchStart();   // 开着的时候盯着 token 有没有被换（容器重建会换），换了自动接回去
     // 先探一下这台网络能不能摸到工作台；摸不到就别让学生干等
     const reachable = await probe(String(wsUrl).split("/?token=")[0]);
     if (!reachable) { wsStopTick(); wsSay('<span style="color:#e8b263">这个网络连不到工作台</span>'); wsHelp(true); }
@@ -400,9 +467,35 @@ $("#wsFrame").addEventListener("load", () => {
 function wsRetryNow() {
   if (!wsUrl) return;
   wsHelp(false);
-  // 同一个地址不会触发重新加载，先清空再装回去（不动网址本身，免得碰坏里面的登录态）
-  $("#wsFrame").src = "about:blank";
-  setTimeout(() => wsLoad(wsUrl), 60);
+  // ⚠️ 2026-10-02 修：**必须重新问一次当前地址，不能复用 wsUrl**。
+  //   工作台的 `?token=` 是**每次起台（含容器重建）重新生成的** ——
+  //   闲置回收 20 分钟、崩溃、平台重启都会换一把。而"重新加载"原来是把同一个
+  //   wsUrl（带着**旧 token**）再塞回 iframe，于是 dsh 一直回 401，
+  //   学生看到的就是「session/prompt failed: HTTP 401」，点多少次都没用。
+  //   现在：先 `/api/instance` 拿**当前**的 url（里面是新 token）再加载；
+  //   工作台已停了就直接重开一台。
+  const reload = (u) => {
+    // 同一个地址不会触发重新加载，先清空再装回去（不动网址本身，免得碰坏里面的登录态）
+    $("#wsFrame").src = "about:blank";
+    setTimeout(() => wsLoad(u), 60);
+  };
+  wsSay("正在刷新登录态…");
+  fetch("/api/instance", { cache: "no-store" })
+    .then((r) => r.json())
+    .then((j) => {
+      if (j && j.url) {
+        if (j.url !== wsUrl) {
+          // token 或端口变了 —— 一并更新，免得「在新标签打开」/复制地址还是旧的
+          wsUrl = j.url;
+          $("#wsNewTab").href = wsUrl;
+        }
+        reload(wsUrl);
+      } else {
+        wsSay("工作台已经关了，正在重新打开…");
+        openWs();
+      }
+    })
+    .catch(() => reload(wsUrl));
 }
 $("#wsRetry").onclick = wsRetryNow;
 $("#wsClose").onclick = () => $("#wsBack").onclick();
@@ -424,7 +517,7 @@ function toBase64(file) {
 
 $("#openWs").onclick = openWs;
 $("#wsBack").onclick = () => {
-  wsStopTick(); wsLoaded = false; wsHelp(false); $("#wsHint").textContent = "";
+  wsStopTick(); wsWatchStop(); wsLoaded = false; wsHelp(false); $("#wsHint").textContent = "";
   $("#wsView").classList.add("hide"); $("#wsFrame").src = "about:blank";
 };
 $("#stopWs").onclick = async () => { await fetch("/api/instance/stop", { method: "POST" }); toast("工作台已停止"); loadInstance(); };
@@ -432,7 +525,70 @@ $("#navAbout").onclick = () => location.href = "/about.html";
 $("#navPool").onclick = () => location.href = "/pool.html";
 $("#navUsage").onclick = () => location.href = "/usage.html";
 $("#navSquare").onclick = () => location.href = "/community.html";
+$("#navCode").onclick = () => location.href = "/code.html";
+$("#navDocs").onclick = () => location.href = "/docs.html";
+// 「学习中心」= 课程 + 任务 + 怎么上手（2026-10-02 定的：课程/任务挂在它底下，现在是占位页）
+$("#navLearn").onclick = () => location.href = "/docs.html";
 $("#navAdmin").onclick = () => location.href = "/admin.html";
+
+// ── 消息通知（每人一份）：项目邀请在这里「同意 / 拒绝」──
+function escN(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+function agoN(t) {
+  if (!t) return "";
+  const s = Math.floor((Date.now() - t) / 1000);
+  if (s < 60) return "刚刚";
+  if (s < 3600) return Math.floor(s / 60) + " 分钟前";
+  if (s < 86400) return Math.floor(s / 3600) + " 小时前";
+  return Math.floor(s / 86400) + " 天前";
+}
+async function answerInvite(repoId, inviteId, accept) {
+  try {
+    const r = await fetch("/api/repos/" + encodeURIComponent(repoId) + "/invites/" + encodeURIComponent(inviteId) + "/" + (accept ? "accept" : "decline"), { method: "POST" });
+    const j = await r.json().catch(() => ({}));
+    toast(r.ok ? (accept ? "已加入项目，去「开发中心」看看" : "已拒绝") : ("操作失败：" + (j.error || r.status)));
+  } catch { toast("网络错误"); }
+  loadNotify();
+}
+function renderNotify(j) {
+  const dot = $("#notifyDot");
+  if (j.unread > 0) { dot.style.display = ""; dot.textContent = j.unread > 99 ? "99+" : j.unread; } else dot.style.display = "none";
+  const items = j.items || [];
+  const box = $("#notifyPanel");
+  box.innerHTML = items.length ? ("<div class=\"np-t\">消息</div>" + items.map(function (it) {
+    const d = it.data || {};
+    const canAnswer = it.type === "project-invite" && !it.read && d.repoId && d.inviteId;
+    return "<div class=\"np-i" + (it.read ? "" : " unread") + "\">" +
+      "<div class=\"np-h\">" + escN(it.title) + "</div>" +
+      (it.body ? "<div class=\"np-b\">" + escN(it.body) + "</div>" : "") +
+      (canAnswer ? "<div class=\"np-a\"><button data-acc=\"" + escN(d.repoId) + "/" + escN(d.inviteId) + "\">同意加入</button>" +
+        "<button class=\"ghost\" data-dec=\"" + escN(d.repoId) + "/" + escN(d.inviteId) + "\">拒绝</button></div>" : "") +
+      "<div class=\"np-time\">" + agoN(it.at) + "</div></div>";
+  }).join("")) : "<div class=\"np-empty\">还没有消息。被邀请加入项目时会出现在这里。</div>";
+  box.querySelectorAll("[data-acc]").forEach(function (b) {
+    b.onclick = function () { const p = b.getAttribute("data-acc").split("/"); answerInvite(p[0], p[1], true); };
+  });
+  box.querySelectorAll("[data-dec]").forEach(function (b) {
+    b.onclick = function () { const p = b.getAttribute("data-dec").split("/"); answerInvite(p[0], p[1], false); };
+  });
+}
+async function loadNotify() {
+  try {
+    const r = await fetch("/api/notifications", { cache: "no-store" });
+    if (!r.ok) return;
+    renderNotify(await r.json());
+  } catch {}
+}
+$("#navNotify").onclick = function (e) {
+  e.stopPropagation();
+  $("#notifyPanel").classList.toggle("hide");
+  loadNotify();
+};
+document.addEventListener("click", function (e) {
+  const p = $("#notifyPanel");
+  const onBell = e.target && e.target.closest && e.target.closest("#navNotify");
+  if (!p.classList.contains("hide") && !p.contains(e.target) && !onBell) p.classList.add("hide");
+});
+setInterval(loadNotify, 30000);
 $("#uploadWs").onclick = () => $("#wsFile").click();
 $("#wsFile").onchange = async () => {
   const list = Array.from($("#wsFile").files || []);
