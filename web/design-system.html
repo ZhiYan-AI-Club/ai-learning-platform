@@ -101,11 +101,13 @@
     </div>
   </div>
 
-  <h2>2. 设计系统长什么样：三层，不许跳层</h2>
+  <h2>2. 设计系统长什么样：五层，不许跳层</h2>
   <div class="layers">
     <div class="layer"><b>--dsw-*</b><span>dsh 自带的基础变量（工作台里才有）。<b>只读</b>：我们只引用，绝不改它。</span></div>
     <div class="layer"><b>--pui-*</b><span>我们自己的语义层（<code>web/theme.css</code>）。每个都写成 <code>var(--dsw-..., 平台暗色值)</code> —— 在 dsh 里跟随它的主题，在平台页面上用兜底值。</span></div>
     <div class="layer"><b>.pui-*</b><span>组件类：行、卡片、按钮、小标题、徽标。它们<b>只消费 --pui-*</b>，里面一个写死的色值都没有。</span></div>
+    <div class="layer"><b>.pui-fx-* / .pui-grad-*</b><span>表演型效果：错峰入场、骨架屏、毛玻璃、光晕，加上渐变五档。<b>要自己加 class</b> 才生效 —— 见第 5 节。</span></div>
+    <div class="layer"><b>交互层（自动）</b><span>hover 提亮、按钮按压、链接过渡。<b>页面什么都不用写</b>，25 个页面自动生效 —— 见第 6 节。</span></div>
   </div>
   <p class="note">为什么中间要加一层？因为 dsh 的变量名是它的语义（label-secondary），
   我们的组件需要的是我们的语义（次要文字）。中间这层就是"翻译"，dsh 改版时只改翻译，不用动几十个组件。</p>
@@ -197,14 +199,34 @@
     系统开了「减弱动态效果」时，<b>上面这些全部自动不动</b>（theme.css 末尾有兜底）。</p>
   </div>
 
-  <h2>6. 怎么用（就三行）</h2>
+  <h2>6. 第 5 层：自动生效的手感（页面什么都不用写）</h2>
+  <div class="pui-card">
+    <p class="note">上面第 5 节那 6 个 <code>.pui-fx-*</code> 要<b>自己加 class</b> 才有效果。
+      这一层反过来 —— <b>页面一行都不用动，全站自己就有</b>。因为它写在 <code>theme.css</code> 里是这个形状：</p>
+<pre>body:has(#siteNav) .card { transition: ... }
+body:has(#siteNav) a.card:hover { transform: translateY(-2px) }</pre>
+    <p class="note"><code>#siteNav</code> 是导航栏的标记 —— <b>只有平台页面有，工作台（dsh）没有</b>。
+      拿它当前缀有两个好处：一是不会误伤工作台；二是特异性变成 <code>(1,0,1)</code>，
+      压得过各个页面自己写的 <code>.card:hover</code>。
+      <b>所以 25 个页面一个都没改，却全都变了。</b></p>
+    <div class="fx-show" style="margin-top:14px">
+      <div class="pui-card is-click" style="min-width:160px">这张可点 → 悬停会浮起</div>
+      <div class="pui-card" style="min-width:160px">这张静态 → 只提亮，不动</div>
+      <button class="pui-btn">按住我 → 会缩一下</button>
+    </div>
+    <p class="note" style="margin-top:12px">⚠️ 这一层只负责「<b>让已有的变化变顺滑</b>」，<b>不许发明新外观</b>
+      —— 第一版给输入框加了圈 3px 光环，被判「不要随便加特效」已经删掉。
+      总之：<code>transition</code> 管动，<code>box-shadow</code> 之类的管样子，页面没写过的样子别在这里替它定。</p>
+  </div>
+
+  <h2>7. 怎么用（就三行）</h2>
 <pre>&lt;link rel="stylesheet" href="/theme.css"&gt;
 
 &lt;div class="pui-card is-click"&gt;...&lt;/div&gt;
 &lt;button class="pui-btn pui-btn--primary"&gt;下一步&lt;/button&gt;</pre>
   <p class="note">要新颜色就先在 <code>theme.css</code> 加一个 token，再在组件里用 —— 不许在组件里直接写 <code>#5b8cff</code>。</p>
 
-  <h2>7. 六条规矩</h2>
+  <h2>8. 七条规矩</h2>
   <ol>
     <li>组件里不许出现写死的颜色（<code>#xxx</code> / <code>rgba(...)</code>）。要新颜色 → 先去 <code>theme.css</code> 加 token。</li>
     <li>不许跳过 <code>--pui-*</code> 直接用 <code>--dsw-*</code>（只有 <code>theme.css</code> 自己可以）。</li>
@@ -213,9 +235,11 @@
     <li>改 token = 改全站。<b>改完两边都要看</b>（平台页面 + dsh 工作台），只验一边不算验。</li>
     <li>动效只能用 <code>.pui-fx-*</code>，且<b>只动 transform / opacity</b>、颜色一律 <code>var(--pui-*)</code>。
         自己写 <code>@keyframes</code> 之前先问一句：现有这六个是不是已经够了。</li>
+    <li>第 5 层（<code>body:has(#siteNav) ...</code>）<b>只加过渡，不发明外观</b>。
+        往那里加了新选择器，记得同步加到 <code>theme.css</code> 末尾的 <code>prefers-reduced-motion</code> 里。</li>
   </ol>
 
-  <h2>8. 它顺手解决了什么</h2>
+  <h2>9. 它顺手解决了什么</h2>
   <ul>
     <li><b>不用再"手调一致"</b>：颜色只有一处，改一次全站跟着变。</li>
     <li><b>换皮不用改组件</b>：亮/暗只是 token 的两套值（点上面那个按钮看）。</li>
