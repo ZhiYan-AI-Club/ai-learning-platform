@@ -9,7 +9,7 @@
   *{box-sizing:border-box}
   body{margin:0;background:radial-gradient(1100px 560px at 50% -10%,#16243a 0%,var(--pui-bg) 62%);color:var(--pui-ink);
     font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif;line-height:1.75;padding:44px 22px 90px}
-  .wrap{max-width:960px;margin:0 auto}
+  .wrap{max-width: var(--pui-w-read);margin:0 auto}
   h1{font-size:32px;margin:0 0 8px;letter-spacing:-.5px}
   h1 .em{background:linear-gradient(90deg,var(--pui-ok),var(--pui-accent));-webkit-background-clip:text;background-clip:text;color:transparent}
   .sub{color:var(--pui-ink-3);font-size:15px;margin:0 0 14px}
@@ -55,8 +55,10 @@
   footer{margin-top:64px;padding-top:22px;border-top:1px solid var(--pui-line);color:var(--pui-ink-3);font-size:13.5px}
 </style>
 <link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/nav.css">
 </head>
 <body>
+<div id="siteNav" class="navwrap"></div>
 <div class="wrap">
   <h1>平台的<span class="em">设想流程</span>，以及现在做到哪了</h1>
   <p class="sub">2026-09-19 · 每一步都标了真实状态（不是规划图，是进度图）</p>
@@ -169,5 +171,6 @@
     想看更细的技术记录 → <code>doc/</code> 目录下每一份都是当轮的真实结论。
   </footer>
 </div>
+<script src="/nav.js"></script>
 </body>
 </html>

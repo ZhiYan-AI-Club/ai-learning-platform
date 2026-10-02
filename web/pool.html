@@ -11,7 +11,7 @@
   body{margin:0;background:var(--pui-bg);color:var(--pui-ink);line-height:1.7;
     font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
   a{color:var(--pui-accent)}
-  .shell{max-width:1100px;margin:0 auto;padding:0 20px 80px}
+  .shell{max-width: var(--pui-w-wide);margin:0 auto;padding:0 20px 80px}
   header{display:flex;align-items:center;gap:14px;padding:18px 0;border-bottom:1px solid var(--pui-line);margin-bottom:26px}
   .brand{font-size:13.5px;letter-spacing:.1em;color:var(--pui-ink-3)}
   .brand b{color:var(--pui-ink);font-weight:500}
@@ -51,18 +51,19 @@
   pre{background:#0c111a;border:1px solid var(--pui-line);border-radius:10px;padding:11px 13px;overflow:auto;
     font-family:ui-monospace,Menlo,monospace;font-size:12px;color:var(--pui-ink-2)}
   .mnote{font-size:12.5px;color:var(--pui-caption);margin-top:8px}
+  /* 「测试线路」按钮（只有管理员看得到）：点一下真发一个极小请求，看这条上游到底通不通 */
+  .tbtn{font:inherit;font-size:12.5px;padding:3px 10px;border-radius:8px;border:1px solid var(--pui-line-strong);background:var(--pui-card);color:var(--pui-ink-2);cursor:pointer}
+  .tbtn:hover{color:var(--pui-ink);border-color:var(--pui-accent)}
+  .tbtn:disabled{opacity:.55;cursor:default}
+  .tres{font-size:12.5px;color:var(--pui-ink-2)}
   @media (max-width:700px){ h1{font-size:21px} .shell{padding:0 12px 60px} table{display:block;overflow-x:auto;white-space:nowrap} }
 </style>
 <link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/nav.css">
 </head>
 <body>
 <div class="shell">
-  <header>
-    <div class="brand">零基础 AI 学习平台 · <b>模型池</b></div>
-    <div class="sp"></div>
-    <button class="lnk" id="refresh">刷新</button>
-    <a class="lnk" href="/">返回首页</a>
-  </header>
+  <div id="siteNav"></div>
 
   <h1>AI 用的模型，<b>是怎么排队的</b></h1>
   <p class="lede" id="oneline">正在读…</p>
@@ -71,7 +72,9 @@
   <div class="sec-t">今天</div>
   <div class="card row" id="summary"></div>
 
-  <div class="sec-t">线路（从上往下试，前面挂了才用后面的）</div>
+  <div class="sec-t">线路（从上往下试，前面挂了才用后面的）
+    <button class="tbtn" id="refresh" style="margin-left:10px" type="button">刷新</button>
+    <button class="tbtn" id="testAll" style="margin-left:6px;display:none" title="对每条填了模型的线路真发一次极小请求；付费线路会产生极少量费用">全部测一遍</button></div>
   <div class="grid" id="channels"></div>
 
   <div class="sec-t" id="recentTitle">最近的请求</div>
@@ -108,7 +111,64 @@ sudo -u aiplatform -H node /opt/ai-platform/tools/pool-bench.mjs      # 实测�
   function hhmmss(t) { return t ? new Date(t).toLocaleTimeString('zh-CN', { hour12: false }) : '—'; }
   function money(v) { return v == null ? '—' : ('$' + Number(v).toFixed(v < 0.01 ? 5 : 3)); }
 
+  // ── 「测试线路」（只有管理员）：点一下 → 服务端真发一个极小请求 → 落盘 → 这里显示"上次检测在多久之前" ──
+  var testing = {};
+  function ago(t) {
+    if (!t) return '—';
+    var s = Math.floor((Date.now() - t) / 1000);
+    if (s < 5) return '刚刚';
+    if (s < 60) return s + ' 秒前';
+    if (s < 3600) return Math.floor(s / 60) + ' 分钟前';
+    if (s < 86400) return Math.floor(s / 3600) + ' 小时前';
+    return Math.floor(s / 86400) + ' 天前';
+  }
+  function lastText(t) {
+    if (!t) return '还没检测过';
+    return '上次检测：<span data-ago="' + t.at + '"></span> · ' + (t.ok ? '✅ 可用' : '❌ ' + esc(t.why || ('HTTP ' + t.status)));
+  }
+  function refreshAgo() {
+    var els = document.querySelectorAll('[data-ago]');
+    for (var i = 0; i < els.length; i++) els[i].textContent = ago(Number(els[i].getAttribute('data-ago')));
+  }
+  function runTest(id) {
+    if (testing[id]) return Promise.resolve();
+    testing[id] = true;
+    var btn = document.querySelector('[data-test="' + id + '"]');
+    var out = document.querySelector('[data-res="' + id + '"]');
+    if (btn) { btn.disabled = true; btn.textContent = '测试中…'; }
+    if (out) { out.textContent = ''; out.style.color = ''; }
+    return fetch('/api/pool/test', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ channel: id }) })
+      .then(function (r) { return r.json().then(function (x) { return { ok: r.ok, x: x }; }); })
+      .then(function (res) {
+        delete testing[id];
+        if (btn) { btn.disabled = false; btn.textContent = '测试'; }
+        var r = res.x && res.x.results && res.x.results[0];
+        if (!res.ok || !r) {
+          if (out) { out.textContent = '❌ ' + ((res.x && res.x.error) || '失败'); out.style.color = 'var(--pui-warn)'; }
+          return;
+        }
+        if (out) {
+          out.textContent = (r.ok ? '✅ 可用' : '❌ ' + (r.why || ('HTTP ' + r.status))) + (r.ms ? ' · ' + r.ms + 'ms' : '');
+          out.style.color = r.ok ? 'var(--pui-ok)' : 'var(--pui-warn)';
+        }
+        var last = document.querySelector('[data-last="' + id + '"]');
+        if (last) last.innerHTML = lastText(r);
+        refreshAgo();
+      })
+      .catch(function () {
+        delete testing[id];
+        if (btn) { btn.disabled = false; btn.textContent = '测试'; }
+        if (out) { out.textContent = '❌ 网络错误'; out.style.color = 'var(--pui-warn)'; }
+      });
+  }
+  function testAll() {
+    var ids = [].map.call(document.querySelectorAll('[data-test]'), function (b) { return b.getAttribute('data-test'); });
+    var i = 0;
+    (function next() { if (i >= ids.length) return; var id = ids[i++]; runTest(id).then(next, next); })();
+  }
+
   function load() {
+    if (Object.keys(testing).length) return;   // 正在测试：别把"测试中…"那一行刷掉
     fetch('/api/pool', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
       if (!j) { $('oneline').textContent = '读不到数据（可能没登录），刷新页面试试。'; return; }
       var liveCh = j.channels.filter(function (c) { return c.ready; });
@@ -128,11 +188,13 @@ sudo -u aiplatform -H node /opt/ai-platform/tools/pool-bench.mjs      # 实测�
       $('channels').innerHTML = j.channels.map(function (c) {
         return '<div class="ch ' + (c.ready ? 'on' : 'off') + '">' +
           '<div class="t"><span class="dot' + (c.ready ? '' : ' no') + '"></span>' + esc(c.label) +
-            '<span class="tag ' + (c.kind === 'free' ? 'free' : '') + '">' + (c.kind === 'free' ? '免费' : '付费兜底') + '</span></div>' +
+            '<span class="tag ' + (c.kind === 'free' ? 'free' : '') + '">' + (c.kind === 'free' ? '免费' : c.kind === 'test' ? '测试' : '付费兜底') + '</span></div>' +
           '<div class="m">' + esc(c.model || '(还没选模型)') + '</div>' +
           '<div class="s">今天 ' + c.requests + ' 次 · 平均 ' + ms(c.msAvg) +
             (c.failed ? ' · 失败 ' + c.failed : '') +
             (c.fellBack ? ' · 救场 ' + c.fellBack : '') + '</div>' +
+          // 数据用途提醒（目前只有测试通道有）：学生内容可能被上游采用，必须摆在明面上
+          (c.usageNote ? '<div class="why" style="color:var(--pui-warn)">⚠️ ' + esc(c.usageNote) + '</div>' : '') +
           // 有每日额度的线路（目前只有魔搭 2000/天）：把"今天用了多少 / 还剩多少"摆出来。
           // 额度是**按那把 key** 算的，而全班共用一把 —— 所以这就是"全平台今天用了多少"。
           (c.dailyQuota ? '<div class="s" style="margin-top:6px">今天用了 <b>' + c.requests + '</b> / ' +
@@ -141,10 +203,16 @@ sudo -u aiplatform -H node /opt/ai-platform/tools/pool-bench.mjs      # 实测�
             '<span class="bar" style="margin-left:8px"><i style="width:' + c.quotaUsedPct + '%"></i></span></div>' +
             (c.quotaLeft === 0 ? '<div class="why">今天的免费额度用完了 —— 会自动换下一条线路，不会报错</div>' : '')
             : '') +
+          // 「测试线路」（只有管理员）：配置就绪 ≠ 上游真的通 —— 上次实测 + 一个真发请求的按钮
+          (j.admin ? '<div class="s" data-last="' + esc(c.id) + '">' + lastText(c.lastTest) + '</div>' : '') +
+          (j.admin ? '<div class="row" style="margin-top:8px"><button class="tbtn" data-test="' + esc(c.id) + '">测试</button><span class="tres" data-res="' + esc(c.id) + '"></span></div>' : '') +
           (c.ready ? '' : '<div class="why">现在还不用它：' + esc(c.why) +
             (c.applyUrl ? ' · <a href="' + esc(c.applyUrl) + '" target="_blank" rel="noopener noreferrer">去申请</a>' : '') + '</div>') +
           '</div>';
       }).join('');
+
+      $('testAll').style.display = j.admin ? '' : 'none';
+      refreshAgo();   // 把 "上次检测 x 前" 填上（data-ago 只带了时间戳）
 
       function table(rows) {
         if (!rows.length) return '<div class="card" style="font-size:13px;color:var(--pui-ink-3)">今天还没有请求。</div>';
@@ -178,9 +246,12 @@ sudo -u aiplatform -H node /opt/ai-platform/tools/pool-bench.mjs      # 实测�
     }).catch(function () { $('oneline').textContent = '读不到数据，刷新页面试试。'; });
   }
   $('refresh').onclick = load;
+  $('testAll').onclick = testAll;
   load();
   setInterval(load, 10000);
+  setInterval(refreshAgo, 30000);   // "上次检测 x 前" 自己走字
 })();
 </script>
+<script src="/nav.js"></script>
 </body>
 </html>

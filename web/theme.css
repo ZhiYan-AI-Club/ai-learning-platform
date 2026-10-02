@@ -62,7 +62,52 @@
 
   --pui-font: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   --pui-shadow: var(--dsw-elevation-prominent, 0 16px 44px rgba(0, 0, 0, .5));
+
+  /* ── 版心宽度：**只有这三档**（2026-10-02 定）─────────────────────────
+     为什么要有它：改之前全站有 12 种不同的 max-width（460 ~ 1440），
+     而且 10 个页面一行超过 60 个汉字 —— 中文超过 45 字/行，眼睛换行会"丢行"，
+     看起来就是"页面被拉长、不自然"（他 2026-10-02 截图提的正是这个）。
+
+     三档的取舍：
+       · 通栏  导航/工具条/卡片网格 —— 它们不吃行宽，宽了才不挤（窗口多宽就多宽，留上限防超宽屏）；
+       · 正文  阅读舒适区：14px 下约 45 个汉字/行；
+       · 宽屏  表格/代码/对比图 —— 它们本来就宽，给 1200 而不是无限宽。
+
+     ⚠️ 以后**不要**再在页面里写死 max-width，用这三个变量。 */
+  --pui-w-full: 1560px;   /* 通栏：导航、卡片网格 */
+  --pui-w-read: 940px;    /* 正文：靠阅读的段落（≈45 字/行 @14px） */
+  --pui-w-wide: 1200px;   /* 宽内容：表格、代码、对比 */
+
+  /* 这三档对应的左右留白（窄屏时由媒体查询收掉） */
+  --pui-pad: 32px;
 }
+
+/* ── 版心容器：页面按内容类型挑一个（别自己写 max-width）── */
+.pui-page { margin: 0 auto; padding: 0 var(--pui-pad) 80px; }
+.pui-page--full { max-width: var(--pui-w-full); }
+.pui-page--read { max-width: var(--pui-w-read); }
+.pui-page--wide { max-width: var(--pui-w-wide); }
+
+/* 导航条**通栏**：不管正文多窄，导航都铺开（他截图里导航挤成一团就是因为跟着正文宽） */
+.pui-page--read > .nav, .pui-page--wide > .nav { max-width: var(--pui-w-full); margin-left: auto; margin-right: auto; }
+
+/* ── 阅读宽度：**段落自己限宽**，容器再宽也不影响可读性 ──────────────
+   为什么要有这条（2026-10-02 量出来的）：
+   宽档容器 1200px 里的说明文字，一行能放 83~86 个汉字 —— 眼睛换行会丢行，
+   看起来就是"页面被拉长"。表格/卡片需要宽，但**靠阅读的段落不需要**。
+   45em ≈ 45 个汉字/行（中文阅读舒适区）。
+   ⚠️ 只作用于文字段落，不动表格/网格/卡片 —— 那些宽了才好看。 */
+/* ⚠️ 权重必须够：页面自己的 `p{...}` 会覆盖单纯的选择器，所以带上 :where() 之外的显式标签，
+   并把范围放到"所有直接靠阅读的元素"上（2026-10-02 实测：usage/community 的裸 <p> 没被限住）。 */
+.pui-read, .lede, .cap, .mnote, .why, .note,
+p.lede, p.cap, p.note, p.mnote, p.why,
+.pui-page p, .card > p, .shell > p, main > p { max-width: 45em; }
+
+/* 表格 / 网格 / 卡片 / 代码块**不**限宽 —— 它们宽了才好看（这条是给未来的人看的） */
+.pui-page table, .pui-page .grid, .pui-page .cards, .pui-page pre { max-width: none; }
+
+@media (max-width: 1100px) { :root { --pui-pad: 24px; } }
+@media (max-width: 640px)  { :root { --pui-pad: 15px; } }
 
 /* ───────── 组件类 ───────── */
 
@@ -113,21 +158,10 @@
 .pui-idea { font-weight: 600; display: block; margin-bottom: 2px; font-size: var(--pui-fs-md); }
 .pui-idea-sub { color: var(--pui-ink-3); font-size: 11.5px; }
 
-/* "AI 正在干活"提示条：让"在干活"和"卡死了"能区分开（2026-09-25 加的） */
-.pui-busy {
-  display: flex; align-items: center; gap: var(--pui-sp-2);
-  max-width: 640px; margin: 0 auto var(--pui-sp-2);
-  padding: 6px var(--pui-sp-3); border-radius: var(--pui-r-sm);
-  background: var(--pui-card); border: 1px solid var(--pui-line);
-  color: var(--pui-ink-2); font-size: var(--pui-fs-sm);
-}
-.pui-busy b { color: var(--pui-ink); font-variant-numeric: tabular-nums; }
-.pui-busy .pui-dot {
-  width: 7px; height: 7px; border-radius: 50%; flex: 0 0 auto;
-  background: var(--pui-accent); animation: pui-pulse 1.2s ease-in-out infinite;
-}
-.pui-busy.is-quiet .pui-dot { background: var(--pui-warn); }
-@keyframes pui-pulse { 0%, 100% { opacity: .3 } 50% { opacity: 1 } }
+/* 「AI 正在干活」提示条的样式：**2026-10-02 已随组件一起删除**。
+   它靠猜 DOM（找 aria-label 含「停止生成」的按钮 + 模糊类名 [class*=scrollBody]）判断状态，
+   dsh 改一次文案/类名就失效或误报 —— 说不准的提示比没有提示更糟。
+   详见 packages/platform-ui/lib/client.js 里那段删除说明。 */
 
 /* 徽标 */
 .pui-badge {

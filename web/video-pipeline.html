@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="/theme.css">
 <style>
   body{margin:0;background:var(--pui-bg);color:var(--pui-ink);font:15px/1.75 var(--pui-font)}
-  .wrap{max-width:960px;margin:0 auto;padding:0 20px 90px}
+  .wrap{max-width: var(--pui-w-read);margin:0 auto;padding:0 20px 90px}
   header{padding:34px 0 22px;border-bottom:1px solid var(--pui-line)}
   header h1{margin:0 0 8px;font-size:23px;font-weight:600}
   header p{margin:0;color:var(--pui-ink-2)}
@@ -95,14 +95,12 @@
     section h2{font-size:16.5px}
   }
 </style>
+<link rel="stylesheet" href="/nav.css">
 </head>
 <body>
 <div class="wrap">
 
-<header>
-  <h1>演示视频流水线 · 原理</h1>
-  <p>四段真录屏 + 一份 spec → 一个带字幕、假光标、配乐的成片。这一页用演示讲清每一步<b>为什么这么设计</b>。</p>
-</header>
+  <div id="siteNav"></div>
 <div class="card" style="margin:6px 0 4px;border-color:var(--pui-line-strong)">
   <b style="font-size:15px">这玩意儿到底在干嘛？（大白话）</b>
   <p style="margin:8px 0 0;color:var(--pui-ink-2)">
@@ -394,5 +392,6 @@ $("#playSpeed").onclick = () => {
 $("#playCrop").onclick = () => { $("#frame").classList.toggle("cut"); $("#playCrop").textContent = $("#frame").classList.contains("cut") ? "还原" : "裁剪"; };
 $("#playFade").onclick = () => { $("#fade").classList.toggle("join"); $("#playFade").textContent = $("#fade").classList.contains("join") ? "拆开" : "拼接"; };
 </script>
+<script src="/nav.js"></script>
 </body>
 </html>
