@@ -6,7 +6,7 @@
 <title>设计系统是干嘛用的 · 零基础 AI 学习平台</title>
 <link rel="stylesheet" href="/theme.css">
 <style>
-  body { margin: 0; background: var(--pui-bg); color: var(--pui-ink);
+  body { margin: 0; background-color: var(--pui-bg); color: var(--pui-ink);
          font: 15px/1.85 var(--pui-font); }
   .wrap { max-width: 980px; margin: 0 auto; padding: 28px 20px 72px; }
   h1 { font-size: 24px; margin: 0 0 6px; }
@@ -40,6 +40,17 @@
   .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 14px 0; }
   .demo-row { display: flex; flex-direction: column; gap: 6px; }
   .demo-row .pui-row { cursor: default; }
+  .fx-show { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .glass-stage { position: relative; height: 108px; margin: 14px 0 4px; border-radius: var(--pui-r-md);
+                 overflow: hidden; background: var(--pui-bg-raised); border: 1px solid var(--pui-line); }
+  .glass-stage .dot { position: absolute; width: 104px; height: 104px; border-radius: 50%; }
+  .glass-card { position: absolute; left: 16px; right: 16px; top: 24px; bottom: 24px;
+                display: flex; align-items: center; padding: 0 14px; font-size: 12.5px; }
+  /* ⚠️ 这里用 background-color 不是 background —— 简写会把氛围光的 background-image 盖掉 */
+  .ambient-demo { margin-top: 12px; border: 1px solid var(--pui-line); border-radius: var(--pui-r-md);
+                  padding: 24px 16px; font-size: 12.5px; color: var(--pui-ink-2);
+                  background-color: var(--pui-bg); }
+  .grad-title { font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
   .hardcard { background: #151b26; color: #e8eef8; border: 1px solid #26304a; border-radius: 10px;
               padding: 12px 13px; font-size: 12.5px; margin: 6px 0; }
   .hardpill { background: rgba(91,140,255,.12); border: 1px solid rgba(91,140,255,.55); color: #e8eef8;
@@ -50,7 +61,7 @@
 </style>
 <link rel="stylesheet" href="/nav.css">
 </head>
-<body>
+<body class="pui-grad-ambient">
 <div id="siteNav" class="navwrap"></div>
 <div class="wrap">
 
@@ -60,7 +71,8 @@
 
   <div class="toolbar">
     <button class="pui-btn pui-btn--primary" id="toggle">切换亮 / 暗</button>
-    <button class="pui-btn" id="accent">换个主色</button>
+    <button class="pui-btn pui-fx-press" id="accent">换个主色</button>
+    <button class="pui-btn pui-fx-press" id="toGrad">↓ 跳到渐变 / 动效</button>
     <span class="note">点一下看：改的是一个变量，变的是整页所有东西。</span>
   </div>
 
@@ -104,7 +116,7 @@
   <h3>间距 / 圆角 / 字阶（只有这几档，别随手写 13px）</h3>
   <div class="panel" style="display:flex;gap:22px;flex-wrap:wrap">
     <div><b>间距 8px 栅格</b><div class="note">--pui-sp-1 4 · -2 8 · -3 12 · -4 16 · -5 24</div></div>
-    <div><b>圆角三档</b><div class="note">--pui-r-sm 8 · -md 10 · -lg 14</div></div>
+    <div><b>圆角四档</b><div class="note">--pui-r-sm 10 · -md 14 · -lg 20 · -pill 980</div></div>
     <div><b>字阶五档</b><div class="note">caption 11 · sm 12.5 · md 13.5 · lg 15 · xl 18</div></div>
   </div>
 
@@ -131,23 +143,79 @@
     所以工作台和平台页面看起来是一套东西，不是我手调出来的，是<b>结构上就不可能不一致</b>。</p>
   </div>
 
-  <h2>5. 怎么用（就三行）</h2>
+  <h2>5. 动效层：Apple 风格的全部家当</h2>
+  <p class="note">Apple 官网看着"酷炫"，其实只有三招：<b>大画面</b> + <b>慢而准的缓动</b> + <b>毛玻璃层次</b>。
+  没有粒子、没有闪烁、没有霓虹。下面这几个就是全部 —— <b>想用就加 class，不用自己写动画</b>。</p>
+  <div class="panel">
+    <div class="fx-show">
+      <button class="pui-card is-click pui-fx-lift pui-fx-press" style="max-width:240px">
+        <b class="pui-idea">悬停我</b><span class="pui-idea-sub">pui-fx-lift · 上浮 3px / 320ms</span>
+      </button>
+      <button class="pui-btn pui-btn--primary pui-fx-press">按我 · pui-fx-press</button>
+      <span class="pui-badge pui-fx-glow" id="glowBadge">完成 · pui-fx-glow</span>
+    </div>
+    <div class="glass-stage">
+      <span class="dot" style="left:-18px;top:-26px;background:var(--pui-accent)"></span>
+      <span class="dot" style="left:118px;top:6px;background:var(--pui-purple)"></span>
+      <span class="dot" style="left:246px;top:-34px;background:var(--pui-ok)"></span>
+      <span class="dot" style="left:372px;top:10px;background:var(--pui-warn)"></span>
+      <div class="pui-fx-glass glass-card">毛玻璃 · pui-fx-glass —— 盖在彩色块上才看得出：背后的颜色被模糊并提了饱和</div>
+    </div>
+    <div class="fx-show" style="margin-top:12px">
+      <div class="pui-fx-shimmer" style="width:240px;height:52px"></div>
+      <span class="note">骨架屏 pui-fx-shimmer —— 加载态用它，比转圈好看，纯 CSS 不用 JS</span>
+    </div>
+
+    <h3 id="gradSection" style="margin-top:20px">渐变：也是 token，不许在页面里自己写</h3>
+    <p class="note">纯色确实"平"。但渐变是最容易毁掉设计系统的东西 —— 所以一样收成 token，全站只有这五档。</p>
+    <div class="fx-show">
+      <div class="pui-card pui-grad-surface" style="min-width:210px">
+        <b class="pui-idea">体积感渐变</b><span class="pui-idea-sub">pui-grad-surface · 还带顶部 1px 高光</span>
+      </div>
+      <div class="pui-card" style="min-width:210px">
+        <b class="pui-idea">对照：纯色</b><span class="pui-idea-sub">没加渐变，明显更"平"</span>
+      </div>
+    </div>
+    <div class="fx-show" style="margin-top:10px">
+      <button class="pui-btn pui-btn--primary pui-grad-accent pui-fx-press">渐变按钮</button>
+      <span class="pui-badge pui-grad-accent" style="color:var(--pui-on-accent)">渐变徽标</span>
+      <button class="pui-btn pui-grad-ok pui-fx-press" style="color:var(--pui-on-accent);border-color:transparent">成功渐变</button>
+      <span class="pui-grad-text grad-title">渐变标题文字</span>
+    </div>
+    <div class="ambient-demo pui-grad-ambient">氛围光 pui-grad-ambient —— 页面角落的极淡光晕。
+      <b>这一页整页的背景就是它</b>（左上角偏蓝、右上角偏紫），你看整页是不是不发闷了。</div>
+    <p class="note" style="margin-top:12px">⚠️ 分寸：大面积只用「体积感 + 氛围光」这两档；
+      高饱和渐变只给按钮 / 徽标 / 标题 / 进度条 —— 整屏铺高饱和渐变会又廉价又抢内容。
+      还有一条：深色渐变<b>跨度必须小</b>，跨太大会出现一条条「色带」。</p>
+    <div class="fx-show" style="margin-top:14px" id="fxIn">
+      <div class="pui-card pui-fx-in" style="--pui-delay:0ms;min-width:120px">第 1 张</div>
+      <div class="pui-card pui-fx-in" style="--pui-delay:80ms;min-width:120px">第 2 张</div>
+      <div class="pui-card pui-fx-in" style="--pui-delay:160ms;min-width:120px">第 3 张</div>
+      <button class="pui-btn" id="fxReplay">重播入场</button>
+    </div>
+    <p class="note" style="margin-top:12px">错开进场只加一行 <code>style="--pui-delay:80ms"</code>，不用写 JS。
+    系统开了「减弱动态效果」时，<b>上面这些全部自动不动</b>（theme.css 末尾有兜底）。</p>
+  </div>
+
+  <h2>6. 怎么用（就三行）</h2>
 <pre>&lt;link rel="stylesheet" href="/theme.css"&gt;
 
 &lt;div class="pui-card is-click"&gt;...&lt;/div&gt;
 &lt;button class="pui-btn pui-btn--primary"&gt;下一步&lt;/button&gt;</pre>
   <p class="note">要新颜色就先在 <code>theme.css</code> 加一个 token，再在组件里用 —— 不许在组件里直接写 <code>#5b8cff</code>。</p>
 
-  <h2>6. 五条规矩</h2>
+  <h2>7. 六条规矩</h2>
   <ol>
     <li>组件里不许出现写死的颜色（<code>#xxx</code> / <code>rgba(...)</code>）。要新颜色 → 先去 <code>theme.css</code> 加 token。</li>
     <li>不许跳过 <code>--pui-*</code> 直接用 <code>--dsw-*</code>（只有 <code>theme.css</code> 自己可以）。</li>
     <li>借来的规则要注明出处（比如 <code>.pui-row</code> 抄的是 dsh 的 <span class="kbd">panelRow</span>），它升级后好对照。</li>
     <li>尺寸只用那几档：间距 5 档、圆角 3 档、字阶 5 档。</li>
     <li>改 token = 改全站。<b>改完两边都要看</b>（平台页面 + dsh 工作台），只验一边不算验。</li>
+    <li>动效只能用 <code>.pui-fx-*</code>，且<b>只动 transform / opacity</b>、颜色一律 <code>var(--pui-*)</code>。
+        自己写 <code>@keyframes</code> 之前先问一句：现有这六个是不是已经够了。</li>
   </ol>
 
-  <h2>7. 它顺手解决了什么</h2>
+  <h2>8. 它顺手解决了什么</h2>
   <ul>
     <li><b>不用再"手调一致"</b>：颜色只有一处，改一次全站跟着变。</li>
     <li><b>换皮不用改组件</b>：亮/暗只是 token 的两套值（点上面那个按钮看）。</li>
@@ -189,6 +257,20 @@ document.getElementById("accent").onclick = function () {
   ai = (ai + 1) % accents.length;
   root.style.setProperty("--pui-accent-fill", accents[ai]);
   root.style.setProperty("--pui-accent", accents[ai]);
+};
+
+// 跳到渐变演示（渐变在页面中段，手动找容易漏）
+document.getElementById("toGrad").onclick = function () {
+  document.getElementById("gradSection").scrollIntoView({ behavior: "smooth", block: "center" });
+};
+
+// 动效演示：重播入场 + 重播光晕（去掉 class → 强制回流 → 加回来，动画就重播）
+document.getElementById("fxReplay").onclick = function () {
+  document.querySelectorAll("#fxIn .pui-fx-in").forEach(function (el) {
+    el.classList.remove("pui-fx-in"); void el.offsetWidth; el.classList.add("pui-fx-in");
+  });
+  var g = document.getElementById("glowBadge");
+  g.classList.remove("pui-fx-glow"); void g.offsetWidth; g.classList.add("pui-fx-glow");
 };
 
 // 色板直接从 theme.css 算出来的值渲染，避免"文档写一套、代码另一套"
