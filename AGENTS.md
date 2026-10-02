@@ -88,15 +88,19 @@ export PATH="$PWD/.tools/node_modules/.bin:$PATH"   # 每次开新 shell 都要�
 **新建页面从 `web/_template.html` 复制**，不要从别的旧页面复制 —— 旧页面都是在手抄那十行启动代码。
 模板里已经引好了 `web/theme.css`（设计系统）+ `web/base.css`（页面启动样式），head 里的两个 link 别删。
 
-设计系统**四层，不许跳层**：
-`--dsw-*`（dsh 的，只读）→ `--pui-*` → `.pui-*` → `.pui-fx-*` / `.pui-grad-*`。
+设计系统**五层，不许跳层**：
+`--dsw-*`（dsh 的，只读）→ `--pui-*` → `.pui-*` → `.pui-fx-*` / `.pui-grad-*` → **交互层（自动）**。
 
 | 要什么 | 用什么 | **不许** |
 |---|---|---|
 | 颜色 / 间距 / 圆角 / 字阶 | `var(--pui-*)` | 硬编码 `#xxx` |
 | 卡片 · 按钮 · 行 · 徽标 | `.pui-card` `.pui-btn` `.pui-row` `.pui-badge` | 再写一遍 `.card{...}` |
-| 悬停 · 按压 · 入场 · 骨架屏 · 毛玻璃 · 光晕 | `.pui-fx-*` | 手写 `@keyframes` |
+| **基本手感**（hover 提亮 / 按钮按压 / 链接过渡 / 输入框聚焦） | **自动生效，什么都不用写** | 自己写 `transition` / `:active{transform}` |
+| 表演型效果（错峰入场 · 骨架屏 · 毛玻璃 · 光晕） | `.pui-fx-*` | 手写 `@keyframes` |
 | 体积感 · 主色渐变 · 文字渐变 · 氛围光 | `.pui-grad-*` | 手写 `linear-gradient(#xx,#yy)` |
+
+第 4 行（自动层）在 `theme.css` 里写成 `body:has(#siteNav) .card` 这种形式，**25 个页面零改动就全站生效**。
+它的规矩：`transition` 里出现新的选择器，必须同步加到文件末尾 `prefers-reduced-motion` 那段，否则"关闭动效"只关一半。
 
 **验收：新建页面内联 CSS ≤ 20 行**（现在最高的 `about.html` 是 158 行；样板页本体是 **0 行**）。
 
