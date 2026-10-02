@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>开发中心 · 项目</title>
+<style>
+  /* 颜色都在 web/theme.css 的设计令牌里 */
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--pui-bg);color:var(--pui-ink);line-height:1.7;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  a{color:var(--pui-accent)}
+  .shell{max-width: var(--pui-w-wide);margin:0 auto;padding:0 20px 80px}
+  header{display:flex;align-items:center;gap:14px;padding:18px 0;border-bottom:1px solid var(--pui-line);margin-bottom:26px}
+  .brand{font-size:13.5px;letter-spacing:.1em;color:var(--pui-ink-3)}
+  .brand b{color:var(--pui-ink);font-weight:500}
+  header .sp{flex:1}
+  .lnk{font-size:13.5px;color:var(--pui-ink-3);text-decoration:none;background:none;border:0;cursor:pointer;font-family:inherit}
+  .lnk:hover{color:var(--pui-ink)}
+  h1{font-size:26px;font-weight:300;margin:0 0 6px}
+  h1 b{font-weight:600}
+  .lede{color:var(--pui-ink-3);font-size:14px;margin:0 0 4px}
+  .sec-t{font-size:12px;letter-spacing:.16em;color:var(--pui-caption);text-transform:uppercase;margin:34px 0 12px}
+  .card{background:var(--pui-card);border:1px solid var(--pui-line);border-radius:14px;padding:16px 18px}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  input,select{font:inherit;font-size:14px;padding:8px 12px;border-radius:10px;border:1px solid var(--pui-line-strong);
+    background:var(--pui-bg-raised);color:var(--pui-ink)}
+  input#rname{width:220px} input#rdesc{flex:1;min-width:200px}
+  .btn{font:inherit;font-size:14px;padding:8px 16px;border-radius:10px;border:1px solid var(--pui-accent);
+    background:var(--pui-accent);color:#fff;cursor:pointer}
+  .btn:disabled{opacity:.6;cursor:default}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
+  .ch{display:block;background:var(--pui-card);border:1px solid var(--pui-line);border-radius:14px;padding:14px 16px;text-decoration:none;color:inherit}
+  .ch:hover{border-color:var(--pui-accent)}
+  .ch .t{display:flex;align-items:center;gap:8px;font-size:15.5px;font-weight:600}
+  .tag{font-size:11.5px;border:1px solid var(--pui-line-strong);border-radius:999px;padding:0 8px;color:var(--pui-ink-3)}
+  .tag.pub{border-color:var(--pui-ok);color:var(--pui-ok)}
+  .ch .d{font-size:13px;color:var(--pui-ink-2);margin:6px 0 8px;min-height:20px}
+  .ch .s{font-size:12.5px;color:var(--pui-caption)}
+  .mnote{font-size:12.5px;color:var(--pui-caption);margin-top:10px}
+  .empty{font-size:13.5px;color:var(--pui-ink-3);padding:10px 2px}
+  @media (max-width:700px){ h1{font-size:21px} .shell{padding:0 12px 60px} input#rname{width:100%} }
+</style>
+<link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/nav.css">
+</head>
+<body>
+<div class="shell">
+  <div id="siteNav"></div>
+
+  <h1>把东西存在一起，<b>别互相盖掉</b></h1>
+  <p class="lede">一个项目一块地方：谁改了什么看得见，改完先过目再合进主线。每个项目有组长，组长邀请的组员才能一起开发。</p>
+
+  <div class="sec-t">新建项目</div>
+  <div class="card">
+    <div class="row">
+      <input id="rname" placeholder="项目名（比如 贪吃蛇）" maxlength="40">
+      <input id="rdesc" placeholder="一句话说明（可选）" maxlength="90">
+      <select id="rvis">
+        <option value="private">私有（只有我和成员）</option>
+        <option value="public">公开（登录的同学都能看）</option>
+      </select>
+      <button id="create" class="btn">建立项目</button>
+    </div>
+    <div id="createMsg" class="mnote"></div>
+  </div>
+
+  <div class="sec-t">我的 / 公开的项目</div>
+  <div class="grid" id="repos"><div class="empty">正在读…</div></div>
+</div>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function ago(t) {
+    if (!t) return '还没推过';
+    var s = Math.floor((Date.now() - t) / 1000);
+    if (s < 60) return s + ' 秒前';
+    if (s < 3600) return Math.floor(s / 60) + ' 分钟前';
+    if (s < 86400) return Math.floor(s / 3600) + ' 小时前';
+    return Math.floor(s / 86400) + ' 天前';
+  }
+  function load() {
+    fetch('/api/repos', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      if (!j) { $('repos').innerHTML = '<div class="empty">读不到（可能没登录），刷新试试。</div>'; return; }
+      if (!j.repos.length) { $('repos').innerHTML = '<div class="empty">还没有项目。上面建一个，然后在工作台里让 AI 把项目推上来。</div>'; return; }
+      $('repos').innerHTML = j.repos.map(function (r) {
+        return '<a class="ch" href="/repo.html?id=' + encodeURIComponent(r.id) + '">' +
+          '<div class="t">' + esc(r.name) +
+            '<span class="tag' + (r.visibility === 'public' ? ' pub' : '') + '">' + (r.visibility === 'public' ? '公开' : '私有') + '</span>' +
+            (r.isMine ? '<span class="tag">我的</span>' : '<span class="tag">' + esc(r.owner) + '</span>') + '</div>' +
+          '<div class="d">' + esc(r.desc || '（没有说明）') + '</div>' +
+          '<div class="s">' + esc(r.id) + ' · 最近推送 ' + ago(r.lastPushAt) + '</div></a>';
+      }).join('');
+    }).catch(function () { $('repos').innerHTML = '<div class="empty">读不到，刷新试试。</div>'; });
+  }
+  $('create').onclick = function () {
+    var name = $('rname').value.trim();
+    if (!name) { $('createMsg').textContent = '先给项目起个名字。'; return; }
+    var b = $('create'); b.disabled = true; b.textContent = '建立中…';
+    fetch('/api/repos', { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ name: name, desc: $('rdesc').value, visibility: $('rvis').value }) })
+      .then(function (r) { return r.json().then(function (x) { return { ok: r.ok, x: x }; }); })
+      .then(function (res) {
+        b.disabled = false; b.textContent = '建立项目';
+        if (!res.ok) { $('createMsg').textContent = '❌ ' + ((res.x && res.x.error) || '建仓失败'); return; }
+        $('createMsg').textContent = '✅ 建好了：' + res.x.repo.name + '（' + res.x.repo.id + '）';
+        $('rname').value = ''; $('rdesc').value = '';
+        load();
+      })
+      .catch(function () { b.disabled = false; b.textContent = '建立项目'; $('createMsg').textContent = '❌ 网络错误'; });
+  };
+  load();
+})();
+</script>
+<script src="/nav.js"></script>
+</body>
+</html>

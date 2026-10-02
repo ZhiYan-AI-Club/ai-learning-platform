@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>项目 · 开发中心</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--pui-bg);color:var(--pui-ink);line-height:1.7;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  a{color:var(--pui-accent)}
+  .shell{max-width: var(--pui-w-wide);margin:0 auto;padding:0 20px 80px}
+  header{display:flex;align-items:center;gap:14px;padding:18px 0;border-bottom:1px solid var(--pui-line);margin-bottom:22px}
+  .brand{font-size:13.5px;letter-spacing:.1em;color:var(--pui-ink-3)}
+  .brand b{color:var(--pui-ink);font-weight:500}
+  header .sp{flex:1}
+  .lnk{font-size:13.5px;color:var(--pui-ink-3);text-decoration:none;background:none;border:0;cursor:pointer;font-family:inherit}
+  .lnk:hover{color:var(--pui-ink)}
+  h1{font-size:24px;font-weight:400;margin:0 0 4px}
+  h1 b{font-weight:600}
+  .tag{font-size:11.5px;border:1px solid var(--pui-line-strong);border-radius:999px;padding:1px 9px;color:var(--pui-ink-3);margin-left:8px}
+  .tag.pub{border-color:var(--pui-ok);color:var(--pui-ok)}
+  .lede{color:var(--pui-ink-3);font-size:13.5px;margin:0 0 16px}
+  .card{background:var(--pui-card);border:1px solid var(--pui-line);border-radius:14px;padding:14px 16px}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .sec-t{font-size:12px;letter-spacing:.16em;color:var(--pui-caption);text-transform:uppercase;margin:26px 0 10px}
+  select,input,button{font:inherit}
+  select{font-size:13.5px;padding:6px 10px;border-radius:9px;border:1px solid var(--pui-line-strong);background:var(--pui-bg-raised);color:var(--pui-ink)}
+  .clone{flex:1;min-width:240px;font-family:ui-monospace,Menlo,monospace;font-size:12.5px;padding:7px 11px;border-radius:9px;
+    border:1px solid var(--pui-line);background:var(--pui-bg-raised);color:var(--pui-ink-2)}
+  .btn{font-size:13px;padding:6px 13px;border-radius:9px;border:1px solid var(--pui-line-strong);background:var(--pui-card);color:var(--pui-ink-2);cursor:pointer}
+  .btn:hover{color:var(--pui-ink);border-color:var(--pui-accent)}
+  .btn.primary{border-color:var(--pui-accent);background:var(--pui-accent);color:#fff}
+  .tabs{display:flex;gap:6px;margin:22px 0 12px;border-bottom:1px solid var(--pui-line)}
+  .tab{font:inherit;font-size:14px;padding:7px 12px;border:0;background:none;color:var(--pui-ink-3);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+  .tab.on{color:var(--pui-ink);border-bottom-color:var(--pui-accent)}
+  table{width:100%;border-collapse:collapse}
+  td,th{text-align:left;padding:8px 10px;border-bottom:1px solid var(--pui-line);font-size:13.5px}
+  tr:last-child td{border-bottom:0}
+  .path{font-family:ui-monospace,Menlo,monospace;font-size:12.5px;color:var(--pui-ink-3);margin-bottom:8px;word-break:break-all}
+  .path a{color:var(--pui-accent);text-decoration:none}
+  .entry{display:flex;align-items:center;gap:10px;padding:7px 10px;border-bottom:1px solid var(--pui-line);cursor:pointer;font-size:14px}
+  .entry:last-child{border-bottom:0}
+  .entry:hover{background:var(--pui-bg-raised)}
+  .entry .ico{width:18px;text-align:center;flex:0 0 auto}
+  .entry .sz{margin-left:auto;color:var(--pui-caption);font-size:12px}
+  pre{background:var(--pui-code);border:1px solid var(--pui-line);border-radius:10px;padding:12px 14px;overflow:auto;
+    font-family:ui-monospace,Menlo,monospace;font-size:12.5px;color:var(--pui-ink-2);max-height:70vh}
+  .md{font-size:15px;line-height:1.85}
+  .md h1,.md h2,.md h3{margin:1.2em 0 .5em}
+  .md code{background:var(--pui-code);border:1px solid var(--pui-line);border-radius:5px;padding:1px 5px;font-size:13.5px}
+  .md pre code{border:0;background:transparent;padding:0}
+  .mnote{font-size:12.5px;color:var(--pui-caption);margin-top:8px}
+  .empty{color:var(--pui-ink-3);font-size:13.5px;padding:10px 2px}
+  @media (max-width:700px){ h1{font-size:20px} .shell{padding:0 12px 60px} }
+</style>
+<link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/nav.css">
+</head>
+<body>
+<div class="shell">
+  <div id="siteNav"></div>
+
+  <h1 id="name">项目</h1>
+  <p class="lede" id="desc"></p>
+
+  <div class="card">
+    <div class="row">
+      <label class="mnote" style="margin:0">分支</label>
+      <select id="branch"></select>
+      <input class="clone" id="cloneUrl" readonly value="">
+      <button class="btn" id="copy">复制克隆地址</button>
+    </div>
+    <div class="mnote">在工作台里让 AI 执行 <code>git clone &lt;地址&gt;</code> 就能开始改（平台钥匙会自动带上，不用手输密码）。</div>
+  </div>
+
+  <div class="tabs">
+    <button class="tab on" data-tab="files">文件</button>
+    <button class="tab" data-tab="commits">提交</button>
+    <button class="tab" data-tab="readme">说明</button>
+    <button class="tab" data-tab="contrib">功能图</button>
+    <button class="tab" data-tab="members">组员</button>
+  </div>
+  <div id="view"><div class="empty">正在读…</div></div>
+</div>
+
+<script src="/vendor/marked.umd.js"></script>
+<script src="/vendor/purify.min.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function fmt(t) { return t ? new Date(t).toLocaleString('zh-CN', { hour12: false }) : '—'; }
+  var ID = new URLSearchParams(location.search).get('id') || '';
+  var REF = 'main', README = null, META = null, PATH = '';
+
+  function md(text) {
+    try { return DOMPurify.sanitize(marked.parse(String(text || ''))); } catch (e) { return '<pre>' + esc(text) + '</pre>'; }
+  }
+  function setTab(t) {
+    document.querySelectorAll('.tab').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === t); });
+    if (t === 'files') showTree();
+    else if (t === 'commits') showCommits();
+    else if (t === 'contrib') showContrib();
+    else if (t === 'members') showMembers();
+    else showReadme();
+  }
+  document.querySelectorAll('.tab').forEach(function (b) { b.onclick = function () { setTab(b.dataset.tab); }; });
+
+  function showTree() {
+    $('view').innerHTML = '<div class="empty">正在读文件…</div>';
+    fetch('/api/repos/' + ID + '/tree?ref=' + encodeURIComponent(REF) + '&path=' + encodeURIComponent(PATH), { cache: 'no-store' })
+      .then(function (r) { return r.json(); }).then(function (j) {
+        if (j.error) { $('view').innerHTML = '<div class="empty">' + esc(j.error) + '</div>'; return; }
+        var crumbs = '<div class="path"><a href="#" data-dir="">' + esc(META ? META.repo.name : ID) + '</a>' +
+          PATH.split('/').filter(Boolean).map(function (seg, i, arr) {
+            var p = arr.slice(0, i + 1).join('/');
+            return ' / <a href="#" data-dir="' + esc(p) + '">' + esc(seg) + '</a>';
+          }).join('') + '</div>';
+        var list = j.entries.length ? j.entries.map(function (e) {
+          var full = (PATH ? PATH + '/' : '') + e.name;
+          return '<div class="entry" data-' + (e.type === 'tree' ? 'dir' : 'file') + '="' + esc(full) + '">' +
+            '<span class="ico">' + (e.type === 'tree' ? '📁' : '📄') + '</span><span>' + esc(e.name) + '</span></div>';
+        }).join('') : '<div class="empty">这个文件夹是空的。</div>';
+        $('view').innerHTML = crumbs + '<div class="card" style="padding:6px 8px">' + list + '</div>';
+        $('view').querySelectorAll('[data-dir]').forEach(function (el) {
+          el.onclick = function (ev) { ev.preventDefault(); PATH = el.getAttribute('data-dir'); showTree(); };
+        });
+        $('view').querySelectorAll('[data-file]').forEach(function (el) {
+          el.onclick = function () { showBlob(el.getAttribute('data-file')); };
+        });
+      }).catch(function () { $('view').innerHTML = '<div class="empty">读不到文件。</div>'; });
+  }
+  function showBlob(file) {
+    $('view').innerHTML = '<div class="empty">正在读 ' + esc(file) + '…</div>';
+    fetch('/api/repos/' + ID + '/blob?ref=' + encodeURIComponent(REF) + '&path=' + encodeURIComponent(file), { cache: 'no-store' })
+      .then(function (r) { return r.json(); }).then(function (j) {
+        if (j.error) { $('view').innerHTML = '<div class="empty">' + esc(j.error) + '</div>'; return; }
+        var back = '<div class="path"><a href="#" id="backTree">← 回文件列表</a> · ' + esc(j.path) + ' · ' + Math.round(j.size / 1024) + ' KB</div>';
+        var body = j.binary ? '<div class="empty">这是二进制文件，网页里不显示。</div>'
+          : (/\.(md|markdown)$/i.test(j.path) ? '<div class="md">' + md(j.text) + '</div>'
+            : '<pre>' + esc(j.text) + '</pre>');
+        $('view').innerHTML = back + '<div class="card" style="padding:12px 14px">' + body + '</div>';
+        var bt = $('backTree'); if (bt) bt.onclick = function (ev) { ev.preventDefault(); showTree(); };
+      }).catch(function () { $('view').innerHTML = '<div class="empty">读不到文件。</div>'; });
+  }
+  function showCommits() {
+    $('view').innerHTML = '<div class="empty">正在读提交…</div>';
+    fetch('/api/repos/' + ID + '/commits?ref=' + encodeURIComponent(REF) + '&limit=40', { cache: 'no-store' })
+      .then(function (r) { return r.json(); }).then(function (j) {
+        if (j.error || !j.commits) { $('view').innerHTML = '<div class="empty">' + esc((j && j.error) || '还没有提交') + '</div>'; return; }
+        if (!j.commits.length) { $('view').innerHTML = '<div class="empty">还没有提交 —— 在工作台里让 AI 提交并推上来。</div>'; return; }
+        $('view').innerHTML = '<div class="card" style="padding:4px 10px"><table><tbody>' +
+          j.commits.map(function (c) {
+            return '<tr><td class="path" style="margin:0"><b style="color:var(--pui-ink)">' + esc(c.subject) + '</b><br>' +
+              esc(c.author) + ' · ' + fmt(c.at) + '</td><td style="text-align:right;color:var(--pui-caption)">' + esc(c.short) + '</td></tr>';
+          }).join('') + '</tbody></table></div>';
+      }).catch(function () { $('view').innerHTML = '<div class="empty">读不到提交。</div>'; });
+  }
+  function showReadme() {
+    if (!README) { $('view').innerHTML = '<div class="empty">这个项目还没有 README（可以在工作台里让 AI 写一个）。</div>'; return; }
+    $('view').innerHTML = '<div class="card" style="padding:16px 20px"><div class="md">' + md(README.text) + '</div></div>';
+  }
+
+  // ── 组员：每个项目一个组长；只有组长邀请、对方同意，才能一起开发 ──
+  function showMembers() {
+    $('view').innerHTML = '<div class="empty">正在读组员…</div>';
+    fetch('/api/repos/' + ID + '/members', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
+      if (j.error) { $('view').innerHTML = '<div class="empty">' + esc(j.error) + '</div>'; return; }
+      function roleName(r) { return r === 'owner' ? '组长' : r === 'admin' ? '管理员' : r === 'write' ? '组员' : '只读'; }
+      var rows = (j.members || []).map(function (m) {
+        return '<tr><td>' + esc(m.user) + (m.role === 'owner' ? ' 👑' : '') + '</td><td>' + roleName(m.role) + '</td>' +
+          '<td style="text-align:right">' + (j.canManage && m.role !== 'owner' ? '<button class="btn" data-rm="' + esc(m.user) + '">移出</button>' : '') + '</td></tr>';
+      }).join('');
+      var pending = (j.invites || []).length ? '<div class="sec-t" style="margin:18px 0 6px">等待对方同意</div><div class="card" style="padding:4px 10px"><table><tbody>' +
+        j.invites.map(function (i) { return '<tr><td>' + esc(i.user) + '</td><td style="color:var(--pui-caption)">' + esc(i.by) + ' 邀请 · ' + fmt(i.at) + '</td>' +
+          '<td style="text-align:right"><button class="btn" data-rm="' + esc(i.user) + '">撤回</button></td></tr>'; }).join('') + '</tbody></table></div>' : '';
+      var inviteBox = j.canManage ? '<div class="sec-t" style="margin:18px 0 6px">邀请组员（只有组长能邀请）</div>' +
+        '<div class="card"><div class="row"><input id="invUser" placeholder="对方的登录名（2~20 位字母数字）" style="flex:1;min-width:200px">' +
+        '<button class="btn primary" id="invBtn">发出邀请</button><span id="invMsg" class="mnote" style="margin:0"></span></div>' +
+        '<div class="mnote">对方会收到一条消息通知；同意后就能一起开发（拉取 / 提交 / 推送）。</div></div>' : '';
+      $('view').innerHTML = '<div class="card" style="padding:4px 10px"><table><tbody>' + rows + '</tbody></table></div>' + inviteBox + pending;
+      if ($('invBtn')) $('invBtn').onclick = function () { invite($('invUser').value.trim()); };
+      $('view').querySelectorAll('[data-rm]').forEach(function (b) {
+        b.onclick = function () { manage('/api/repos/' + ID + '/members/' + encodeURIComponent(b.getAttribute('data-rm')) + '/remove'); };
+      });
+    }).catch(function () { $('view').innerHTML = '<div class="empty">读不到组员。</div>'; });
+  }
+  function invite(name) {
+    if (!name) { if ($('invMsg')) $('invMsg').textContent = '填一下对方的登录名。'; return; }
+    if ($('invMsg')) $('invMsg').textContent = '发送中…';
+    fetch('/api/repos/' + ID + '/invites', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ user: name }) })
+      .then(function (r) { return r.json().then(function (x) { return { ok: r.ok, x: x }; }); })
+      .then(function (res) {
+        if (!res.ok) { if ($('invMsg')) $('invMsg').textContent = '❌ ' + ((res.x && res.x.error) || '邀请失败'); return; }
+        showMembers();
+      }).catch(function () { if ($('invMsg')) $('invMsg').textContent = '❌ 网络错误'; });
+  }
+  function manage(url) {
+    fetch(url, { method: 'POST' }).then(function (r) { return r.json().then(function (x) { return { ok: r.ok, x: x }; }); })
+      .then(function (res) {
+        if (!res.ok) { alert((res.x && res.x.error) || '操作失败'); return; }
+        showMembers();
+      }).catch(function () { alert('网络错误'); });
+  }
+
+  // ── 功能图：一份**可编辑的结构化数据**。AI 只提建议、人能改、归属按节点路径由 Git 现算 ──
+  let GRAPH = null, CONTRIB = null, CANEDIT = false, EDITING = false, EDIT_NODES = null;
+  function personColor(u) {
+    let h = 0; const s = String(u);
+    for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 360;
+    return 'hsl(' + h + ',62%,58%)';
+  }
+  function showContrib() {
+    $('view').innerHTML = '<div class="empty">正在读功能图…</div>';
+    fetch('/api/repos/' + ID + '/graph', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
+      if (j.error) { $('view').innerHTML = '<div class="empty">' + esc(j.error) + '</div>'; return; }
+      GRAPH = j.graph; CONTRIB = j.contrib; CANEDIT = j.canEdit; EDITING = false;
+      renderContrib();
+    }).catch(function () { $('view').innerHTML = '<div class="empty">读不到功能图。</div>'; });
+  }
+  function notesHtml() {
+    return '<div class="mnote">节点 = 功能（可以人工编辑，也可以让 AI 给建议）；连线 = 谁在这个功能上改过代码，越粗改得越多。<b>数字全部来自 Git，按节点的「对应文件/目录」精确算。</b></div>' +
+      '<div class="mnote" style="color:var(--pui-warn)">只给项目成员看，不做排名、不打分。</div>';
+  }
+  function renderContrib() {
+    const nodes = (GRAPH && GRAPH.nodes) || [];
+    const c = CONTRIB || { features: [], people: [] };
+    const head = '<div class="row" style="margin-bottom:12px">' +
+      '<span class="mnote" style="margin:0">' +
+      (nodes.length ? ('功能图 · ' + nodes.length + ' 个节点 · ' + (GRAPH.updatedBy ? ('最后 ' + esc(GRAPH.updatedBy) + ' · ') : '') + fmt(GRAPH.updatedAt))
+         : '还没有功能图') +
+      '</span><span style="flex:1"></span>' +
+      (CANEDIT ? '<button class="btn" id="editBtn">' + (EDITING ? '保存' : '编辑图') + '</button>' : '') +
+      (CANEDIT ? '<button class="btn primary" id="aiBtn">' + (nodes.length ? 'AI 更新建议' : 'AI 识别功能') + '</button>' : '') +
+      '</div><div id="sugg"></div>';
+    let body;
+    if (EDITING) body = editRows();
+    else if (nodes.length && c.features.length) body = drawGraph(c) + notesHtml();
+    else if (nodes.length) body = '<div class="empty">功能图有节点，但还没有提交落到这些路径上 —— 检查节点的「对应文件/目录」对不对。</div>';
+    else body = '<div class="empty">' + (CANEDIT ? '点「AI 识别功能」：AI 读项目文件和提交，先给出一份功能节点草稿，你可以随便改。' : '组长还没建功能图。') + '</div>';
+    $('view').innerHTML = head + body;
+    if ($('editBtn')) $('editBtn').onclick = function () { if (EDITING) { EDITING = false; saveManualGraph(); } else editStart(); };
+    if ($('aiBtn')) $('aiBtn').onclick = aiGraph;
+    if (EDITING) bindEdit();
+  }
+  function editStart() {
+    EDITING = true;
+    EDIT_NODES = ((GRAPH && GRAPH.nodes) || []).map(function (n) { return { id: n.id, name: n.name, desc: n.desc, paths: (n.paths || []).slice(), source: n.source }; });
+    renderContrib();
+  }
+  function editRows() {
+    const nodes = EDIT_NODES || [];
+    const rows = nodes.map(function (n, i) {
+      return '<div class="card" style="margin-bottom:8px" data-i="' + i + '"><div class="row">' +
+        '<input class="en" value="' + esc(n.name || '') + '" placeholder="功能名" style="width:180px">' +
+        '<input class="ep" value="' + esc((n.paths || []).join(', ')) + '" placeholder="对应文件或目录（逗号分隔）" style="flex:1;min-width:220px">' +
+        '<button class="btn del">删除</button>' +
+        '<span class="mnote" style="margin:0">' + (n.source === 'human' ? '人工' : 'AI') + '</span>' +
+        '</div>' + (n.desc ? '<div class="mnote">' + esc(n.desc) + '</div>' : '') + '</div>';
+    }).join('');
+    return rows + '<div class="row"><button class="btn" id="addNode">+ 加一个功能</button></div>' +
+      '<div class="mnote">保存后你改过的节点会标成「人工」，<b>以后 AI 更新不会覆盖它</b>。</div>';
+  }
+  function bindEdit() {
+    $('view').querySelectorAll('[data-i]').forEach(function (r) {
+      const i = Number(r.getAttribute('data-i'));
+      r.querySelector('.en').oninput = function () { EDIT_NODES[i].name = this.value; };
+      r.querySelector('.ep').oninput = function () { EDIT_NODES[i].paths = this.value.split(',').map(function (s) { return s.trim(); }).filter(Boolean); };
+      r.querySelector('.del').onclick = function () { EDIT_NODES.splice(i, 1); renderContrib(); };
+    });
+    if ($('addNode')) $('addNode').onclick = function () { EDIT_NODES.push({ id: '', name: '', paths: [] }); renderContrib(); };
+  }
+  function saveManualGraph() {
+    const nodes = (EDIT_NODES || []).filter(function (n) { return n.name && n.name.trim(); })
+      .map(function (n) { return { id: n.id, name: n.name.trim(), desc: n.desc || '', paths: (n.paths || []).filter(Boolean) }; });
+    fetch('/api/repos/' + ID + '/graph', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ nodes: nodes }) })
+      .then(function (r) { return r.json().then(function (x) { return { ok: r.ok, x: x }; }); })
+      .then(function (res) {
+        if (!res.ok) { alert((res.x && res.x.error) || '保存失败'); EDITING = true; renderContrib(); return; }
+        GRAPH = res.x.graph; CONTRIB = res.x.contrib; CANEDIT = res.x.canEdit; EDITING = false; renderContrib();
+      }).catch(function () { alert('网络错误'); });
+  }
+  function aiGraph() {
+    const b = $('aiBtn'); if (b) { b.disabled = true; b.textContent = 'AI 识别中…（几秒）'; }
+    fetch('/api/repos/' + ID + '/graph/ai', { method: 'POST' })
+      .then(function (r) { return r.json().then(function (x) { return { ok: r.ok, x: x }; }); })
+      .then(function (res) {
+        if (!res.ok) { alert((res.x && res.x.error) || '识别失败'); renderContrib(); return; }
+        GRAPH = res.x.graph; CONTRIB = res.x.contrib; CANEDIT = res.x.canEdit;
+        const s = res.x.suggestion;
+        renderContrib();
+        if (s && ((s.add || []).length || (s.update || []).length || (s.remove || []).length || s.error)) {
+          $('sugg').innerHTML = suggestionHtml(s);
+          if ($('applySug')) $('applySug').onclick = function () { applySuggestion(s); };
+          if ($('dropSug')) $('dropSug').onclick = function () { $('sugg').innerHTML = ''; };
+        }
+      })
+      .catch(function () { alert('网络错误'); renderContrib(); });
+  }
+  function suggestionHtml(s) {
+    const items = [];
+    (s.add || []).forEach(function (n) { items.push('<div class="mnote" style="margin:2px 0">＋ 新增 <b>' + esc(n.name) + '</b> <span style="color:var(--pui-caption)">' + esc((n.paths || []).join(', ')) + '</span></div>'); });
+    (s.update || []).forEach(function (n) { items.push('<div class="mnote" style="margin:2px 0">✎ 修改 <b>' + esc(n.name || n.id) + '</b> <span style="color:var(--pui-caption)">' + esc((n.paths || []).join(', ')) + '</span></div>'); });
+    (s.remove || []).forEach(function (id) { items.push('<div class="mnote" style="margin:2px 0">－ 删除 <b>' + esc(id) + '</b></div>'); });
+    return '<div class="card" style="border-color:var(--pui-accent);margin-bottom:12px">' +
+      '<div style="font-size:13.5px;font-weight:600">AI 建议的改动' + (s.error ? '（模型这次出错：' + esc(s.error) + '）' : '') + '</div>' +
+      (items.join('') || '<div class="mnote">这次没有建议改动。</div>') +
+      '<div class="row" style="margin-top:8px"><button class="btn primary" id="applySug">应用</button><button class="btn" id="dropSug">忽略</button>' +
+      '<span class="mnote" style="margin:0">人工改过的节点不会被覆盖</span></div></div>';
+  }
+  function applySuggestion(s) {
+    fetch('/api/repos/' + ID + '/graph/apply', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ patch: s }) })
+      .then(function (r) { return r.json().then(function (x) { return { ok: r.ok, x: x }; }); })
+      .then(function (res) {
+        if (!res.ok) { alert((res.x && res.x.error) || '应用失败'); return; }
+        GRAPH = res.x.graph; CONTRIB = res.x.contrib; CANEDIT = res.x.canEdit; renderContrib();
+      }).catch(function () { alert('网络错误'); });
+  }
+  function drawGraph(c) {
+    const feats = c.features || [], people = c.people || [];
+    const rowH = 58, top = 24, W = 820;
+    const H = Math.max(feats.length, people.length) * rowH + top * 2;
+    const fx = 250, px = W - 170;
+    const posF = {}, posP = {};
+    feats.forEach(function (f, i) { posF[f.id] = top + 26 + i * rowH; });
+    people.forEach(function (p, i) { posP[p.user] = top + 26 + i * rowH; });
+    let edges = '', nodes = '';
+    feats.forEach(function (f) {
+      (f.people || []).forEach(function (p) {
+        const y1 = posF[f.id], y2 = posP[p.user];
+        if (y1 == null || y2 == null) return;
+        const weight = p.add + p.del;
+        const mid = (fx + px) / 2;
+        edges += '<path d="M ' + fx + ' ' + y1 + ' C ' + mid + ' ' + y1 + ', ' + mid + ' ' + y2 + ', ' + px + ' ' + y2 + '"' +
+          ' stroke="' + personColor(p.user) + '" stroke-width="' + (1 + Math.min(9, weight / 25)).toFixed(1) + '" fill="none" opacity="0.45">' +
+          '<title>' + esc(f.name) + ' ← ' + esc(p.user) + '（' + weight + ' 行，' + p.commits + ' 次提交）</title></path>';
+      });
+    });
+    feats.forEach(function (f) {
+      const y = posF[f.id], col = f.main ? personColor(f.main) : 'var(--pui-ink-3)';
+      nodes += '<circle cx="' + (fx - 10) + '" cy="' + y + '" r="6" fill="' + col + '"></circle>' +
+        '<text x="' + (fx + 2) + '" y="' + (y + 4) + '" font-size="13.5" fill="var(--pui-ink)">' + esc(f.name) + '</text>' +
+        '<text x="' + (fx + 2) + '" y="' + (y + 19) + '" font-size="11" fill="var(--pui-caption)">' + f.commits + ' 次提交 · ' + (f.add + f.del) + ' 行</text>';
+    });
+    people.forEach(function (p) {
+      const y = posP[p.user];
+      nodes += '<circle cx="' + (px - 12) + '" cy="' + y + '" r="7" fill="' + personColor(p.user) + '"></circle>' +
+        '<text x="' + (px + 2) + '" y="' + (y + 4) + '" font-size="13" fill="var(--pui-ink)">' + esc(p.user) + '</text>' +
+        '<text x="' + (px + 2) + '" y="' + (y + 19) + '" font-size="11" fill="var(--pui-caption)">' + p.commits + ' 次 · ' + (p.add + p.del) + ' 行</text>';
+    });
+    return '<div style="overflow:auto"><svg viewBox="0 0 ' + W + ' ' + H + '" width="100%" style="max-width:' + W + 'px;min-width:540px">' +
+      '<text x="' + (fx + 2) + '" y="13" font-size="11.5" fill="var(--pui-caption)">功能</text>' +
+      '<text x="' + (px + 2) + '" y="13" font-size="11.5" fill="var(--pui-caption)">贡献者</text>' +
+      edges + nodes + '</svg></div>';
+  }
+
+  function start() {
+    fetch('/api/repos/' + ID, { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
+      if (j.error) { $('name').textContent = '找不到这个项目'; return; }
+      META = j; README = j.readme;
+      document.title = j.repo.name + ' · 开发中心';
+      $('name').innerHTML = esc(j.repo.name) + (j.repo.visibility === 'public' ? '<span class="tag pub">公开</span>' : '<span class="tag">私有</span>') + '<span class="tag">' + esc(j.repo.owner) + '</span>';
+      $('desc').textContent = j.repo.desc || '';
+      $('cloneUrl').value = j.cloneUrl;
+      REF = j.defaultBranch || 'main';
+      $('branch').innerHTML = (j.branches.length ? j.branches : [REF]).map(function (b) { return '<option>' + esc(b) + '</option>'; }).join('');
+      $('branch').onchange = function () { REF = this.value; PATH = ''; setTab('files'); };
+      if (j.empty) { $('view').innerHTML = '<div class="empty">空项目 —— 在工作台里 clone 一下、写点东西、推上来。</div>'; $('branch').style.display = 'none'; }
+      else showTree();
+    }).catch(function () { $('name').textContent = '读不到项目'; });
+  }
+  $('copy').onclick = function () {
+    var v = $('cloneUrl').value; if (!v) return;
+    (navigator.clipboard ? navigator.clipboard.writeText(v) : Promise.reject()).then(function () {
+      $('copy').textContent = '已复制'; setTimeout(function () { $('copy').textContent = '复制克隆地址'; }, 1500);
+    }).catch(function () { $('cloneUrl').select(); });
+  };
+  start();
+})();
+</script>
+<script src="/nav.js"></script>
+</body>
+</html>

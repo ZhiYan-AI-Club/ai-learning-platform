@@ -8,7 +8,7 @@
 <style>
   *{box-sizing:border-box}
   body{margin:0;background:var(--pui-bg);color:var(--pui-ink);line-height:1.7;font-family:var(--pui-font);-webkit-font-smoothing:antialiased}
-  .shell{max-width:980px;margin:0 auto;padding:0 24px 96px}
+  .shell{max-width: var(--pui-w-wide);margin:0 auto;padding:0 24px 96px}
   header{display:flex;align-items:center;gap:16px;padding:20px 0;border-bottom:1px solid var(--pui-line);margin-bottom:26px}
   .brand{font-size:14px;letter-spacing:.1em;color:var(--pui-ink-3)}
   .brand b{color:var(--pui-ink);font-weight:600}
@@ -24,6 +24,20 @@
   th{background:var(--pui-bg-raised);color:var(--pui-ink-3);font-weight:500;font-size:11.5px;letter-spacing:.06em;text-transform:uppercase}
   tr:last-child td{border-bottom:0}
   td.num{font-variant-numeric:tabular-nums;color:var(--pui-ink-2)}
+  /* ── 模块切换（tab）：和 /repo.html 用同一套观感，站点内看起来是一家的 ── */
+  .tabs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 18px;border-bottom:1px solid var(--pui-line)}
+  .tab{font:inherit;font-size:14px;padding:8px 13px;border:0;background:none;color:var(--pui-ink-3);cursor:pointer;
+    border-bottom:2px solid transparent;margin-bottom:-1px}
+  .tab:hover{color:var(--pui-ink)}
+  .tab.on{color:var(--pui-ink);border-bottom-color:var(--pui-accent)}
+  .tabpane{display:none}
+  .tabpane.on{display:block}
+  /* ── 概览的三张卡：一眼看出"要不要进去处理" ── */
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-bottom:14px}
+  .kpi{background:var(--pui-card);border:1px solid var(--pui-line);border-radius:var(--pui-r-md);padding:14px 16px}
+  .kpi .k{font-size:11.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--pui-caption)}
+  .kpi .v{font-size:26px;font-weight:600;margin:6px 0 2px;font-variant-numeric:tabular-nums}
+  .kpi .s{font-size:12.5px;color:var(--pui-ink-3)}
   .tag{display:inline-block;border-radius:99px;padding:1px 9px;font-size:11.5px;border:1px solid var(--pui-line-strong);color:var(--pui-ink-3)}
   .tag.on{border-color:var(--pui-ok);color:var(--pui-ok)}
   .tag.off{color:var(--pui-ink-3)}
@@ -45,18 +59,46 @@
     table{display:block;overflow-x:auto;white-space:nowrap}
   }
 </style>
+<link rel="stylesheet" href="/nav.css">
 </head>
 <body>
 <div class="shell">
-  <header>
-    <div class="brand">零基础 AI 学习平台 · <b>管理</b></div>
-    <div class="sp"></div>
-    <a class="lnk" href="/">返回首页</a>
-    <button class="lnk" id="refresh">刷新</button>
-  </header>
+  <div id="siteNav"></div>
 
   <p class="cap" id="cap">读取中…</p>
+  <p style="margin:-6px 0 10px"><button class="pui-btn" id="refresh" type="button">刷新</button></p>
 
+  <!-- ── 模块 1：概览 ─────────────────────────────────────────────
+       为什么管理页要分模块（2026-10-02 他说的："管理业务打包成一块一块，像真正的网站一样"）：
+       原来 9 块业务平铺在一条长竖条上，每天要干的（看谁在线 / 加额度 / 看反馈）和
+       一学期干几次的（发邀请码 / 建号 / 改密码）混在一起，扫一遍要滚半屏。 -->
+  <div class="tabs" id="tabs">
+    <button class="tab on" data-tab="overview">概览</button>
+    <button class="tab" data-tab="students">学生与工作台</button>
+    <button class="tab" data-tab="quota">模型与额度</button>
+    <button class="tab" data-tab="feedback">反馈</button>
+    <button class="tab" data-tab="plaza">项目广场</button>
+    <button class="tab" data-tab="accounts">账号与邀请码</button>
+  </div>
+
+  <div class="tabpane on" id="tab-overview">
+    <div class="cards">
+      <div class="kpi"><div class="k">工作台在跑</div><div class="v" id="kpiRun">—</div>
+        <div class="s" id="kpiRunSub">最多同时 4 台</div></div>
+      <div class="kpi"><div class="k">今天花了多少</div><div class="v" id="kpiCost">—</div>
+        <div class="s" id="kpiCostSub">稳定通道（免费通道不花钱）</div></div>
+      <div class="kpi"><div class="k">待处理反馈</div><div class="v" id="kpiFb">—</div>
+        <div class="s" id="kpiFbSub">点「反馈」那栏去看</div></div>
+    </div>
+    <div class="card">
+      <p class="cap" id="ovCap">读取中…</p>
+      <p class="cap">常用操作都在左边那几栏里：<b>学生与工作台</b>（谁在线、停掉、改角色）、
+        <b>模型与额度</b>（今天谁用了多少、给他加点额度）、<b>反馈</b>（同学报的 bug）。</p>
+    </div>
+  </div>
+
+  <!-- ── 模块 2：学生与工作台 ────────────────────────────────────── -->
+  <div class="tabpane" id="tab-students">
   <h2>谁在工作台里</h2>
   <div id="list"><div class="cap">读取中…</div></div>
 
@@ -76,14 +118,52 @@
     </div>
     <div id="statList"><div class="cap">读取中…</div></div>
   </div>
+  </div><!-- /模块：学生与工作台 -->
 
-  <h2>反馈</h2>
+  <!-- ── 模块 3：模型与额度 ─────────────────────────────────────── -->
+  <div class="tabpane" id="tab-quota">
+  <h2>今天谁用了多少（所有人的）</h2>
+  <div class="card">
+    <p class="cap" id="qCap">读取中…</p>
+    <p class="cap">每人每天有两份额度：<b>免费通道</b>（不花钱，用多少都不占额度）和<b>付费通道</b>（「强模型」，
+      花钱但更快更稳，用完自动降到免费，不会把活儿掐断）。这里是全平台实时用量 —— 页面每 15 秒自己刷新。</p>
+    <div class="row" style="margin:10px 0">
+      <button class="pui-btn" type="button" id="qRefresh">刷新</button>
+      <span class="cap" id="qDefault"></span>
+    </div>
+    <div id="qList"><div class="cap">读取中…</div></div>
+  </div>
+
+  <h2>给他加点额度</h2>
+  <div class="card">
+    <p class="cap">这里<b>只能往上加</b>，不能把谁的额度改低 —— 基础额度（默认 <b id="qBaseHint">—</b>）是固定的，
+      你加的是「<b>今天临时多给多少</b>」，加在基础额度上面。改完<b>立刻生效</b>，不用重启平台，也不影响正在用的人。</p>
+    <form class="row" id="qForm">
+      <div><label>给谁加</label><select id="qUser"></select></div>
+      <div><label>今天临时加多少 token</label><input id="qBonus" type="number" min="0" step="1000000" placeholder="例：20000000"></div>
+      <div><label>备注（可选）</label><input id="qNote" placeholder="例：在做项目，今天多给 2000 万"></div>
+      <button class="pui-btn pui-btn--primary" type="submit">加上去</button>
+      <button class="pui-btn" type="button" id="qClear">清掉今天的临时额度</button>
+      <button class="pui-btn" type="button" id="qUnlimited">改成不限</button>
+    </form>
+    <p class="cap" style="margin-top:8px">
+      <b>只能填正数</b>：填 0 或负数会被拒绝（要收回就用「清掉今天的临时额度」，那只会去掉你加的，
+      不会动他的基础额度）。常见量级参考：一个学生正常用一天约 <b>几百万</b> token；高强度跑一整天约 <b>一两千万</b>。
+    </p>
+    <div class="msg" id="qMsg"></div>
+  </div>
+  </div><!-- /模块：模型与额度 -->
+
+  <!-- ── 模块 4：反馈 ───────────────────────────────────────────── -->
+  <div class="tabpane" id="tab-feedback">
   <div class="card">
     <p class="cap" id="fbCap">读取中…</p>
     <div id="fbList"></div>
   </div>
+  </div><!-- /模块：反馈 -->
 
-  <h2>项目广场</h2>
+  <!-- ── 模块 5：项目广场 ───────────────────────────────────────── -->
+  <div class="tabpane" id="tab-plaza">
   <div class="card">
     <div id="sqStats" class="cap">读取中…</div>
     <div class="row" style="margin-top:10px">
@@ -92,7 +172,10 @@
     </div>
     <div id="sqList" style="margin-top:12px"></div>
   </div>
+  </div><!-- /模块：项目广场 -->
 
+  <!-- ── 模块 6：账号与邀请码（一学期干几次的事，放最后）───────────── -->
+  <div class="tabpane" id="tab-accounts">
   <h2>邀请码</h2>
   <div class="card">
     <p class="cap" id="invCap">读取中…</p>
@@ -127,6 +210,7 @@
     </form>
     <div class="msg" id="pwMsg"></div>
   </div>
+  </div><!-- /模块：账号与邀请码 -->
 </div>
 
 <script>
@@ -230,20 +314,216 @@ function renderStats() {
 $("#statSort").onchange = renderStats;
 $("#csvBtn").onclick = function () { location.href = "/api/admin/users-stats.csv"; };
 
-async function load() {
+/* ── 模块切换 ──────────────────────────────────────────────────────
+   为什么要"按模块加载"而不是"进页面全拉一遍"（他 2026-10-02 说的"分成一个一个模块去看"）：
+   管理页背后是 7 个接口，其中 users-stats 要遍历每个人的会话目录、quota 要读全平台台账 ——
+   一进页面全拉一遍，既慢又没必要。现在**切到哪块才拉哪块**，切过的不重复拉（要最新点「刷新」）。
+   LOAD 这张表是"模块 → 加载什么"的唯一出处，加模块时改这里，别在别处再写一遍判断。 */
+var LOAD = {
+  overview: function () { loadOverview(); },
+  students: function () { loadStudents(); },
+  quota: function () { loadQuota(); },
+  feedback: function () { loadFeedback(); },
+  plaza: function () { loadPlaza(); },
+  accounts: function () { loadAccounts(); },
+};
+var loaded = {};                     // 已经拉过的模块（切回来不重复拉）
+function showTab(id, force) {
+  if (!LOAD[id]) id = "overview";
+  document.querySelectorAll(".tab").forEach(function (b) { b.classList.toggle("on", b.dataset.tab === id); });
+  document.querySelectorAll(".tabpane").forEach(function (p) { p.classList.toggle("on", p.id === "tab-" + id); });
+  try { history.replaceState(null, "", "#" + id); } catch (e) { /* 打不开就算了，不影响用 */ }
+  if (force) loaded[id] = false;
+  if (!loaded[id]) { loaded[id] = true; return LOAD[id](); }   // 返回值是 Promise，自检要用
+  return Promise.resolve();
+}
+document.querySelectorAll(".tab").forEach(function (b) { b.onclick = function () { showTab(b.dataset.tab); }; });
+// 自检（.runtime/test-admin-modules.mjs）用它验证"点一个模块只加载它自己"；
+// 页面上没有任何地方依赖它，纯粹是测试入口。
+window.__showTabForTest = showTab;
+
+/* ── AI 额度：全平台实时用量 + 调别人的额度 ──
+   两个接口：GET /api/admin/quota（这张表）、POST 同一个路径（调额度）。
+   数字口径说明（写在这里免得下次又猜）：
+     · 免费/付费是**分开**数的 —— 免费通道不占额度，"这人的额度用了多少"只看付费那一列；
+     · 两边都只统计**成功**的请求（status 200），失败的重试不算"用了通道"；
+     · 排序按**付费 token**（额度的同一把尺子），用得多的排前面，免得看漏。 */
+var QBOARD = null;
+function fmtCost(v) { v = Number(v) || 0; return v === 0 ? "$0" : "$" + v.toFixed(v < 0.01 ? 5 : 3); }
+async function loadQuota() {
   try {
-    var r = await fetch("/api/admin/overview");
+    var r = await fetch("/api/admin/quota", { cache: "no-store" });
     var j = await r.json();
-    if (!r.ok) { $("#list").innerHTML = '<div class="cap">' + esc(j.error || "读取失败") + "</div>"; return; }
-    state.users = j.users;
-    $("#cap").innerHTML = "运行中 <b>" + j.runningCount + " / " + j.max + "</b> ｜ 闲置 <b>" + j.idleMinutes + "</b> 分钟自动回收" +
-      (j.subdomain ? " ｜ 工作台地址 <b>" + esc(j.subdomain) + "</b>" : "");
+    if (!r.ok) { $("#qList").innerHTML = '<div class="cap">' + esc(j.error || "读取失败") + "</div>"; return; }
+    QBOARD = j; renderQuota();
+  } catch (e) { $("#qList").innerHTML = '<div class="cap">读取失败：' + esc(e.message) + "</div>"; }
+}
+function renderQuota() {
+  var j = QBOARD; if (!j) return;
+  var t = j.totals;
+  $("#qCap").innerHTML = "今天（" + esc(j.day) + "）全平台 ｜ 免费通道 <b>" + t.freeRequests + "</b> 次 · <b>" +
+    fmtTokens(t.freeTokens) + "</b> token（不花钱）｜ 付费通道 <b>" + t.paidRequests + "</b> 次 · <b>" +
+    fmtTokens(t.paidTokens) + "</b> token · 约 <b>" + fmtCost(t.paidCost) + "</b> ｜ 已用完 <b>" + t.exhausted +
+    "</b> 人 ｜ 今天加过额度的 <b>" + t.overridden + "</b> 人 ｜ 不限 <b>" + t.unlimited + "</b> 人" +
+    (t.bonusTokens ? " ｜ 今天总共多加 <b>" + fmtTokens(t.bonusTokens) + "</b> token" : "");
+  $("#qDefault").innerHTML = "全平台默认额度：<b>" + fmtTokens(j.defaultCap.tokens) + " token/天</b>" +
+    (j.defaultCap.noLimit ? " ｜ 不限的账号：<b>" + esc(j.defaultCap.noLimit) + "</b>" : "");
+  $("#qList").innerHTML = "<table><thead><tr><th>名字</th><th>账号</th><th>免费通道（不花钱）</th>" +
+    "<th>付费通道（占额度）</th><th>基础额度</th><th>今天临时加</th><th>今天上限</th><th>还剩</th><th>状态</th></tr></thead><tbody>" +
+    j.users.map(function (u) {
+      // 额度用了多少：一根横杠，一眼看出谁快用完
+      var pct = u.usedPct;
+      var bar = pct === null ? '<span class="cap">—</span>'
+        : '<span style="display:inline-block;width:70px;height:9px;border-radius:99px;background:var(--pui-bg-raised);overflow:hidden;vertical-align:middle">' +
+          '<i style="display:block;height:100%;width:' + pct + '%;background:' + (u.exhausted ? "var(--pui-warn)" : "var(--pui-accent)") + '"></i></span> ' + pct + "%";
+      var state = u.exhausted ? '<span class="tag" style="border-color:var(--pui-warn);color:var(--pui-warn)">额度用完 · 走免费</span>'
+        : u.cap.unlimited ? '<span class="tag free">不限</span>'
+        : u.cap.bonusTokens > 0 ? '<span class="tag on">今天加过</span>' : '<span class="tag off">默认</span>';
+      // 「今天临时加」这一列：没加就写 —，加了就把加量摆出来（他自己要的"两个分开看"）
+      var bonusCell = u.cap.unlimited ? '<span class="cap">—</span>'
+        : u.cap.bonusTokens > 0 ? '<b>+' + fmtTokens(u.cap.bonusTokens) + "</b>" : '<span class="cap">—</span>';
+      return "<tr><td>" + esc(u.displayName) + (u.role === "admin" ? ' <span class="tag">管理员</span>' : "") + "</td>" +
+        '<td style="font-family:ui-monospace,Menlo,monospace;font-size:12.5px">' + esc(u.user) + "</td>" +
+        '<td class="num">' + u.free.requests + " 次 · " + fmtTokens(u.free.tokens) + "</td>" +
+        '<td class="num">' + u.paid.requests + " 次 · " + fmtTokens(u.paid.tokens) + " · " + fmtCost(u.paid.cost) +
+          "<br>" + bar + "</td>" +
+        '<td class="num">' + (u.cap.unlimited ? "—" : fmtTokens(u.cap.baseTokens)) + "</td>" +
+        '<td class="num">' + bonusCell + "</td>" +
+        "<td>" + esc(u.cap.text) + "</td>" +
+        '<td class="num">' + (u.cap.unlimited ? "—" : fmtTokens(u.leftTokens)) + "</td>" +
+        "<td>" + state + "</td></tr>";
+    }).join("") + "</tbody></table>";
+
+  // 下拉：给谁加 —— 保持当前选择不跳
+  var sel = $("#qUser"), keep = sel.value;
+  sel.innerHTML = j.users.map(function (u) {
+    return '<option value="' + esc(u.user) + '">' + esc(u.displayName) + "（" + esc(u.user) + "）</option>";
+  }).join("");
+  if (keep) sel.value = keep;
+  $("#qBaseHint").innerHTML = fmtTokens(j.defaultCap.tokens) + " token/天";
+  fillCurrentCap();
+}
+/* 选中谁，就把"他今天已经加了多少"显示出来 —— 输入框留空让他填**这次要加的增量**，
+   而不是预填当前额度（预填会诱导人以为那是"改成多少"，正是这次要消掉的误解）。 */
+function fillCurrentCap() {
+  var j = QBOARD; if (!j) return;
+  var u = j.users.filter(function (x) { return x.user === $("#qUser").value; })[0];
+  $("#qBonus").value = "";
+  $("#qNote").value = "";
+  if (!u) return;
+  if (u.cap.unlimited) { $("#qMsg").innerHTML = '<span class="cap">他现在是<b>不限</b>额度</span>'; return; }
+  if (u.cap.bonusTokens > 0) {
+    $("#qMsg").innerHTML = '<span class="cap">他今天已经加过 <b>+' + fmtTokens(u.cap.bonusTokens) +
+      "</b>（现在上限 " + fmtTokens(u.cap.tokens) + "）。再填一次会<b>覆盖</b>成一个新的加量。</span>";
+  } else { $("#qMsg").innerHTML = ""; }
+}
+$("#qUser").onchange = fillCurrentCap;
+$("#qRefresh").onclick = loadQuota;
+
+/* 加额度：四个动作走同一个接口，用 action 区分（addBonus / clearBonus / unlimited）——
+   为什么不用一个输入框"填什么就是什么"：那样"不限"和"清掉"就得靠特殊值，
+   页面上说不清、也容易误操作。三个按钮各自明确。
+   ⚠️ **负数/0 前端先弹一次**（他明确要的："改低了直接弹不行"）—— 服务端也拦一道。 */
+async function postQuota(body, okText) {
+  var r = await fetch("/api/admin/quota", { method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify(body) });
+  var j = await r.json();
+  if (!r.ok) { $("#qMsg").innerHTML = '<span class="bad">' + esc(j.error || "改不动") + "</span>"; return; }
+  QBOARD = j; renderQuota();
+  $("#qMsg").innerHTML = '<span class="ok">' + esc(okText) + "</span>";
+}
+$("#qForm").onsubmit = function (e) {
+  e.preventDefault();
+  var who = $("#qUser").value, raw = $("#qBonus").value;
+  if (raw === "") { $("#qMsg").innerHTML = '<span class="bad">先填要加多少 token</span>'; return; }
+  var v = Number(raw);
+  // 他要的那条：想改低（含负数）直接弹"不行"，一个请求都不发出去
+  if (!isFinite(v)) { alert("请填一个数字（要加多少 token）"); return; }
+  if (v < 0) { alert("不行：这里只能往上加，不能把额度改低。\n要收回就点「清掉今天的临时额度」。"); return; }
+  if (v === 0) { alert("加 0 等于没加。想收回就点「清掉今天的临时额度」。"); return; }
+  postQuota({ username: who, action: "addBonus", bonusTokens: v, note: $("#qNote").value },
+    "已给 " + who + " 今天多加 " + fmtTokens(v) + " token，立刻生效");
+};
+$("#qUnlimited").onclick = function () {
+  var who = $("#qUser").value;
+  if (!confirm("把 " + who + " 改成不限额度？他会一直走付费的强模型，花的是你的钱。")) return;
+  postQuota({ username: who, action: "unlimited", note: $("#qNote").value }, "已把 " + who + " 改成不限额度");
+};
+$("#qClear").onclick = function () {
+  var who = $("#qUser").value;
+  if (!confirm("清掉 " + who + " 今天临时加的额度？（他的基础额度不动，只是不再多给）")) return;
+  postQuota({ username: who, action: "clearBonus" }, "已清掉 " + who + " 今天的临时额度");
+};
+
+/* ── 数据源：**一个模块一个** ──────────────────────────────────────
+   以前这些全塞在一个 load() 里，进页面就全拉（7 个接口），现在按模块拆开。
+   学生名单（state.users）同时被"学生与工作台"和"账号与邀请码"的下拉用到 ——
+   谁先加载谁负责拉一次：loadAccounts 里如果发现还没有名单，会先补拉。 */
+function mb(b) { return b < 1024 * 1024 ? (b / 1024).toFixed(1) + " KB" : (b / 1024 / 1024).toFixed(2) + " MB"; }
+
+/** 账号名单（被两个模块共用，所以单独抽出来） */
+async function loadUsers() {
+  var r = await fetch("/api/admin/overview");
+  var j = await r.json();
+  if (!r.ok) throw new Error(j.error || "读取失败");
+  state.users = j.users;
+  return j;
+}
+
+/** 概览：三张卡（在线 / 今天花了多少 / 待处理反馈） */
+async function loadOverview() {
+  try {
+    var j = await loadUsers();
+    renderUsers();
+    $("#cap").innerHTML = "运行中 <b>" + j.runningCount + " / " + j.max + "</b> ｜ 闲置 <b>" + j.idleMinutes +
+      "</b> 分钟自动回收" + (j.subdomain ? " ｜ 工作台地址 <b>" + esc(j.subdomain) + "</b>" : "");
+    $("#kpiRun").textContent = j.runningCount + " / " + j.max;
+    $("#kpiRunSub").textContent = "闲置 " + j.idleMinutes + " 分钟自动回收";
+    $("#ovCap").innerHTML = "运行时：<b>" + esc(j.runner || "—") + "</b>" +
+      (j.image ? " ｜ 镜像 <b>" + esc(j.image) + "</b>" : "") +
+      (j.memory ? " ｜ 单台上限 <b>" + esc(j.memory) + " · " + esc(String(j.cpus || "")) + " 核</b>" : "");
+  } catch (e) { $("#ovCap").textContent = "读取失败：" + e.message; }
+  loadQuotaKpi();      // 只取"今天花了多少"这一个数
+  loadFeedbackKpi();   // 只取"待处理几条"这一个数
+}
+/** 今天花了多少：用额度板的 totals（和「模型与额度」那栏同一个数，不另算一套） */
+async function loadQuotaKpi() {
+  try {
+    var r = await fetch("/api/admin/quota", { cache: "no-store" });
+    var j = await r.json(); if (!r.ok) return;
+    var t = j.totals || {};
+    $("#kpiCost").textContent = fmtCost(t.paidCost);
+    $("#kpiCostSub").textContent = "稳定通道 · 免费通道 " + fmtTokens(t.freeTokens) + " token 不花钱";
+    if (!QBOARD) { QBOARD = j; }            // 顺手用第一次的数据把额度表填上（切过去就不用重拉）
+  } catch (e) {}
+}
+async function loadFeedbackKpi() {
+  try {
+    var r = await fetch("/api/admin/feedback", { cache: "no-store" });
+    var j = await r.json(); if (!r.ok) return;
+    FB = j.items || [];
+    var todo = FB.filter(function (x) { return !x.done; }).length;
+    $("#kpiFb").textContent = String(todo);
+    $("#kpiFbSub").textContent = todo ? "有人等你处理" : "都处理完了";
+    if ($("#fbList") && $("#fbList").innerHTML) renderFeedback();   // 反馈那栏开着就同步一下
+  } catch (e) {}
+}
+
+/** 学生与工作台：在线列表 + 用户总览 */
+async function loadStudents() {
+  try {
+    await loadUsers();
     renderUsers();
     loadStats();
+  } catch (e) { $("#list").innerHTML = '<div class="cap">读取失败：' + esc(e.message) + "</div>"; }
+}
+
+/** 项目广场：统计 + 偏大存档提醒 */
+async function loadPlaza() {
+  try {
     var sq = await fetch("/api/community/stats");
     if (sq.ok) {
       var q = await sq.json();
-      var mb = function (b) { return b < 1024 * 1024 ? (b / 1024).toFixed(1) + " KB" : (b / 1024 / 1024).toFixed(2) + " MB"; };
       $("#sqStats").innerHTML = "项目 <b>" + q.projects + "</b> 个（隐藏 " + q.hidden + "）· 留言 " + q.comments +
         " 条 · 快照占用 " + mb(q.snapshotBytes) + " · 存档占用 " + mb(q.saves.total) +
         "（" + q.saves.each.length + " 个项目有存档）";
@@ -251,15 +531,30 @@ async function load() {
         return '<div class="cap">⚠️ ' + x.id + " 的存档偏大：" + mb(x.bytes) + "</div>";
       }).join("");
     } else { $("#sqStats").textContent = "读取失败（可能没登录）"; }
-
-    var r2 = await fetch("/api/admin/invites");
-    var j2 = await r2.json();
-    if (r2.ok) { state.codes = j2.codes; renderInvites(); }
-    else { $("#invCap").textContent = j2.error || "邀请码读取失败"; }
-  } catch (e) { $("#list").innerHTML = '<div class="cap">读取失败：' + esc(e.message) + "</div>"; }
+  } catch (e) { $("#sqStats").textContent = "读取失败：" + e.message; }
 }
 
-$("#refresh").onclick = load;
+/** 账号与邀请码：邀请码列表（顺带保证账号下拉有数据） */
+async function loadAccounts() {
+  try {
+    try { var j = await fetch("/api/admin/invites"); var jj = await j.json();
+      if (j.ok) { state.codes = jj.codes; renderInvites(); }
+      else { $("#invCap").textContent = jj.error || "邀请码读取失败"; }
+    } catch (e) { $("#invCap").textContent = "邀请码读取失败：" + e.message; }
+    // 名单还没拉过（比如直接从 #accounts 进来）就先补一次 —— 否则两个下拉是空的
+    if (!state.users.length) { await loadUsers(); renderUsers(); }
+  } catch (e) { /* 上面各自已经报过错了 */ }
+}
+
+/* 「刷新」= 把当前这一栏重新拉一次（以前是整页全拉）。
+   为什么按栏刷：整页全拉会把别栏正在填的输入框也一起冲掉（他不是第一次提这个）。 */
+async function refreshCurrent() {
+  var cur = (document.querySelector(".tab.on") || {}).dataset;
+  var id = cur && cur.tab ? cur.tab : "overview";
+  await showTab(id, true);
+  if (id === "quota") await loadQuota();
+}
+$("#refresh").onclick = refreshCurrent;
 
 $("#invForm").onsubmit = async function (e) {
   e.preventDefault();
@@ -293,34 +588,50 @@ $("#pwForm").onsubmit = async function (e) {
   if (r.ok) $("#pwp").value = "";
 };
 
-load();
-</script>
-<script>
-/* 反馈收件箱：管理员能看、能标记已处理、能删 */
-(async function () {
-  var list = document.getElementById("fbList"), cap = document.getElementById("fbCap");
-  function fmt(ms) { var d = new Date(ms); return d.toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }); }
-  async function load() {
+// 进页面：落在地址里指的那一栏（#quota 这样能直接分享/收藏），默认「概览」。
+// 只加载这一栏的数据 —— 别的栏等你点过去再拉。
+showTab((window.location.hash || "#overview").slice(1));
+// 额度那块「在线查看」要真的在线：每 15 秒自己刷一次（页面文案也是这么写的）。
+// 只刷额度、不整页重载 —— 整页重载会把正在填的输入框和下拉选择冲掉。
+// 只在"模型与额度"那一栏开着的时候刷（不在那一栏就白拉了 —— 模块化的意义就在这）。
+setInterval(function () {
+  var cur = (document.querySelector(".tab.on") || {}).dataset;
+  if (cur && cur.tab === "quota") loadQuota();
+}, 15000);
+
+/* ── 反馈收件箱：管理员能看、能标记已处理、能删 ──
+   抽成 render/load 两个函数（原来是自执行的 IIFE），因为它现在有两个入口：
+   ① 切到「反馈」那一栏时加载；② 「概览」要拿"待处理几条"这个数（走 loadFeedbackKpi，共用 FB 缓存）。 */
+var FB = null;
+function fmtFb(ms) { var d = new Date(ms); return d.toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }); }
+function renderFeedback() {
+  var list = $("#fbList"), cap = $("#fbCap");
+  if (!list || !FB) return;
+  cap.textContent = "共 " + FB.length + " 条 · 未处理 " + FB.filter(function (x) { return !x.done; }).length + " 条";
+  list.innerHTML = FB.map(function (x) {
+    return '<div style="border-top:1px solid var(--pui-line);padding:9px 0' + (x.done ? ";opacity:.55" : "") + '">' +
+      '<div style="font-size:14.5px">' + (x.done ? "✓ " : "") + String(x.text).replace(/[<>&]/g, function (c) { return { "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]; }) + "</div>" +
+      '<div class="cap">' + x.name + " · " + fmtFb(x.at) + (x.page ? " · " + x.page : "") + "</div>" +
+      '<div style="margin-top:6px"><button class="pui-btn" data-done="' + x.id + '">' + (x.done ? "标回未处理" : "标记已处理") + '</button> ' +
+      '<button class="pui-btn" data-del="' + x.id + '">删除</button></div></div>';
+  }).join("") || '<p class="cap">还没有反馈。</p>';
+}
+async function loadFeedback() {
+  try {
     var r = await fetch("/api/admin/feedback", { cache: "no-store" });
-    if (!r.ok) { cap.textContent = "读取失败（可能没登录）"; return; }
-    var j = await r.json(); var items = j.items || [];
-    cap.textContent = "共 " + items.length + " 条 · 未处理 " + items.filter(function (x) { return !x.done; }).length + " 条";
-    list.innerHTML = items.map(function (x) {
-      return '<div style="border-top:1px solid var(--pui-line);padding:9px 0' + (x.done ? ";opacity:.55" : "") + '">' +
-        '<div style="font-size:14.5px">' + (x.done ? "✓ " : "") + String(x.text).replace(/[<>&]/g, function (c) { return { "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]; }) + "</div>" +
-        '<div class="cap">' + x.name + " · " + fmt(x.at) + (x.page ? " · " + x.page : "") + "</div>" +
-        '<div style="margin-top:6px"><button class="pui-btn" data-done="' + x.id + '">' + (x.done ? "标回未处理" : "标记已处理") + '</button> ' +
-        '<button class="pui-btn" data-del="' + x.id + '">删除</button></div></div>';
-    }).join("") || '<p class="cap">还没有反馈。</p>';
-  }
-  list.addEventListener("click", async function (e) {
-    var b = e.target.closest("button"); if (!b) return;
-    var body = b.dataset.del ? { id: b.dataset.del, remove: true } : { id: b.dataset.done, done: true };
-    await fetch("/api/admin/feedback", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-    load();
-  });
-  load();
-})();
+    if (!r.ok) { $("#fbCap").textContent = "读取失败（可能没登录）"; return; }
+    var j = await r.json();
+    FB = j.items || [];
+    renderFeedback();
+  } catch (e) { $("#fbCap").textContent = "读取失败：" + e.message; }
+}
+$("#fbList").addEventListener("click", async function (e) {
+  var b = e.target.closest("button"); if (!b) return;
+  var body = b.dataset.del ? { id: b.dataset.del, remove: true } : { id: b.dataset.done, done: true };
+  await fetch("/api/admin/feedback", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  await loadFeedback(); loadFeedbackKpi();
+});
 </script>
+<script src="/nav.js"></script>
 </body>
 </html>

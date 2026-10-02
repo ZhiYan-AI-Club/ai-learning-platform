@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>文档 · 零基础 AI 学习平台</title>
+<style>
+  /* 颜色不在这里定义：见设计系统 web/theme.css */
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--pui-bg);color:var(--pui-ink);line-height:1.8;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  a{color:var(--pui-accent)}
+  .shell{max-width: var(--pui-w-read);margin:0 auto;padding:0 20px 80px}
+  h1{font-size:26px;font-weight:600;margin:6px 0 6px}
+  .lede{color:var(--pui-ink-3);font-size:14px;margin:0 0 4px}
+  .wrap{display:flex;gap:26px;align-items:flex-start}
+  /* 左侧目录：长文档必须有，否则又是一条竖线 */
+  .toc{flex:0 0 190px;position:sticky;top:18px;padding-top:22px}
+  .toc a{display:block;font-size:13.5px;color:var(--pui-ink-3);text-decoration:none;padding:6px 9px;border-radius:8px}
+  .toc a:hover{color:var(--pui-ink);background:var(--pui-bg-raised)}
+  .toc .g{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--pui-caption);margin:14px 0 4px;padding-left:9px}
+  .body{flex:1;min-width:0}
+  section{padding-top:26px;scroll-margin-top:12px}
+  h2{font-size:19px;font-weight:600;margin:0 0 10px;padding-bottom:8px;border-bottom:1px solid var(--pui-line)}
+  h3{font-size:15px;font-weight:600;margin:20px 0 6px}
+  p{margin:8px 0;color:var(--pui-ink-2)}
+  .card{background:var(--pui-card);border:1px solid var(--pui-line);border-radius:14px;padding:15px 17px;margin:10px 0}
+  .step{display:flex;gap:13px;background:var(--pui-card);border:1px solid var(--pui-line);border-radius:14px;padding:14px 16px;margin:10px 0}
+  .step .n{flex:0 0 28px;height:28px;border-radius:9px;background:var(--pui-accent);color:var(--pui-on-accent);
+    display:flex;align-items:center;justify-content:center;font-size:13.5px;font-weight:700}
+  .step .t{font-weight:600;font-size:14.5px}
+  .step .d{color:var(--pui-ink-3);font-size:13.5px;margin-top:2px}
+  table{width:100%;border-collapse:collapse;margin:10px 0}
+  th,td{text-align:left;padding:9px 11px;border-bottom:1px solid var(--pui-line);font-size:13.5px;vertical-align:top}
+  th{background:var(--pui-bg-raised);color:var(--pui-ink-3);font-weight:500;font-size:12px;letter-spacing:.05em;text-transform:uppercase}
+  code{background:var(--pui-code);padding:1px 5px;border-radius:5px;font-size:12.5px}
+  details{background:var(--pui-card);border:1px solid var(--pui-line);border-radius:12px;padding:11px 15px;margin:8px 0}
+  summary{cursor:pointer;font-weight:600;font-size:14.5px}
+  details p{margin-top:8px}
+  .big{background:linear-gradient(135deg,rgba(91,140,255,.14),rgba(124,91,255,.1));
+    border:1px solid var(--pui-accent);border-radius:16px;padding:16px 19px;margin:16px 0;font-size:15px;color:var(--pui-ink-2)}
+  .big b{color:var(--pui-ink)}
+  .why{color:var(--pui-caption);font-size:12.5px}
+  .lvl{display:flex;gap:8px;margin:8px 0;flex-wrap:wrap}
+  .lvl div{flex:1 1 150px;background:var(--pui-bg-raised);border:1px solid var(--pui-line);border-radius:10px;padding:9px 11px;font-size:13px}
+  .lvl b{display:block;font-size:13.5px}
+  .lvl .now{border-color:var(--pui-ok);color:var(--pui-ok)}
+  @media (max-width:760px){ .wrap{display:block} .toc{display:none} }
+</style>
+<link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/nav.css">
+</head>
+<body>
+<div class="shell">
+  <div id="siteNav"></div>
+
+  <div class="wrap">
+    <nav class="toc">
+      <div class="g">上手</div>
+      <a href="#start">新手指南</a>
+      <a href="#talk">怎么跟 AI 说话</a>
+      <div class="g">了解</div>
+      <a href="#how">平台原理</a>
+      <a href="#isolate">隔离：谁碰不到谁</a>
+      <a href="#model">模型与额度</a>
+      <div class="g">其他</div>
+      <a href="#faq">常见问题</a>
+      <a href="#rules">规则与边界</a>
+      <a href="#dev">给开发者</a>
+    </nav>
+
+    <div class="body">
+      <h1>文档</h1>
+      <p class="lede">怎么用、背后怎么跑、遇到问题怎么办。想先了解"这是什么"，看 <a href="/about.html">关于平台</a>。</p>
+
+      <!-- ── 新手指南 ── -->
+      <section id="start">
+        <h2>新手指南</h2>
+        <p>从打开网页到做出一件能玩的东西，一共六步。中间任何一步卡住，看下面的<a href="#faq">常见问题</a>。</p>
+        <div class="step"><div class="n">1</div><div><div class="t">打开平台、登录</div>
+          <div class="d">一个账号 = 一台属于你的工作台。没账号就找管理员要邀请码，首页能自己注册。</div></div></div>
+        <div class="step"><div class="n">2</div><div><div class="t">主页会问你「今天想做什么」</div>
+          <div class="d">零基础最大的障碍不是不会点按钮，是打开 AI 不知道该说什么 —— 所以直接摆一句能照抄的话，点一下就复制。</div></div></div>
+        <div class="step"><div class="n">3</div><div><div class="t">点「打开我的工作台」</div>
+          <div class="d">就在当前页面里打开，不跳新标签。上面留一条「← 返回」。</div></div></div>
+        <div class="step"><div class="n">4</div><div><div class="t">用大白话跟 AI 说你要什么</div>
+          <div class="d">AI 会在你的工作台里写文件、跑命令、做网页。右边栏能看到你的文件，点开就能预览。</div></div></div>
+        <div class="step"><div class="n">5</div><div><div class="t">做出来的东西自动变成「项目」</div>
+          <div class="d">一个项目 = 一个文件夹，首页「我的项目」里能看到，点开就能玩。</div></div></div>
+        <div class="step"><div class="n">6</div><div><div class="t">可以发到广场、也可以打包带走</div>
+          <div class="d">发到「项目广场」别人点开就能玩；点「打包带走」拿一个 zip，拷 U 盘里就是你的。</div></div></div>
+      </section>
+
+      <!-- ── 怎么跟 AI 说话 ── -->
+      <section id="talk">
+        <h2>怎么跟 AI 说话</h2>
+        <div class="big">
+          <b>先说你要什么，再说给谁用、什么样算做好了。</b><br>
+          不用写代码，也不用懂术语 —— 说得越像跟人交代事情，它做得越准。
+        </div>
+        <table>
+          <thead><tr><th>这么说</th><th>比这样说好</th></tr></thead>
+          <tbody>
+            <tr><td>"做一个能玩的贪吃蛇，手机上也能玩"</td><td>"帮我写个游戏"</td></tr>
+            <tr><td>"字太小了，放大一点，颜色用蓝的"</td><td>"优化一下"</td></tr>
+            <tr><td>"先做一个能跑的版本给我看"</td><td>"你先想清楚架构再动手"</td></tr>
+          </tbody>
+        </table>
+        <p class="why">为什么：AI 不会读心。它缺的是"给谁用、什么算做好了"这类信息，而这些只有你知道。</p>
+      </section>
+
+      <!-- ── 平台原理 ── -->
+      <section id="how">
+        <h2>平台原理：点一下背后发生了什么</h2>
+        <p>你点「打开我的工作台」，平台在几秒里做了六件事：</p>
+        <table>
+          <thead><tr><th>步骤</th><th>它在干什么</th></tr></thead>
+          <tbody>
+            <tr><td>1 认人</td><td>看你登录了没有（签名 cookie，7 天有效）</td></tr>
+            <tr><td>2 找房间</td><td>找到属于你的那台工作台；没开就现开一台</td></tr>
+            <tr><td>3 发钥匙</td><td>给这台工作台发一把只属于你的钥匙（关台即失效）</td></tr>
+            <tr><td>4 铺桌子</td><td>准备你的工作区目录：你的文件、你的会话都在这儿</td></tr>
+            <tr><td>5 接线</td><td>让门口（nginx）知道"这个网址该送到你这台"</td></tr>
+            <tr><td>6 交地址</td><td>确认这条路真的通了，再把网址交给你</td></tr>
+          </tbody>
+        </table>
+        <p class="why">第 6 步为什么重要：早期版本不等确认就发地址，同学会遇到"打不开、刷新一下又好了"。</p>
+      </section>
+
+      <!-- ── 隔离 ── -->
+      <section id="isolate">
+        <h2>隔离：谁碰不到谁</h2>
+        <p>"隔离"= 让别人碰不到你的东西。从松到紧有四档：</p>
+        <div class="lvl">
+          <div><b>1 软</b>一人一个文件夹<br><span class="why">防手滑</span></div>
+          <div><b>2 软+</b>一人一个独立实例<br><span class="why">防不住"人"：一句 cd .. 还是能看到邻居</span></div>
+          <div class="now"><b>3 硬 ✓</b>一人一个容器<br><span class="why">现在就用这档</span></div>
+          <div><b>4 最硬</b>一人一台虚拟机<br><span class="why">太重，不值当</span></div>
+        </div>
+        <p><b>现在是什么样</b>：每个同学一个独立容器，互相看不见，也碰不到平台本身。
+          容器里能写文件、跑命令、装东西，但看不到别人的目录，也摸不到平台的代码和数据。</p>
+        <p class="why">为什么必须做到"硬"：软隔离靠自觉 —— 而"你有没有偷看别人"这种事，不该建立在自觉上。</p>
+      </section>
+
+      <!-- ── 模型与额度 ── -->
+      <section id="model">
+        <h2>模型与额度</h2>
+        <p>模型框里有两条路，不用懂原理，按"想要什么"选就行：</p>
+        <table>
+          <thead><tr><th>选它</th><th>什么时候选</th></tr></thead>
+          <tbody>
+            <tr><td><b>混合模式</b>（默认）</td><td>不着急的活。免费通道垫底，撑不住了自动升到稳定模型 —— 平时基本不花钱</td></tr>
+            <tr><td><b>稳定模式</b>（DeepSeek V4.1）</td><td>要快、要稳、复杂一点的活。走付费，每天有一份额度</td></tr>
+            <tr><td><b>稳定模式 · 深度思考</b></td><td>难题，愿意多等一会儿让它想清楚</td></tr>
+          </tbody>
+        </table>
+        <p><b>额度算在你自己的账号上</b>：每天一份（默认 1000 万 token），第二天早上 8 点恢复。
+          <b>用完了不会停下来</b> —— 自动切回免费继续干，工作台上会直接告诉你"速度会偏慢"。
+          想接着用稳定模型，找管理员临时加额度。</p>
+        <p class="why">想看"钱花在哪"，去 <a href="/usage.html">用量</a> 页 —— 它把开销拆成三块（重复读旧内容 / 新读进来的内容 / AI 说的话）给你看。</p>
+      </section>
+
+      <!-- ── FAQ ── -->
+      <section id="faq">
+        <h2>常见问题</h2>
+        <details><summary>工作台打不开 / 打开是空白的</summary>
+          <p>先刷新一次。还不行就点主页的「重新打开工作台」—— 工作台的钥匙每次启动都会换，旧标签页手里的那把会过期。</p></details>
+        <details><summary>AI 半天没动静，是不是卡住了？</summary>
+          <p>多半在干长活（开浏览器、跑命令、改大文件）。想确认它还在不在，看输入框那个按钮：是「停止」就是在干活。</p></details>
+        <details><summary>我做的文件在哪？会丢吗？</summary>
+          <p>在工作台右边的「我的文件」和首页的「我的项目」里。工作台闲置会自动关掉省内存，但<b>文件一直留着</b>，下次打开还在。</p></details>
+        <details><summary>换了台电脑，我的进度还在吗？</summary>
+          <p>在。文件在服务器上。但如果你做的网页用了浏览器自带的 localStorage 存进度，那个换设备就没了 —— 要长久保存就用平台给的「存档」写法（让 AI 帮你改）。</p></details>
+        <details><summary>能传多大的文件？</summary>
+          <p>单个 30MB 以内。更大的先压缩，或者让 AI 分批处理。</p></details>
+        <details><summary>手机上能用吗？</summary>
+          <p>能，打开网页就进，不用装东西。屏幕小的时候右边栏会收起来。</p></details>
+        <details><summary>为什么 AI 有时会"想错"？</summary>
+          <p>AI 会犯错，这是它的本性，不是平台坏了。它的判断要你自己过一眼 —— 这也是这门课要练的东西：不是"信它"，是"会用它"。</p></details>
+        <details><summary>我能让它改平台本身吗？</summary>
+          <p>不能，而且是有意的。平台的代码和数据对工作台是只读的 —— 改了会影响全班。</p></details>
+      </section>
+
+      <!-- ── 规则与边界 ── -->
+      <section id="rules">
+        <h2>规则与边界</h2>
+        <table>
+          <thead><tr><th>能做</th><th>不能 / 有限</th></tr></thead>
+          <tbody>
+            <tr><td>网页、小游戏、笔记、报告、脚本、调各家云 API、无头浏览器自动化</td><td>硬件联动（USB / 串口 / 摄像头 / 机器人）、学校内网</td></tr>
+            <tr><td>做的东西自带公网入口，手机 / 教室大屏直接打开</td><td>HTTPS 还没上；要长期常驻的服务得单独说</td></tr>
+            <tr><td>一人一台独立容器 + 一人一个工作区</td><td>容器有内存 / CPU 上限，别在里面跑重训练</td></tr>
+            <tr><td>最多 4 个工作台同时在线，闲置自动回收</td><td>2 核 4G，同时 3~4 个人比较稳</td></tr>
+          </tbody>
+        </table>
+        <h3>关于你的数据</h3>
+        <p>你的文件、对话、AI 写的复盘都在你自己的账号下，别人看不到。
+          平台的规矩是<b>不打分、不排名</b> —— 复盘是写给你自己看的，不是成绩单。</p>
+      </section>
+
+      <!-- ── 给开发者 ── -->
+      <section id="dev" data-admin="1">
+        <h2>给开发者</h2>
+        <p>这一节是给维护平台的人看的（管理员）。完整的设计文档在服务器 <code>/opt/ai-platform/doc/</code>，
+          下面的表格是索引 —— 代码里那些"为什么这么做"的注释，大多指向这些文档。</p>
+        <table>
+          <thead><tr><th>想了解</th><th>看哪份</th></tr></thead>
+          <tbody>
+            <tr><td>整体架构 / 为什么"网页即工作区"</td><td><code>doc/架构-网页即工作区.md</code></td></tr>
+            <tr><td>一人一台容器怎么做的</td><td><code>doc/硬隔离-容器方案.md</code></td></tr>
+            <tr><td>模型池、额度、思考档位</td><td><code>doc/模型通道与额度.md</code></td></tr>
+            <tr><td>部署到学校服务器</td><td><code>doc/迁移到学校服务器.md</code> · <code>doc/部署到香港服务器.md</code></td></tr>
+            <tr><td>踩过的坑（71 条结论）</td><td><code>doc/工程铁律.md</code></td></tr>
+            <tr><td>发版流程与门禁</td><td><code>deploy/deploy.sh</code> · <code>.runtime/preflight.sh</code>（28 项）</td></tr>
+          </tbody>
+        </table>
+        <p class="why">改平台之前先读 <code>AGENTS.md</code>（仓库根目录）：里面有"省 token 的三条"、"改完必须跑门禁"、
+          "环境变量和代码要一起改"这些规矩 —— 都是踩过坑才写上的。</p>
+      </section>
+    </div>
+  </div>
+</div>
+
+<script src="/nav.js"></script>
+<script>
+// 「给开发者」只给管理员看（前端隐藏；真正的边界在服务端/文件系统，不在这一页）
+(function () {
+  var me = null;
+  try { me = JSON.parse(sessionStorage.getItem("platform_me") || "null"); } catch (e) {}
+  if (!me || me.role !== "admin") {
+    var s = document.querySelector('[data-admin="1"]');
+    if (s) s.style.display = "none";
+    var a = document.querySelector('.toc a[href="#dev"]');
+    if (a) a.style.display = "none";
+  }
+})();
+</script>
+</body>
+</html>
