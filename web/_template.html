@@ -4,7 +4,7 @@
   样板页 —— 新建页面的起点：**复制这个文件，然后把演示内容删掉**。
 
   三条规矩（AGENTS.md 第五节有完整版）：
-    1. head 里那两个 link 别删（theme.css = 设计系统，base.css = 页面启动样式）
+    1. head 里那三个 link 别删（theme.css = 设计系统，nav.css = 顶栏，base.css = 页面启动样式）
     2. 页面里那个 style 块只写**这个页面独有**的样式，验收线 ≤ 20 行
     3. 需要卡片/按钮/徽标/动效，去 /design-system.html 抄类名 —— 那儿有的别自己写
 
@@ -22,6 +22,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>页面标题</title>
 <link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/nav.css">
 <link rel="stylesheet" href="/base.css">
 <style>
   /* 只写本页独有的东西。常见需求都已经有类了 —— 先去 /design-system.html 找一圈。 */
