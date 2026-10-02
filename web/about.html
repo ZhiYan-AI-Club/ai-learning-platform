@@ -11,7 +11,7 @@
   body{margin:0;background:var(--pui-bg);color:var(--pui-ink);line-height:1.75;
     font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
   a{color:var(--pui-accent)}
-  .shell{max-width:1180px;margin:0 auto;padding:0 24px 96px}
+  .shell{max-width: var(--pui-w-read);margin:0 auto;padding:0 24px 96px}
   header{display:flex;align-items:center;gap:16px;padding:20px 0;border-bottom:1px solid var(--pui-line);margin-bottom:36px}
   .brand{font-size:14px;letter-spacing:.12em;color:var(--pui-ink-3);text-transform:uppercase}
   .brand b{color:var(--pui-ink);font-weight:500}
@@ -144,7 +144,15 @@
   .verline .vtag{font-size:11.5px;border:1px solid var(--pui-accent);color:var(--pui-accent);
     border-radius:999px;padding:1px 9px}
   .vlog{display:flex;flex-direction:column;gap:12px}
-  .vitem{background:var(--pui-card);border:1px solid var(--pui-line);border-radius:14px;padding:14px 18px}
+  /* 版本那一块：**一个版本一张卡**，卡片之间留开距离（以前每条改动一张卡，同一天的十条挤成一片） */
+  .vitem{background:var(--pui-card);border:1px solid var(--pui-line);border-radius:14px;padding:14px 18px;margin-bottom:10px}
+  .vitem:last-child{margin-bottom:0}
+  .vlog{display:flex;flex-direction:column}
+  /* 「完整记录」收进折叠块：那是给想钻细节的人看的，不该占着主页面 */
+  .more{margin-top:10px}
+  .more summary{cursor:pointer;font-size:13px;color:var(--pui-ink-3);padding:6px 0}
+  .more summary:hover{color:var(--pui-ink)}
+  .more[open] summary{margin-bottom:8px}
   .vitem.cur{border-color:var(--pui-accent);box-shadow:0 0 0 3px rgba(91,140,255,.12)}
   .vitem .vt{font-size:14.5px;font-weight:600;margin:5px 0 8px}
   .vitem ul{margin:0;padding-left:20px;font-size:13.5px;color:var(--pui-ink-2)}
@@ -158,14 +166,11 @@
     table{display:block;overflow-x:auto;white-space:nowrap} }
 </style>
 <link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/nav.css">
 </head>
 <body>
 <div class="shell">
-  <header>
-    <div class="brand">零基础 AI 学习平台 · <b>平台构造</b></div>
-    <div class="sp"></div>
-    <a class="lnk" href="/">返回首页</a>
-  </header>
+  <div id="siteNav"></div>
 
   <h1>这个平台是什么 <b>· 一看就懂</b></h1>
   <p class="lede">下面全是大白话，没有术语。想钻细节的话，点最下面那个开关。</p>
@@ -249,81 +254,6 @@
     ③ 你说「改成网页自己就能操控」，它就补上了屏幕方向键 —— <b>你的一句话，能让项目更好用</b>。
   </div>
 
-  <div class="sec-t">一眼看懂：谁在干什么</div>
-  <div class="map">
-    <div class="mnode"><div class="mi">📱🖥️</div><div class="mn">你的手机 / seewo</div><div class="ms">只负责看和点</div></div>
-    <div class="marrow">→</div>
-    <div class="mnode"><div class="mi">🚪</div><div class="mn">前台</div><div class="ms">指路，先查门卡</div></div>
-    <div class="marrow">→</div>
-    <div class="mnode"><div class="mi">🧑‍💼</div><div class="mn">大堂经理</div><div class="ms">认人、开房间、关灯</div></div>
-    <div class="marrow">→</div>
-    <div class="mnode hl"><div class="mi">🏠</div><div class="mn">你的房间</div><div class="ms">AI 电脑 + 书桌</div></div>
-  </div>
-  <p class="mnote">另外还有一间<b>公共工具间</b>（浏览器、AI 大脑），所有人的房间共用，但各用各的钥匙。</p>
-
-  <div class="sec-t">"一人一台" = 哪几样是你的</div>
-  <table class="mini">
-    <thead><tr><th>你的东西</th><th>说白了</th></tr></thead>
-    <tbody>
-      <tr><td>门牌号</td><td>你房间的房门号，别人进不到你这间</td></tr>
-      <tr><td>房间</td><td>服务器上一个只属于你的文件夹</td></tr>
-      <tr><td>抽屉</td><td>你的聊天记录和设置，只有你看得到</td></tr>
-      <tr><td>书桌</td><td>你做出来的所有文件都放这里，不会丢</td></tr>
-      <tr><td>一台干活的电脑</td><td>一个只为你干活的 AI 程序，不跟别人排队</td></tr>
-      <tr><td>浏览器的小口袋</td><td>你在网页里登录过什么，只属于你，不串给别人</td></tr>
-    </tbody>
-  </table>
-
-  <div class="sec-t">你点一下"打开工作台"，背后发生了 6 件事</div>
-  <div class="steps">
-    <div class="step"><div class="sn">1</div><div><div class="st">挑门牌号</div>
-      <div class="sr">从 3100 开始，找一个还空着的房门号。</div></div></div>
-    <div class="step"><div class="sn">2</div><div><div class="st">开房间</div>
-      <div class="sr">建一个只属于你的文件夹：一半放聊天记录，一半放你做的文件。</div></div></div>
-    <div class="step"><div class="sn">3</div><div><div class="st">放说明书和钥匙</div>
-      <div class="sr">把"用哪个 AI、钥匙放哪"提前放进房间，它才知道怎么干活。</div></div></div>
-    <div class="step"><div class="sn">4</div><div><div class="st">贴一张装修说明</div>
-      <div class="sr">告诉这台电脑：用平台的样式；另外允许它"自己开网页"帮你查东西。</div></div></div>
-    <div class="step"><div class="sn">5</div><div><div class="st">叫醒电脑</div>
-      <div class="sr">启动它，等它喊一声"我好了"——大约 5 秒。</div></div></div>
-    <div class="step"><div class="sn">6</div><div><div class="st">更新前台的小本子</div>
-      <div class="sr">记下"你的名字 → 你的门牌号"，前台才知道该把你带到哪间房。</div></div></div>
-  </div>
-
-  <div class="sec-t">完整流程 · 10 步</div>
-  <div class="steps">
-    <div class="step"><div class="sn">1</div><div><div class="st">打开网页</div>
-      <div class="sr">你在手机 / seewo 输入网址。</div>
-      <div class="sq"><b>背后：</b>前台把网页递给你；网页回头问一句「我登录了吗」——没登录就停在登录框，主页面根本不显示。</div></div></div>
-    <div class="step"><div class="sn">2</div><div><div class="st">登录</div>
-      <div class="sr">输账号密码，进到主页面。</div>
-      <div class="sq"><b>背后：</b>经理核对你的口令（我们存的是"搅碎过"的，不是明文），然后发你一张<b>有防伪的门卡</b>，7 天有效。这张卡整个平台都认。</div></div></div>
-    <div class="step"><div class="sn">3</div><div><div class="st">点「打开工作台」</div>
-      <div class="sr">页面转一下。</div>
-      <div class="sq"><b>背后：</b>先问经理「我的房间开着吗」。开着就直接带你去；没开就现场开一间。</div></div></div>
-    <div class="step"><div class="sn">4</div><div><div class="st">现场开一间房</div>
-      <div class="sr">你只看到"正在启动…"。</div>
-      <div class="sq"><b>背后：</b>上面那 6 件事（挑门牌、开房间、放说明、贴装修、叫醒、登记）。</div></div></div>
-    <div class="step"><div class="sn">5</div><div><div class="st">给你一把临时钥匙</div>
-      <div class="sr">大约 5 秒后，工作台出现了。</div>
-      <div class="sq"><b>背后：</b>经理给你一个"带钥匙的地址"。这把钥匙只用一次，专门用来第一次进你的房间。</div></div></div>
-    <div class="step"><div class="sn">6</div><div><div class="st">过门</div>
-      <div class="sr">如果你还没登录，会被送回登录页。</div>
-      <div class="sq"><b>背后：</b>进房间之前，前台<b>先查门卡</b>：没有门卡 → 直接送回登录页（拿着临时钥匙也没用）；有门卡 → 才带你去房间。</div></div></div>
-    <div class="step"><div class="sn">7</div><div><div class="st">换成长期门卡</div>
-      <div class="sr">之后刷新页面，不用再带那把临时钥匙。</div>
-      <div class="sq"><b>背后：</b>房间认了临时钥匙，给你一张自己的门卡。</div></div></div>
-    <div class="step"><div class="sn">8</div><div><div class="st">开始干活</div>
-      <div class="sr">你和 AI 在房间里写东西、做网页、查资料。</div>
-      <div class="sq"><b>背后：</b>做出来的文件全部放进<b>你的书桌</b>；AI 需要的时候可以自己开网页帮你找资料。</div></div></div>
-    <div class="step"><div class="sn">9</div><div><div class="st">关灯</div>
-      <div class="sr">你关掉网页走人了。</div>
-      <div class="sq"><b>背后：</b>20 分钟没人动，平台<b>只关灯</b>（把电脑停下来省电），<b>书桌一点没动</b>。</div></div></div>
-    <div class="step"><div class="sn">10</div><div><div class="st">下次回来</div>
-      <div class="sr">再点「打开工作台」。</div>
-      <div class="sq"><b>背后：</b>还是原来那间房、那张书桌，约 5 秒就回来了。</div></div></div>
-  </div>
-
   <div class="sec-t">现在能干什么 · 一页看全（2026-09-27 更新）</div>
   <div class="vs">下面这些<b>都已经在用了</b>，不是计划——每一条都能在工作台里点到。</div>
   <div class="adv">
@@ -331,8 +261,6 @@
       <div class="ad">它不是只丢给你一句答案，中间怎么想的会<b>用中文</b>摊开给你看——你能顺便学到它的思路。</div></div>
     <div class="a hl"><div class="ai">🚀</div><div class="an">不知道说什么？有现成的例子</div>
       <div class="ad">空会话里有几张"起手式"卡片，点一下就填进输入框；第一次来还有一步步的引导。</div></div>
-    <div class="a"><div class="ai">⏳</div><div class="an">它在干活，会明说</div>
-      <div class="ad">正在跑就显示"AI 正在干活 + 已经多少秒"，不用你猜它是死了还是在想。</div></div>
     <div class="a"><div class="ai">📏</div><div class="an">会话太长了会提醒你</div>
       <div class="ad">一个会话跑太久会变慢变贵，它会在快撑不住之前提醒你开个新会话（旧的一点不丢）。</div></div>
     <div class="a"><div class="ai">🗂️</div><div class="an">做出来的东西，按项目收好</div>
@@ -350,153 +278,20 @@
     <div class="a"><div class="ai">💾</div><div class="an">作品能"记住东西"</div>
       <div class="ad">最高分、练到第几关、报名表……两个现成的写法（存自己的 / 存大家共用的），不用装任何东西，换台设备也在。</div></div>
     <div class="a"><div class="ai">🧮</div><div class="an">模型和额度，说明白</div>
-      <div class="ad">默认走<b>免费通道</b>（省钱模式）；每天还给你一份强模型额度，<b>用完了不会突然停</b>——自动切回免费继续干，并在工作台上直接告诉你"速度会偏慢"。</div></div>
+      <div class="ad">模型框里两条路：默认的<b>混合模式</b>（免费垫底，撑不住才升到稳定模型）和<b>稳定模式</b>（DeepSeek V4.1，更快更稳）。稳定通道<b>每天有一份额度，算在你自己的账号上</b>，<b>用完了不会突然停</b>——自动切回免费继续干，并在工作台上直接告诉你"速度会偏慢"。</div></div>
     <div class="a"><div class="ai">🛠️</div><div class="an">AI 手里有一整套工具</div>
       <div class="ad">能发布作品、给你提反馈、查用量；也能自己开网页查资料、截图；<b>项目文件多的时候它会先看目录地图再挑着读</b>，又快又省。</div></div>
     <div class="a"><div class="ai">🏫</div><div class="an">手机上就能干</div>
       <div class="ad">手机、教室 seewo、家里电脑都行，打开网页就进——不装软件、不配环境。</div></div>
   </div>
 
-  <div class="sec-t">常被问到的</div>
-  <div class="faq">
-    <div class="f"><b>我能进别人的房间吗？</b><span>不能。每个人的房间互相看不见，进门之前也要先查门卡。</span></div>
-    <div class="f"><b>关掉网页，我做的东西还在吗？</b><span>在。关灯只是把电脑停下，书桌上的文件一个都没少。</span></div>
-    <div class="f"><b>为什么最多 4 个人同时用？</b><span>每间房都要占内存。满了平台会直接说"现在满员，稍后再来"，而不是把机器拖垮、让大家一起卡。</span></div>
-    <div class="f"><b>我做出来的网页，别人能打开吗？</b><span>可以。它跑在你自己房间的门牌上，平台会给你一个专属网址（这个能力正在做）。</span></div>
-    <div class="f"><b>为什么总让我用同一个网址？</b><span>门卡是认网址的。一会儿用这个、一会儿用那个，就会被当成两个地方，要求重新登录。</span></div>
-    <div class="f"><b>每天的额度用完了会怎样？</b><span>不会停下、也不报错：自动换成免费模型接着干，只是慢一些、复杂的活容易出错。工作台上会直接写明白，第二天早上 8 点额度自己回来。</span></div>
-    <div class="f"><b>我做的东西怎么拿回家 / 交作业？</b><span>「我的项目」或「我的文件」里点「打包下载」，一个项目一个压缩包，解压出来和这里一模一样。</span></div>
-    <div class="f"><b>AI 会看到我别的文件吗？</b><span>只看得到你自己书桌里的东西；平台自己的代码和别的同学的房间，它一个字都碰不到（一人一台独立的"电脑"）。</span></div>
-    <div class="f"><b>我用的是教室的共用电脑？</b><span>用完请点右上角「退出」，再让下一个同学登录。</span></div>
-  </div>
-  </div>
-
-  <div id="tech" hidden>
-  <div class="vizwrap">
-    <svg id="arch" viewBox="0 0 1200 900" role="img" aria-label="平台技术架构图">
-      <defs>
-        <marker id="a1" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
-          <path d="M0,0 L10,5 L0,10 z" fill="#5b8cff"/></marker>
-        <marker id="a2" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
-          <path d="M0,0 L10,5 L0,10 z" fill="#3ddc97"/></marker>
-        <marker id="a3" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
-          <path d="M0,0 L10,5 L0,10 z" fill="#ffb545"/></marker>
-        <marker id="a4" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
-          <path d="M0,0 L10,5 L0,10 z" fill="#26313f"/></marker>
-        <linearGradient id="gHi" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="#1b2740"/><stop offset="1" stop-color="#121a29"/></linearGradient>
-      </defs>
-
-      <rect class="glow" x="46" y="356" width="604" height="256" rx="20" fill="#5b8cff"/>
-
-      <!-- 分区 -->
-      <rect class="zone" x="24" y="20" width="1152" height="98" rx="14"/>
-      <text class="zt" x="40" y="42">① CLIENT · 只开浏览器</text>
-      <rect class="zone" x="24" y="138" width="1152" height="172" rx="14"/>
-      <text class="zt" x="40" y="160">② EDGE · nginx :80</text>
-      <rect class="zone" x="24" y="330" width="648" height="300" rx="14"/>
-      <text class="zt" x="40" y="352">③ CONTROL PLANE · 平台后端 :9000</text>
-      <rect class="zone" x="688" y="330" width="488" height="300" rx="14"/>
-      <text class="zt" x="704" y="352">④ DATA PLANE · 实例池 3100–3199</text>
-      <rect class="zone" x="24" y="650" width="1152" height="226" rx="14"/>
-      <text class="zt" x="40" y="672">⑤ SHARED · 底座 / 存储 / 外部</text>
-
-      <!-- 客户端 -->
-      <g class="n" data-k="browser"><rect x="140" y="58" width="140" height="50" rx="13"/>
-        <text class="ic" x="176" y="90">📱</text><text class="t" x="230" y="88">手机</text></g>
-      <g class="n sm" data-k="browser"><rect x="330" y="58" width="140" height="50" rx="13"/>
-        <text class="ic" x="366" y="90">💻</text><text class="t" x="420" y="88">电脑</text></g>
-      <g class="n sm" data-k="browser"><rect x="520" y="58" width="140" height="50" rx="13"/>
-        <text class="ic" x="556" y="90">🖥️</text><text class="t" x="610" y="88">seewo</text></g>
-
-      <!-- nginx -->
-      <g class="n hi" data-k="nginx"><rect x="180" y="176" width="840" height="120" rx="16"/>
-        <text class="t" x="600" y="202">nginx :80　·　反向代理 / 分流</text></g>
-      <g class="n sm" data-k="nginx-static"><rect x="205" y="216" width="190" height="66" rx="11"/>
-        <text class="t" x="300" y="243">静态站</text><text class="s" x="300" y="262">web/ · no-store</text></g>
-      <g class="n sm" data-k="nginx-api"><rect x="410" y="216" width="190" height="66" rx="11"/>
-        <text class="t" x="505" y="243">/api 反代</text><text class="s" x="505" y="262">Host $http_host</text></g>
-      <g class="n sm" data-k="nginx-map"><rect x="615" y="216" width="190" height="66" rx="11"/>
-        <text class="t" x="710" y="243">子域路由表</text><text class="s" x="710" y="262">map $host → $port</text></g>
-      <g class="n sm" data-k="nginx-auth"><rect x="820" y="216" width="190" height="66" rx="11"/>
-        <text class="t" x="915" y="243">鉴权门</text><text class="s" x="915" y="262">auth_request</text></g>
-
-      <!-- 平台后端 -->
-      <g class="n hi" data-k="backend"><rect x="48" y="360" width="600" height="250" rx="16"/>
-        <text class="t" x="348" y="386">平台后端 · Node（零依赖）</text></g>
-      <g class="n sm" data-k="b-auth"><rect x="70" y="402" width="176" height="78" rx="11"/>
-        <text class="t" x="158" y="432">认证</text><text class="s" x="158" y="452">scrypt + HMAC</text></g>
-      <g class="n sm" data-k="b-cookie"><rect x="262" y="402" width="176" height="78" rx="11"/>
-        <text class="t" x="350" y="432">会话 cookie</text><text class="s" x="350" y="452">Domain=.平台后缀</text></g>
-      <g class="n sm" data-k="b-inst"><rect x="454" y="402" width="176" height="78" rx="11"/>
-        <text class="t" x="542" y="432">实例管理</text><text class="s" x="542" y="452">spawn/kill/reap</text></g>
-      <g class="n sm" data-k="b-routes"><rect x="70" y="500" width="176" height="78" rx="11"/>
-        <text class="t" x="158" y="530">路由生成</text><text class="s" x="158" y="550">写表 + reload</text></g>
-      <g class="n sm" data-k="b-usage"><rect x="262" y="500" width="176" height="78" rx="11"/>
-        <text class="t" x="350" y="530">用量统计</text><text class="s" x="350" y="550">zstd 多帧解码</text></g>
-      <g class="n sm" data-k="b-recap"><rect x="454" y="500" width="176" height="78" rx="11"/>
-        <text class="t" x="542" y="530">复盘 / 画像</text><text class="s" x="542" y="550">骨架 + LLM</text></g>
-
-      <!-- 实例池 -->
-      <g class="n hi" data-k="inst"><rect x="712" y="360" width="440" height="250" rx="16"/>
-        <text class="t" x="932" y="386">dsh 实例（一账号一台）</text></g>
-      <g class="n sm" data-k="inst-a"><rect x="732" y="402" width="400" height="88" rx="11"/>
-        <text class="t" x="932" y="428">同学 A 的实例</text>
-        <text class="s" x="932" y="448">dsh 进程 · DSH_HOME · workspace</text>
-        <text class="s" x="932" y="466">fs 沙箱 · 平台皮肤 · MCP 浏览器</text></g>
-      <g class="n sm" data-k="inst-b"><rect x="732" y="504" width="190" height="84" rx="11"/>
-        <text class="t" x="827" y="538">同学 B</text><text class="s" x="827" y="558">独立工作区</text></g>
-      <g class="n sm" data-k="inst-c"><rect x="942" y="504" width="190" height="84" rx="11"/>
-        <text class="t" x="1037" y="538">同学 C</text><text class="s" x="1037" y="558">独立工作区</text></g>
-
-      <!-- 底座 -->
-      <g class="n" data-k="storage"><rect x="56" y="700" width="260" height="96" rx="13"/>
-        <text class="ic" x="86" y="744">🗄️</text><text class="t" x="220" y="738">存储</text>
-        <text class="s" x="220" y="758">users · invites · running</text><text class="s" x="220" y="775">instances/&lt;账号&gt;/</text></g>
-      <g class="n" data-k="model"><rect x="350" y="700" width="220" height="96" rx="13"/>
-        <text class="ic" x="380" y="744">☁️</text><text class="t" x="492" y="738">模型 API</text>
-        <text class="s" x="492" y="758">DeepSeek</text><text class="s" x="492" y="775">dsh + 复盘共用</text></g>
-      <g class="n" data-k="chromium"><rect x="604" y="700" width="250" height="96" rx="13"/>
-        <text class="ic" x="634" y="744">🌐</text><text class="t" x="760" y="738">Chromium · 一份</text>
-        <text class="s" x="760" y="758">658MB 全实例共享</text><text class="s" x="760" y="775">独立 profile · 空闲即关</text></g>
-      <g class="n" data-k="external"><rect x="888" y="700" width="264" height="96" rx="13"/>
-        <text class="ic" x="918" y="744">🔌</text><text class="t" x="1050" y="738">外部云（规划）</text>
-        <text class="s" x="1050" y="758">CloudBase CLI / MCP</text><text class="s" x="1050" y="775">最小权限子账号密钥</text></g>
-
-      <!-- 连线 -->
-      <path class="edge" data-a="browser" data-b="nginx" marker-end="url(#a1)" d="M210,108 C210,140 470,142 520,176"/>
-      <path class="edge" data-a="browser" data-b="nginx" marker-end="url(#a1)" d="M400,108 L400,176"/>
-      <path class="edge" data-a="browser" data-b="nginx" marker-end="url(#a1)" d="M590,108 C590,140 660,142 690,176"/>
-      <text class="elb a" x="600" y="146">HTTP</text>
-
-      <path class="edge" data-a="nginx" data-b="backend" marker-end="url(#a1)" d="M505,296 C505,326 420,330 366,360"/>
-      <text class="elb a" x="432" y="322">/api</text>
-      <path class="edge data" data-a="nginx" data-b="inst" marker-end="url(#a3)" d="M915,296 C915,324 936,330 936,360"/>
-      <text class="elb w" x="1000" y="330">子域直连</text>
-      <path class="edge ok" data-a="backend" data-b="inst" marker-end="url(#a2)" d="M648,468 L712,468"/>
-      <text class="elb o" x="680" y="456">启停回收</text>
-
-      <path class="edge faint" data-a="backend" data-b="storage" marker-end="url(#a4)" d="M158,610 C158,656 200,664 200,700"/>
-      <text class="elb" x="128" y="660">json</text>
-      <path class="edge faint" data-a="backend" data-b="model" marker-end="url(#a4)" d="M542,610 C542,660 470,662 462,700"/>
-      <text class="elb" x="556" y="660">prompt</text>
-      <path class="edge ok" data-a="inst" data-b="chromium" marker-end="url(#a2)" d="M812,610 C812,660 740,662 736,700"/>
-      <text class="elb o" x="800" y="660">MCP stdio</text>
-      <path class="edge faint" data-a="inst" data-b="model" marker-end="url(#a4)" d="M932,610 C932,676 540,676 492,700"/>
-
-      <!-- 动画包（数据面） -->
-      <circle class="pk" r="4"><animateMotion dur="2.6s" repeatCount="indefinite"
-        path="M915,296 C915,324 936,330 936,360"/></circle>
-    </svg>
-    <div class="toolbar">
-      <button class="tb" id="play">▶ 播放请求路径</button>
-      <div class="lg"><span><i></i>请求/控制</span><span><i class="o"></i>启停·回收·MCP</span><span><i class="d"></i>数据面直连</span></div>
+  <div class="card" style="margin:20px 0;display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+    <div style="flex:1;min-width:220px">
+      <div style="font-weight:600">想了解背后的原理？</div>
+      <div class="cap" style="margin:2px 0 0">点开工作台背后发生什么、一人一台容器怎么隔离、模型怎么选路、常见问题 ——
+        这些都搬到了<a href="/docs.html">文档</a>里（这一页只留"这是什么"）。</div>
     </div>
-  </div>
-
-  <div class="detail" id="detail">
-    <div class="dt">👆 点一下图里的节点</div>
-    <div class="dd">每个节点都能展开它的实现细节：协议、端口、关键代码决策、踩过的坑。</div>
+    <a class="btn" href="/docs.html" style="text-decoration:none">打开文档 ›</a>
   </div>
 
   <div class="sec-t">技术原理</div>
@@ -564,9 +359,11 @@
     </tbody>
   </table>
 
-  <div class="sec-t">每一次改动 · 完整记录（自动生成）</div>
-  <p class="mnote" id="clogNote">由 <code>tools/gen-changelog.mjs</code> 从提交历史自动生成，发版前自动跑 —— 所以不会漏记。最新的在最上面。</p>
-  <div class="clog" id="clog"></div>
+  <details class="more">
+    <summary>每一次代码改动 · 完整记录（自动生成，288 条）</summary>
+    <p class="mnote" id="clogNote">由 <code>tools/gen-changelog.mjs</code> 从提交历史自动生成，发版前自动跑 —— 所以不会漏记。最新的在最上面。</p>
+    <div class="clog" id="clog"></div>
+  </details>
 
   </div>
 
@@ -574,17 +371,6 @@
   <button class="sg" id="sgPlain">🙂 大白话</button>
   <button class="sg" id="sgTech">🔧 技术细节</button>
 </div>
-
-  <div class="sec-t">边界</div>
-  <table>
-    <thead><tr><th>能做</th><th>不能 / 有限</th></tr></thead>
-    <tbody>
-      <tr><td class="y">网站/前端、后端服务、SQLite、调各家云 API、部署云函数、无头浏览器自动化</td><td class="n">硬件联动（USB/串口/摄像头/机器人）、学校内网</td></tr>
-      <tr><td class="y">产物自带公网入口，手机/seewo 直接打开</td><td class="n">HTTPS 未上（等域名）；长期常驻服务要单独说</td></tr>
-      <tr><td class="y">一人一台独立容器 + 一人一工作区（硬隔离）</td><td class="n">容器里有内存/CPU 上限，别在上面跑重训练</td></tr>
-      <tr><td class="y">最多 4 个工作台同时在线，闲置自动回收</td><td class="n">2核4G，同时 3~4 人比较稳</td></tr>
-    </tbody>
-  </table>
 
   <div class="sec-t">版本与更新 · 这个平台一直在改</div>
   <div class="card" style="margin-bottom:12px">
@@ -672,70 +458,6 @@ data/derived/ —— 复盘报告</div>
 另外：云服务器碰不到硬件和学校内网，要做只能在本机（seewo）放一个「桥」。</div>
 </div>
 <script>
-(function(){
-  var plain = document.getElementById("plain");
-  var tech  = document.getElementById("tech");
-  var bp = document.getElementById("sgPlain"), bt = document.getElementById("sgTech");
-  function go(isTech){
-    if (isTech) { tech.removeAttribute("hidden"); if (plain) plain.setAttribute("hidden",""); bt.className="sg on"; bp.className="sg"; }
-    else { tech.setAttribute("hidden",""); if (plain) plain.removeAttribute("hidden"); bp.className="sg on"; bt.className="sg"; }
-    try { window.scrollTo(0, 0); } catch(e){}
-  }
-  bp.onclick = function(){ go(false); };
-  bt.onclick = function(){ go(true); };
-  go(false);
-})();
-</script>
-<script>
-(function(){
-  var STORE = {};
-  (function(){
-    var els = document.querySelectorAll("#detstore [data-k]");
-    for (var i = 0; i < els.length; i++) {
-      STORE[els[i].getAttribute("data-k")] = { t: els[i].getAttribute("data-t"), d: els[i].textContent };
-    }
-  })();
-
-  var svg = document.getElementById("arch");
-  var detail = document.getElementById("detail");
-  var nodes = svg.querySelectorAll("g.n");
-  var edges = svg.querySelectorAll("path.edge");
-
-  function show(key){
-    var it = STORE[key]; if(!it) return;
-    detail.innerHTML = "<div class='dt'>" + it.t + "</div><div class='dd'>" + it.d.replace(/</g,"&lt;") + "</div>";
-    for (var i=0;i<edges.length;i++){
-      var e = edges[i], a = e.getAttribute("data-a"), b = e.getAttribute("data-b");
-      if (a===key || b===key) e.classList.remove("faint"); else e.classList.add("faint");
-    }
-    for (var j=0;j<nodes.length;j++){
-      if (nodes[j].getAttribute("data-k")===key) nodes[j].classList.add("hi"); else nodes[j].classList.remove("hi");
-    }
-  }
-  for (var i=0;i<nodes.length;i++){
-    (function(g){
-      var k = g.getAttribute("data-k");
-      g.addEventListener("mouseenter", function(){ show(k); });
-      g.addEventListener("click", function(){ show(k); });
-    })(nodes[i]);
-  }
-
-  // 播放请求路径
-  var path = ["browser","nginx","nginx-auth","backend","b-inst","b-routes","inst","nginx-map","inst-a","model"];
-  var t = null;
-  document.getElementById("play").addEventListener("click", function(){
-    if (t) { clearInterval(t); t = null; }
-    var i = 0;
-    show(path[0]);
-    t = setInterval(function(){
-      i++;
-      if (i >= path.length) { clearInterval(t); t = null; return; }
-      show(path[i]);
-    }, 1100);
-  });
-})();
-</script>
-<script>
 /* 版本与更新：从 web/changelog.json（人话，手写）+ web/changelog-log.json（完整，自动生成）读出来渲染。
    取不到就保持页面上原有的静态文字 —— 不能因为一个 fetch 失败就让页面空着。 */
 (function(){
@@ -755,11 +477,19 @@ data/derived/ —— 复盘报告</div>
 
     var log = document.getElementById("verLog");
     if (!log) return;
-    log.innerHTML = j.entries.map(function(e, i){
+    // 「每个大版本一块」（2026-10-02 他说的）：同一版本的几条改动**收在一个 .vitem 里**。
+    // 以前是"一条改动一块"——同一天发十次就有十块，看着像流水账；版本号也只显示到日期这一层。
+    //
+    // ⚠️ 顺序：**新的在上面**（页面文案一直这么写：「最新的在最上面」）。
+    //    数据文件里是**旧的在前、新的在后**（这样写日志是"往后追加"，谁也不改历史条目）。
+    //    这一版第一版漏了 reverse，页面变成"从 9 月 18 号开始往下读"，最新那条反而在最底下 ——
+    //    版本页最该先看到的偏偏看不到。排序只认 date 字段，不认 entry 在文件里的位置。
+    var list = j.entries.slice().sort(function(a, b){ return String(b.date).localeCompare(String(a.date)); });
+    log.innerHTML = list.map(function(e, i){
       return '<div class="vitem' + (i === 0 ? " cur" : "") + '">'
-        + '<div class="verline"><span class="vno">' + esc(e.version) + '</span>'
+        + '<div class="verline"><span class="vno">' + esc(e.date || e.version) + '</span>'
         + (i === 0 ? '<span class="vtag">最新</span>' : "")
-        + '<span class="vdate">' + esc(e.date) + '</span></div>'
+        + '<span class="vdate">' + (e.items || []).length + ' 条改动</span></div>'
         + '<div class="vt">' + esc(e.title) + '</div>'
         + '<ul>' + (e.items || []).map(function(t){ return '<li>' + esc(t) + '</li>'; }).join("") + '</ul>'
         + '</div>';
@@ -780,5 +510,6 @@ data/derived/ —— 复盘报告</div>
   });
 })();
 </script>
+<script src="/nav.js"></script>
 </body>
 </html>
