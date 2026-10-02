@@ -52,14 +52,21 @@ export function revokeToken(root, username, dshHome) {
   try { fs.rmSync(path.join(dshHome, "platform.token"), { force: true }); } catch {}
 }
 
+/** 按**明文令牌**直接查账号（返回用户名或 null）—— Git 的 Basic 密码那一路用它 */
+export function userByToken(root, token) {
+  const t = String(token ?? "").trim();
+  if (!t) return null;
+  const h = hash(t);
+  const map = load(root);
+  for (const [u, v] of Object.entries(map)) if (v && (v.hash === h || v.prevHash === h)) return u;
+  return null;
+}
+
 /** 从 Authorization: Bearer <令牌> 解析出账号（解析不到返回 null）*/
 export function userFromToken(root, req) {
   const m = /^Bearer\s+(.+)$/i.exec(String(req.headers.authorization ?? ""));
   if (!m) return null;
-  const h = hash(m[1].trim());
-  const map = load(root);
-  for (const [u, v] of Object.entries(map)) if (v && (v.hash === h || v.prevHash === h)) return u;
-  return null;
+  return userByToken(root, m[1]);
 }
 
 /**

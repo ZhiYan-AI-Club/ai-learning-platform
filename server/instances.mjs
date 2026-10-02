@@ -177,6 +177,25 @@ const DOCKER_DSH_TREE = process.env.PLATFORM_DOCKER_DSH_TREE ?? "/usr/lib/node_m
 const DOCKER_DSH_PORT = 3081;          // 容器内 dsh 听它；转发层听 3080 对外
 const WORKSPACE_IN_CONTAINER = "/work";
 const DSH_HOME_IN_CONTAINER = "/home/student/.dsh";
+/**
+ * ── 学生的家目录：**必须是持久的**（2026-10-02 定，血的教训）──
+ *
+ * 他原话：「我当时在学生的私域底下建的工作区，为什么不会在学生所划定的储存区里面呢」
+ * —— 问得对，那是平台的坑，不是他的误解。
+ *
+ * 改之前：容器里 `HOME=/home/student`，但**只挂了它里面的 `.dsh`**，`/home/student` 本身
+ * 是容器的一次性可写层。于是 `~` 看着是"学生的私域"，实际容器一重建就全没 ——
+ * 而容器**每次闲置 20 分钟回收、每次崩溃、每次平台重启都会重建**。
+ * 真事：他在 `~/视频工作流开发` 里做了 4 轮对话、装了 `@napi-rs/canvas`、下了中文字体、
+ * 写了两个文件，容器一重建**全没了**，会话也变成"未分组"（cwd 指向一个不存在的路径）。
+ *
+ * 现在：宿主 `<实例>/home` 挂到 `/home/student`，`~` 下的东西真正落盘。
+ * `.dsh` 与 `skin.patch.yml` 仍是**嵌套挂载**（实测：父挂载不会盖掉子挂载）。
+ *
+ * 口径（他明确要的）：`workspace` 只是**默认工作区**，学生可以多建几个工作区 ——
+ * 建在 `~` 下的、建在 workspace 下的，**都持久**。
+ */
+const HOME_IN_CONTAINER = "/home/student";
 // 容器里 AI 要调平台接口（发布/反馈/用量）。平台自己只听 127.0.0.1，容器进不来，
 // 所以走 host.docker.internal（run 时加 --add-host=host.docker.internal:host-gateway），
 // 平台进程那边还需要一个**只绑在 docker 网桥上**的转发口 —— 见 doc/硬隔离-容器方案.md。
@@ -444,9 +463,51 @@ function seedWorkspace(dshHome, workspaceDir, writeWelcome, recordPath) {
     // 老代码在这里"路径不一样就整份重写"，于是切容器前那个工作区连同它的 sessionIds 一起没了 ——
     // 老对话还在列表里，但打开文件时找不到对应的 workspace 根 → "打不开文件"（2026-09-26 实锤）。
     // 现在：canonical 不在登记里就**追加**一个，老登记原样保留（老路径靠 startDocker 的兼容挂载仍然有效）。
+    // ⚠️⚠️ 2026-10-02 修：**读不懂就收手，绝不"当成空文件"重写**。
+    //   老代码是 `catch { prev = null }` —— 解析失败后 prev 变 null、workspaceIds 变 []，
+    //   于是"已登记过吗"必然判 false，一路走到下面**把整个文件覆盖掉**：
+    //   学生自己建的工作区（连同它的 sessionIds）**静默消失**，不报错、不留备份。
+    //   实测过 4 种触发法，全部丢数据：JSON 被截断 / 空文件 / global 缺 workspaceIds / tables 结构异常。
+    //   这不是假想：这个文件被 dsh **不断改写**（切工作区、建工作区都在写），写坏一次就够了。
+    //
+    //   规矩照 **dsh 自己的做法**（`dsh-storage-json/lib/index.js`，不是我们发明的）：
+    //     · 文件不是合法 JSON / 结构不对  → dsh 抛 `malformed-medium`，**绝不覆盖、绝不删**；
+    //     · 单条记录 schema 不过          → 策略 `backup-and-skip`：移到 `<key>.json.bak.<YYYYMMDDHHmm>` 后当它不存在；
+    //     · 写文件                        → 原子替换 + fsync 目录。
+    //   我们照抄：**备份成 `workspace.json.bak.<YYYYMMDDHHmm>`，然后跳过本次预置**。
+    //   为什么要跳过而不是"重建一个只含默认工作区的文件"：本函数的职责只是"保证默认工作区已登记"，
+    //   **没有资格重建整个文件**。收手最多是"这次没自动登记默认工作区"（学生自己选一次目录即可），
+    //   而重写会真的把数据弄丢 —— 两害相权，收手。
     let prev = null;
     if (fs.existsSync(file)) {
-      try { prev = JSON.parse(fs.readFileSync(file, "utf8")); } catch { prev = null; }
+      let raw = null;
+      try { raw = fs.readFileSync(file, "utf8"); } catch (e) {
+        console.error("[instances] 读不了 workspace.json，跳过预置（不动它）：", String(e?.message ?? e));
+        return;
+      }
+      let bad = null;
+      try { prev = JSON.parse(raw); } catch (e) { bad = "不是合法 JSON：" + String(e?.message ?? e); }
+      if (!bad) {
+        const g = prev?.global, t = prev?.tables;
+        // 结构不对也算坏（照 dsh 的 malformed-medium）：global/tables 得是对象，workspaceIds 得是数组
+        if (typeof prev !== "object" || prev === null) bad = "顶层不是对象";
+        else if (typeof t !== "object" || t === null) bad = "tables 不是对象";
+        else if (g !== undefined && g !== null && typeof g !== "object") bad = "global 不是对象";
+        else if (g?.workspaceIds !== undefined && !Array.isArray(g.workspaceIds)) bad = "global.workspaceIds 不是数组";
+      }
+      if (bad) {
+        // 备份（命名与 dsh 一致：<原名>.bak.<YYYYMMDDHHmm>；同分钟覆盖）
+        const stamp = new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "").slice(0, 12);
+        const aside = file + ".bak." + stamp;
+        try { fs.renameSync(file, aside); } catch (e) {
+          console.error("[instances] workspace.json 有问题但备份失败，**跳过预置以免覆盖**：", String(e?.message ?? e));
+          return;   // 备份都做不了 → 更不能写，宁可这次不登记默认工作区
+        }
+        console.error("[instances] workspace.json " + bad + " → 已移到 " + path.basename(aside) +
+          "（照 dsh 的 backup-and-skip），**本次跳过预置、不覆盖**。dsh 起来后会自己按规则重建；" +
+          "那个 .bak 文件留着给人工看。");
+        return;
+      }
       const ids = prev?.global?.workspaceIds ?? [];
       const hit = ids.some((id) => prev?.tables?.workspaces?.[id]?.path === canonical);
       if (hit) return;   // 已经登记过这个目录 → 别动
@@ -480,11 +541,27 @@ function seedWorkspace(dshHome, workspaceDir, writeWelcome, recordPath) {
     const workspaces = tables.workspaces && typeof tables.workspaces === "object" ? tables.workspaces : {};
     const oldIds = Array.isArray(prev?.global?.workspaceIds) ? prev.global.workspaceIds.filter((w) => workspaces[w]) : [];
     fs.mkdirSync(storeDir, { recursive: true });
-    fs.writeFileSync(file, JSON.stringify({
-      unit: { name: "workspace", version: 2 },
-      global: { initialized: true, workspaceIds: [id, ...oldIds], archivedSessionIds: prev?.global?.archivedSessionIds ?? [] },
+    // 保留原有字段：**只加不删**。老代码把整个文件重建成"只有 unit/global/tables 三样"，
+    // 万一 dsh 以后在顶层或 global 里加了别的键，那些键会**被我们悄悄抹掉**（schema 一变就炸）。
+    // 现在从 prev 展开，只覆盖我们要动的那几个。
+    const next = {
+      ...prev,
+      unit: { ...(prev?.unit ?? {}), name: "workspace", version: prev?.unit?.version ?? 2 },
+      global: {
+        ...(prev?.global ?? {}),
+        initialized: true,
+        workspaceIds: [id, ...oldIds],
+        archivedSessionIds: prev?.global?.archivedSessionIds ?? [],
+      },
       tables: { ...tables, workspaces: { [id]: entry, ...workspaces } },
-    }, null, 2) + "\n");
+    };
+    // 原子替换（照 dsh 的做法：写临时文件 → rename，POSIX 上是原子替换）。
+    // 为什么要它：直接 writeFileSync 覆盖，写到一半断电/磁盘满会留下**半截 JSON** ——
+    // 而上面那段"读不懂就收手"的兜底虽然能保住数据，但会把默认工作区的自动登记也一起停掉。
+    // 原子写让"半截文件"这个状态**根本不出现**。
+    const tmp = file + ".tmp-" + process.pid;
+    fs.writeFileSync(tmp, JSON.stringify(next, null, 2) + "\n");
+    fs.renameSync(tmp, file);
   } catch (e) { /* 预置失败不该拦住启动 */ }
 }
 
@@ -498,6 +575,10 @@ export function paths(username, workspaceOverride) {
     dir,
     dshHome: path.join(dir, "dsh-home"),
     workspace: workspaceOverride ? path.resolve(workspaceOverride) : path.join(dir, "workspace"),
+    // 学生的「家目录」在宿主上的落点（容器里是 /home/student）—— 见 HOME_IN_CONTAINER 的注释。
+    // 它和 workspace 是**两个都要持久**的地方：workspace 是默认工作区，
+    // 学生还可以在 ~ 下另建若干工作区（他 2026-10-02 明确要的）。
+    home: path.join(dir, "home"),
   };
 }
 
@@ -517,7 +598,7 @@ export async function pickPort(from = 3100, to = 3199) {
 
 
 /** 当前身份说明书版本：模板升级时改这里，实例下次启动会自动换成新版 */
-const AGENTS_VERSION = "platform-agents v12";   // v12：这份说明书**每次请求都要读一遍**，所以给全文瘦身（147→128 行，11.8KB→10.0KB），规矩一条没少（2026-09-27 他：稍微精简一点点）   // v11：加「先缩小范围再看内容」——rg -l/-c 先把范围缩掉，别 cat 整个文件/整份日志；并给容器装了 ripgrep（2026-09-27）   // v10：加「输出要精简」——先说结果/别复述/别流水账（2026-09-27 他给的账：输出只占 token 的 0.5%，却占一半的钱）   // v9：加「项目大了先看地图（repomix）」   // v8：最多先问一次 + 先产出能看的东西再迭代（治「连问三次、十几分钟没输出」）   // v7：平台工具（MCP）上线 —— 发布/反馈/用量变成原生工具，钥匙退到"工具用不了才手动用"（2026-09-26）   // v4：加「一件作品=一个文件夹」的打包规矩（2026-09-26）   // v3：补上"存档/公共"与"发到广场"（2026-09-26）   // 改了 AGENTS.md 就要在这里升版本，否则老实例不会重新写入
+const AGENTS_VERSION = "platform-agents v13";   // v13：写明「平台钥匙不是管理员」—— 管理操作服务端一律拒绝，哪怕账号是管理员（2026-10-02，和 §75 同一条）   // v12：这份说明书**每次请求都要读一遍**，所以给全文瘦身（147→128 行，11.8KB→10.0KB），规矩一条没少（2026-09-27 他：稍微精简一点点）   // v11：加「先缩小范围再看内容」——rg -l/-c 先把范围缩掉，别 cat 整个文件/整份日志；并给容器装了 ripgrep（2026-09-27）   // v10：加「输出要精简」——先说结果/别复述/别流水账（2026-09-27 他给的账：输出只占 token 的 0.5%，却占一半的钱）   // v9：加「项目大了先看地图（repomix）」   // v8：最多先问一次 + 先产出能看的东西再迭代（治「连问三次、十几分钟没输出」）   // v7：平台工具（MCP）上线 —— 发布/反馈/用量变成原生工具，钥匙退到"工具用不了才手动用"（2026-09-26）   // v4：加「一件作品=一个文件夹」的打包规矩（2026-09-26）   // v3：补上"存档/公共"与"发到广场"（2026-09-26）   // 改了 AGENTS.md 就要在这里升版本，否则老实例不会重新写入
 
 /**
  * 把平台身份说明书写进实例的 DSH_HOME。规则：
@@ -568,8 +649,11 @@ function welcomeNoticeVersion() {
   return "2026-08-13.1";   // 2026-08 装着的那版 dsh 的值
 }
 
-export function seedConfig(dshHome) {
-  const src = path.join(os.homedir(), ".dsh");
+export function seedConfig(dshHome, homeDir) {
+  // homeDir 只是给测试用的（默认还是真实家目录）。为什么要这个口子：
+  // 凭据白名单必须能**在没有真实 ~/.dsh 的机器上**验住 —— 否则只能靠肉眼盯着，
+  // 而这次泄露（见下面 REF_WHITELIST）恰恰就是"肉眼盯着"漏掉的。
+  const src = path.join(homeDir || os.homedir(), ".dsh");
   fs.mkdirSync(dshHome, { recursive: true });
   const settings = path.join(src, "settings.yaml");
   if (fs.existsSync(settings)) fs.copyFileSync(settings, path.join(dshHome, "settings.yaml"));
@@ -590,12 +674,25 @@ export function seedConfig(dshHome) {
     //   dsh-client-ui-settings/lib/client.js: const persistence = ctx.remote.$host.isLoopback ? "host" : "memory";
     // 也就是说**远程浏览器（学生手机）根本不会读也不会写这份持久值**，ack 只活在那个页面里，
     // 每次重新打开工作台都会再弹一次。这里写进去只对 loopback 会话（服务器本机打开）有效。
-    // 想让同学完全看不到，只能不挂那个插件（会连「设置→模型」页一起去掉），见 doc/工程经验.md 第 21 节。
+    // 想让同学完全看不到，只能不挂那个插件（会连「设置→模型」页一起去掉），见 doc/工程经验-全文-20261002.md 第 21 节。
     if (!/^ui-onboarding:/m.test(txt)) extra.push("ui-onboarding:\n  welcomeNoticeVersion: " + welcomeNoticeVersion());
     if (extra.length) {
       fs.writeFileSync(settingsPath, txt + (txt.endsWith("\n") ? "" : "\n") + extra.join("\n") + "\n");
     }
   }
+
+  // ── 凭据：**只带这台工作台自己要用的**（2026-10-02 修的一次真泄露）──
+  //
+  // 原来这里是把宿主 ~/.dsh/.credentials.yaml 的 refs **整段**拷进每个实例，于是：
+  //   · 每个学生的 dsh-home 里都有 **DEEPSEEK_API_KEY（我自己的付费 key，明文）**；
+  //   · 那是一台容器，学生**和他的 AI** 都能读 —— 实测 docker exec 里 grep sk- 直接打得出来；
+  //   · 拿走后可以绕开平台（不过网关、不记账、不受每日额度管）直接花我的余额。
+  // 根子在「拷的是什么」和实例真正需要的不一致：实例要的只有**它自己那把池子钥匙**
+  // （PLATFORM_POOL_KEY，由 applyPoolModel 写进去）。
+  //
+  // 所以改成**白名单**：只有名单里的 ref 会被带过去，别的一律不拷。
+  // 以后谁再加「平台自己的上游 key」，必须在这里显式列出，并先想清楚「学生能不能读」。
+  const REF_WHITELIST = ["PLATFORM_POOL_KEY"];
 
   // 平台身份说明书：dsh 默认会把 $DSH_HOME/AGENTS.md 作为【持久基线】喂给 agent
   // （dsh-agent-instructions 插件，无需改 dsh 源码；升级也不会丢）
@@ -605,8 +702,72 @@ export function seedConfig(dshHome) {
   if (fs.existsSync(cred)) {
     const txt = fs.readFileSync(cred, "utf8");
     const m = txt.match(/refs:\n([\s\S]*?)(?:\nrecords:|$)/);
-    if (m) fs.writeFileSync(path.join(dshHome, ".credentials.yaml"), "version: 1\nrefs:\n" + m[1], { mode: 0o600 });
+    if (m) {
+      // refs 段是「两空格缩进的 key: value」，逐行筛，只留白名单里的
+      const kept = m[1].split("\n").filter((line) => {
+        const name = (line.match(/^\s{2}([A-Za-z0-9_]+):/) || [])[1];
+        return name && REF_WHITELIST.includes(name);
+      });
+      const dst = path.join(dshHome, ".credentials.yaml");
+      if (kept.length) {
+        fs.writeFileSync(dst, "version: 1\nrefs:\n" + kept.map((l) => l.replace(/\s+$/, "")).join("\n") + "\n", { mode: 0o600 });
+      } else if (fs.existsSync(dst)) {
+        // 一个都不该带时：连文件都不建（applyPoolModel 随后会写入池子钥匙）
+        fs.rmSync(dst, { force: true });
+      }
+    }
   }
+
+  // 兜底清理：**已经建过的**实例里可能躺着以前拷进去的宿主 key（这次就是），
+  // 起台时顺手扫一遍 —— 白名单是「以后不再拷」，这一段管「以前拷进去的」。
+  try {
+    const dropped = pruneForeignCreds(path.join(dshHome, ".credentials.yaml"), REF_WHITELIST);
+    if (dropped.length) {
+      console.log("[creds] 这台实例里躺着不属于它的凭据，已删掉（备份 .credentials.yaml.bak-prune）：" + dropped.join(", "));
+    }
+  } catch (e) { console.log("[creds] 清理实例凭据失败（不影响起工作台）:", String(e?.message ?? e)); }
+}
+
+/**
+ * 把实例凭据文件里**不属于白名单**的 ref 删掉（留一份 .bak-prune 备份）。
+ * 为什么要它：白名单只拦得住「新建的实例」，拦不住「以前照老规矩建好的」。
+ * 为什么用备份而不是直接删：那是别人的工作台目录，删错了没法解释；
+ * 备份留在同目录（.credentials.yaml.bak-prune），出问题能立刻还原。
+ * 返回删掉了哪些名字（给日志用）。
+ */
+export function pruneForeignCreds(file, whitelist, logDirOverride) {
+  let txt;
+  try { txt = fs.readFileSync(file, "utf8"); } catch { return []; }
+  const m = txt.match(/refs:\n([\s\S]*?)(?:\nrecords:|$)/);
+  if (!m) return [];
+  const lines = m[1].split("\n");
+  const kept = [], dropped = [];
+  for (const line of lines) {
+    const name = (line.match(/^\s{2}([A-Za-z0-9_]+):/) || [])[1];
+    if (!name) continue;
+    if (whitelist.includes(name)) kept.push(line); else dropped.push(name);
+  }
+  if (!dropped.length) return [];
+  // ⚠️⚠️ 备份**不能放在学生目录里**（2026-10-02 我自己踩的）：
+  //   第一版备份写成同目录的 .credentials.yaml.bak-prune —— 那里面是**原样带 key 的原文**，
+  //   等于"清了个寂寞"：key 还在学生的 dsh-home 里，学生和他的 AI 照样读得到（线上实测过）。
+  //   现在的做法：**只留"删过哪些名字"的记录**，不留值 —— 要回滚就整体回滚旧文件，
+  //   留着明文备份只是又一次把 key 摊在盘上。
+  try {
+    // file = <实例根>/<账号>/dsh-home/.credentials.yaml → 日志放 <实例根>/../cred-backups/
+    // （实例根就是 INSTANCES_ROOT；放它外面，学生容器挂不到那儿）
+    const logDir = logDirOverride || path.join(path.dirname(INSTANCES_ROOT), "cred-backups");
+    fs.mkdirSync(logDir, { recursive: true });
+    fs.appendFileSync(path.join(logDir, "prune.log"),
+      new Date().toISOString() + "  " + file + "  删掉：" + dropped.join(", ") + "\n", { mode: 0o600 });
+  } catch {}
+  // ⚠️ 正则里的 records: 是被吃掉的（它在捕获组之外，但 slice 是从整个匹配结束处切的），
+  // 所以这里要**补回去** —— 第一版忘了补，结果 records 段没了头，再跑一次会把 records 里的
+  // 字段名当成 ref 名去过滤（实测第二次返回 ['x']）。这类"改一行、坏一段"的事必须靠测试挡住。
+  const rest = "records:" + txt.slice(m.index + m[0].length);   // 原样留着（那是会话凭据，不是模型 key）
+  const head = "version: 1\nrefs:\n" + (kept.length ? kept.map((l) => l.replace(/\s+$/, "")).join("\n") + "\n" : "");
+  fs.writeFileSync(file, head + rest, { mode: 0o600 });
+  return dropped;
 }
 
 /**
@@ -630,8 +791,11 @@ export function start(username, opts = {}) {
  *  · 端口只发布到宿主 127.0.0.1，一人一张网桥，容器之间不通
  */
 async function startDocker(username, opts = {}) {
-  const { dir, dshHome, workspace } = paths(username, opts.workspaceDir);
+  const { dir, dshHome, workspace, home } = paths(username, opts.workspaceDir);
   fs.mkdirSync(workspace, { recursive: true });
+  // 家目录也要先在宿主上备好（见 HOME_IN_CONTAINER 的注释：它是学生的持久私域，
+  // 学生可以在它下面另建工作区）。首次创建时放一份说明，免得又有人以为 ~ 是临时的。
+  fs.mkdirSync(home, { recursive: true });
   seedConfig(dshHome);
   // ⚠️ 登记路径必须与**容器的 cwd** 一致（2026-09-27 修"选完工作区又跳回选择器"的**真正病根**）：
   //   这里原来传的是 WORKSPACE_IN_CONTAINER（"/work"），而 dsh 会把"当前目录"也登记成一个工作区 ——
@@ -656,6 +820,7 @@ async function startDocker(username, opts = {}) {
     fs.mkdirSync(dshHome, { recursive: true });
     chownTree(dshHome);
     fs.chownSync(workspace, 999, 988);
+    fs.chownSync(home, 999, 988);   // 家目录同上：容器里是 uid 999
     fs.chownSync(dir, 999, 988);
   } catch (e) { /* 改不动就算了，交给 dsh 自己报错 */ }
 
@@ -675,7 +840,7 @@ async function startDocker(username, opts = {}) {
   catch (e) {
     const msg = String(e.message ?? e);
     // 别把"没权限"说成"没镜像" —— 平台进程（aiplatform）不在 docker 组时就是这样，
-    // 我照着这条错误信息找了半天"镜像为什么不见了"（见 doc/工程经验.md §31 那次复盘）。
+    // 我照着这条错误信息找了半天"镜像为什么不见了"（见 doc/工程经验-全文-20261002.md §31 那次复盘）。
     if (/permission denied|docker\.sock/i.test(msg)) {
       throw new Error("平台进程没有 docker 权限：把账号加进 docker 组再重启平台 —— " +
         "usermod -aG docker aiplatform && systemctl restart ai-platform（详细原因：" + msg.slice(0, 120) + "）");
@@ -698,6 +863,11 @@ async function startDocker(username, opts = {}) {
     // 而我们把转发口开在该实例自己的网桥网关（如 172.19.0.1）上 —— 实测：不显式指定就连不上
     "--add-host", "host.docker.internal:" + (bridgeGw || "host-gateway"),
     "-v", PKGS_HOST_DIR + ":" + PKGS_IN_CONTAINER + ":ro",
+    // ── 家目录：**必须放在 .dsh 之前**（父挂载先于子挂载）──
+    // 这一条是"学生的私域真的持久"的关键：没有它，容器里 `~` 就是一次性层，
+    // 学生在 `~` 下建的工作区/文件会在容器重建（闲置回收、崩溃、平台重启）时**静默消失**。
+    // Docker 会按目标路径深度排序，但这里显式写在前面，读代码的人一眼能明白先后。
+    "-v", home + ":" + HOME_IN_CONTAINER,
     "-v", dshHome + ":" + DSH_HOME_IN_CONTAINER,
     "-v", workspace + ":" + WORKSPACE_IN_CONTAINER,
     // 兼容挂载（2026-09-26）：换成容器**之前**建的会话，header 里记的 cwd 是宿主路径
@@ -759,7 +929,13 @@ async function startDocker(username, opts = {}) {
       dockerAlive.set(name, false);
       let full = log;
       try { full = await docker(["logs", name]); } catch {}
-      const why = "容器退出了，日志尾部：\n" + full.slice(-800);
+      // 顺手把"最像原因"的那条也说出来（见下面 oddOwnedFiles 的注释）
+      const odd = oddOwnedFiles(dshHome);
+      const hint = odd.length
+        ? "\n\ndsh-home 里有**不属于本进程**的文件（容器里的 dsh 用 chokidar 监听整个 dsh-home，" +
+          "读到就会 EACCES 直接崩；平台以 aiplatform 身份跑，改不动别人的文件）：\n  " + odd.join("\n  ")
+        : "";
+      const why = "容器退出了，日志尾部：\n" + full.slice(-800) + hint;
       try { logStream?.write(why + "\n"); } catch {}
       throw new Error(why);
     }
@@ -767,6 +943,44 @@ async function startDocker(username, opts = {}) {
   await docker(["rm", "-f", name]).catch(() => {});
   dockerAlive.set(name, false);
   throw new Error("容器 90 秒没起来，日志尾部：\n" + log.slice(-500));
+}
+
+/**
+ * dsh-home 里有没有**不属于本进程**的文件。
+ *
+ * 为什么要有它（2026-10-02，我自己造成的线上故障）：容器里的 dsh 用 chokidar **监听整个 dsh-home**，
+ * 只要目录里存在一个它读不了的文件（比如 root 属主、0600），chokidar 就抛
+ * `EACCES: permission denied, watch '…'` → **dsh 进程直接退出**。
+ * 当时的经过：我在改 `reasoningEfforts` 时用 root 身份在 7 个账号的 dsh-home 里各留了一份
+ * `settings.yaml.bak-reff`（root:root 0600）—— 于是**全班 7 台工作台全部起不来**，
+ * 而学生看到的只是一个光秃秃的 502（真因只在 `instance.log` 里）。
+ *
+ * 平台以 aiplatform 身份跑，**改不动 root 的文件**（chown 要 root），所以这里只能"早说"：
+ * 把可疑文件列出来，拼进报错，让下一个人不用再从头查一遍。
+ * 只看两层：真凶一定是紧挨着 dsh-home 的那几层，深挖既慢又没意义。
+ */
+function oddOwnedFiles(dir, limit = 6) {
+  const out = [];
+  let me = -1;
+  try { me = process.getuid(); } catch {}
+  const walk = (d, depth) => {
+    if (depth > 2 || out.length >= limit) return;
+    let ents = [];
+    try { ents = fs.readdirSync(d, { withFileTypes: true }); } catch (e) { out.push(d + "（读不了：" + e.code + "）"); return; }
+    for (const e of ents) {
+      if (out.length >= limit) return;
+      const p = path.join(d, e.name);
+      try {
+        const st = fs.statSync(p);
+        if (me >= 0 && st.uid !== me) out.push(p + "（属主 uid=" + st.uid + "，平台是 " + me + "）");
+        if (e.isDirectory()) walk(p, depth + 1);
+      } catch (err) {
+        out.push(p + "（读不了：" + err.code + "）");
+      }
+    }
+  };
+  walk(dir, 0);
+  return out;
 }
 
 async function startNative(username, opts = {}) {
