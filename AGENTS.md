@@ -85,7 +85,10 @@ export PATH="$PWD/.tools/node_modules/.bin:$PATH"   # 每次开新 shell 都要�
 
 ## 五、写前端页面前先读这条（别自己另起一套）
 
-设计系统全部在 `web/theme.css`，**四层，不许跳层**：
+**新建页面从 `web/_template.html` 复制**，不要从别的旧页面复制 —— 旧页面都是在手抄那十行启动代码。
+模板里已经引好了 `web/theme.css`（设计系统）+ `web/base.css`（页面启动样式），head 里的两个 link 别删。
+
+设计系统**四层，不许跳层**：
 `--dsw-*`（dsh 的，只读）→ `--pui-*` → `.pui-*` → `.pui-fx-*` / `.pui-grad-*`。
 
 | 要什么 | 用什么 | **不许** |
@@ -95,7 +98,9 @@ export PATH="$PWD/.tools/node_modules/.bin:$PATH"   # 每次开新 shell 都要�
 | 悬停 · 按压 · 入场 · 骨架屏 · 毛玻璃 · 光晕 | `.pui-fx-*` | 手写 `@keyframes` |
 | 体积感 · 主色渐变 · 文字渐变 · 氛围光 | `.pui-grad-*` | 手写 `linear-gradient(#xx,#yy)` |
 
-**验收：新建页面内联 CSS ≤ 20 行**（现在最高的 `about.html` 是 158 行）。
+**验收：新建页面内联 CSS ≤ 20 行**（现在最高的 `about.html` 是 158 行；样板页本体是 **0 行**）。
+
+为什么不把这些启动样式塞进 `theme.css`：它们是**元素级**选择器（`body`/`a`/`h1`），全局生效会压掉 25 个旧页面各自的写法 —— `body:has(#siteNav)` 特异性是 `(1,0,1)`，远高于页面里的 `h1{}` `(0,0,1)`。所以做成 `base.css`：**引用才生效**，谁也不影响。
 
 四条硬规矩：
 
@@ -106,4 +111,9 @@ export PATH="$PWD/.tools/node_modules/.bin:$PATH"   # 每次开新 shell 都要�
 
 写页面前看一眼演示页：`http://127.0.0.1:8080/design-system.html`（五档渐变 + 六个动效都有可点的例子）。
 
-**已知缺口**（下次动这块就从这里接）：`.pui-empty`（空状态）还没做；`.pui-page` 骨架定义了但**25 个页面一个都没用**。
+第五条硬规矩（两条岔路别走）——
+
+5. **`base.css` 里不许出现组件样式**（卡片/按钮/徽标那些都在 `theme.css`），它只放「每个页面都得有、且不涉及具体组件」的元素级默认排版。
+   ⚠️ 里面 `body` 必须写 `background-color`，**不能写 `background` 简写** —— 简写会把氛围光（`background-image`）重置掉。这条坑踩过。
+
+**已知缺口**（下次动这块就从这里接）：`.pui-empty`（空状态）还没做；旧页面里 `.pui-page` 骨架**一个都没用**、自己手写 `.card` 的有 **17 个页面** —— 不专门返工，**改到谁顺手收谁**。
