@@ -301,16 +301,118 @@ body:has(#siteNav) .pui-card {
   background-image: var(--pui-grad-surface);
 }
 
+/* ── 第 5 层 · 全局交互反馈（2026-10-02）─────────────────────────────
+   和上面 .pui-fx-* 的区别：那 6 个是**页面主动加 class** 才有的表演型动效；
+   这一段是**自动生效**的基本手感 —— 页面一行都不用写，全站立刻有反馈。
+
+   为什么必须带 body:has(#siteNav) 前缀：
+     ① 工作台（dsh）引的是同一份 theme.css，不限定就会把工作台也改了；
+     ② 特异性 (1,0,1) 高于页面里同名的 .card:hover —— 这正好是我们要的：全站手感统一。
+       代价是会盖掉个别页面自己写的 hover，所以改完要肉眼扫一遍（重点 admin / index）。
+
+   改这段时守住三条：
+     1. **位移只用 transform**（GPU 合成，不触发重排，手机不卡）。已验证：全站 position:fixed
+        的浮层（overlay / toast / notifyPanel）都在 body 下，不在卡片内 —— 卡片加 transform 不会
+        把它们变成相对卡片定位。以后新增 fixed 浮层时，别把它塞进 .card 里。
+     2. **别用 background 简写**：它会重置上面那条 background-image（卡片渐变）。只写 background-color。
+     3. 新增选择器后，**到文件末尾 prefers-reduced-motion 里同步加关闭项**。
+   ──────────────────────────────────────────────────────────────── */
+
+/* 卡片：hover 只提亮边框和底色，**不加位移** —— 静态展示卡不需要动，
+   到处都在动等于没有重点。位移留给下面那种明确可点的。 */
+body:has(#siteNav) .card,
+body:has(#siteNav) .panel,
+body:has(#siteNav) .pui-card {
+  transition: transform var(--pui-t) var(--pui-ease-out),
+              border-color var(--pui-t) var(--pui-ease),
+              background-color var(--pui-t) var(--pui-ease);
+}
+body:has(#siteNav) .card:hover,
+body:has(#siteNav) .panel:hover,
+body:has(#siteNav) .pui-card:hover {
+  border-color: var(--pui-line-strong);
+}
+/* 明确可点的卡片才浮起来：链接卡片 / 标了 is-click 的 */
+body:has(#siteNav) a.card:hover,
+body:has(#siteNav) a.pui-card:hover,
+body:has(#siteNav) .card.is-click:hover,
+body:has(#siteNav) .pui-card.is-click:hover {
+  transform: translateY(-2px);
+  background-color: var(--pui-card-hover);
+}
+
+/* 按钮：hover 交给各页面自己的样式，这里只补「按压 + 过渡」
+   （Apple 的手感是"被压下去"，不是放大发光） */
+body:has(#siteNav) button,
+body:has(#siteNav) .btn,
+body:has(#siteNav) .pui-btn {
+  transition: transform var(--pui-t-fast) var(--pui-ease),
+              border-color var(--pui-t-fast) var(--pui-ease),
+              color var(--pui-t-fast) var(--pui-ease),
+              background-color var(--pui-t-fast) var(--pui-ease);
+}
+body:has(#siteNav) button:active:not(:disabled),
+body:has(#siteNav) .btn:active,
+body:has(#siteNav) .pui-btn:active { transform: scale(.975); }
+
+/* 链接：只平滑颜色。⚠️ 这条会盖掉 nav.css 里链接的 transition
+   （本文件特异性更高），所以把 background 一起写上，保证导航手感和这里一致 */
+body:has(#siteNav) a {
+  transition: color var(--pui-t-fast) var(--pui-ease),
+              background-color var(--pui-t-fast) var(--pui-ease);
+}
+
+/* 输入框：focus 时边框提亮 + 一圈很淡的光。别加 outline:none（键盘用户要看得见焦点） */
+body:has(#siteNav) input:not([type="checkbox"]):not([type="radio"]),
+body:has(#siteNav) textarea,
+body:has(#siteNav) select {
+  transition: border-color var(--pui-t-fast) var(--pui-ease),
+              box-shadow var(--pui-t-fast) var(--pui-ease);
+}
+body:has(#siteNav) input:focus:not([type="checkbox"]):not([type="radio"]),
+body:has(#siteNav) textarea:focus,
+body:has(#siteNav) select:focus {
+  border-color: var(--pui-accent);
+  box-shadow: 0 0 0 3px var(--pui-accent-dim);
+}
+
 /* 滚动进入（渐进增强）：浏览器支持才生效，不支持就老实显示，不会缺内容 */
 @supports (animation-timeline: view()) {
   .pui-fx-reveal { animation: pui-in linear both; animation-timeline: view(); animation-range: entry 5% cover 30%; }
 }
 
-/* 兜底：系统开了"减弱动态效果"就一律不动 —— 这是照顾人，不是可选项 */
+/* 兜底：系统开了"减弱动态效果"就一律不动 —— 这是照顾人，不是可选项。
+   ⚠️ 上面第 5 层（全局交互反馈）加了新选择器时，**必须同步加到这里**，
+   否则"关闭动效"只关掉一半。 */
 @media (prefers-reduced-motion: reduce) {
   .pui-fx-lift, .pui-fx-press { transition: none; }
   .pui-fx-lift:hover { transform: none; }
   .pui-fx-press:active { transform: none; }
   .pui-fx-in, .pui-fx-glow, .pui-fx-reveal { animation: none; }
   .pui-fx-shimmer::after { animation: none; }
+
+  /* 第 5 层（全局交互）：位移和动画全关，颜色反馈保留 —— 用户仍要知道自己点到哪了 */
+  body:has(#siteNav) .card,
+  body:has(#siteNav) .panel,
+  body:has(#siteNav) .pui-card,
+  body:has(#siteNav) button,
+  body:has(#siteNav) .btn,
+  body:has(#siteNav) .pui-btn,
+  body:has(#siteNav) a,
+  body:has(#siteNav) input,
+  body:has(#siteNav) textarea,
+  body:has(#siteNav) select { transition: none; }
+
+  body:has(#siteNav) a.card:hover,
+  body:has(#siteNav) a.pui-card:hover,
+  body:has(#siteNav) .card.is-click:hover,
+  body:has(#siteNav) .pui-card.is-click:hover,
+  body:has(#siteNav) button:active:not(:disabled),
+  body:has(#siteNav) .btn:active,
+  body:has(#siteNav) .pui-btn:active { transform: none; }
+
+  .nav a, .nav button,
+  .nav .dp .menu { transition: none; }
+  .nav .dp .menu { transform: none; }
 }
+
