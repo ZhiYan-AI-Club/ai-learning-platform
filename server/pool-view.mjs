@@ -13,6 +13,8 @@
 import fs from "node:fs";
 import path from "node:path";
 import { loadPool, keyOf, liveChannels } from "./llm-gateway.mjs";
+// 「测试线路」的最近一次实测结果（管理员点按钮产生的）—— 见 pool-test.mjs 顶部说明
+import { readTestResults } from "./pool-test.mjs";
 
 /** 所有账号某一天的账本（按时间排序）。读不到就当没有。 */
 export function readLedger(root, date) {
@@ -76,6 +78,7 @@ export function poolView(me, { root, date = new Date().toISOString().slice(0, 10
   const pool = loadPool(root);
   const live = liveChannels(pool, root);
   const rows = readLedger(root, date);
+  const tests = readTestResults(root);            // 「测试线路」最近一次实测（管理员点按钮产生的）
   const byCh = statByChannel(rows);
   const admin = me?.role === "admin";
 
@@ -87,8 +90,12 @@ export function poolView(me, { root, date = new Date().toISOString().slice(0, 10
     const quota = Number.isFinite(c.dailyQuota) && c.dailyQuota > 0 ? c.dailyQuota : null;
     return {
       id: c.id, label: c.label, kind: c.kind, model: c.model || null,
+      thinking: c.thinking ?? pool.thinking ?? "off",   // "off" = 网关强制关思考；"default" = 原样透传
+      usageNote: c.usageNote ?? null,                  // 数据用途提醒（测试通道：内容可能被上游采用）
       ready: live.includes(c),
       why: c.enabled === false ? "配置里关着" : (!c.model ? "还没填模型名" : (!keyOf(root, c) ? "没有钥匙" : "可用")),
+      // 最近一次「测试」的结果（只有管理员点过才有）：配置就绪 ≠ 上游真的通，两个分开显示
+      lastTest: tests[c.id] ?? null,
       applyUrl: c.applyUrl ?? null,
       requests: used, ok: s?.ok ?? 0, failed: s?.failed ?? 0,
       msAvg: s?.msAvg ?? null, points: s?.points ?? 0, cost: s?.cost ?? 0,

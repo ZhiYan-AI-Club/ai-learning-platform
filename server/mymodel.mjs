@@ -333,7 +333,7 @@ export const POOL_KEY_ENV = "PLATFORM_POOL_KEY";
  * 2026-09-26 定 30 万：原来写 100 万 → 水位线 80 万 → 长会话从不压缩，
  * 每一步都重发整段历史（实测一条会话 9140 万 token）。30 万把水位线压到 24 万，
  * 用量能降一半以上；代价是"很早的细节被摘要替代"。
- * 主模型路线（llm-deepseek）的那份在 seed settings 里同步改（见 doc/工程经验.md §51）。
+ * 主模型路线（llm-deepseek）的那份在 seed settings 里同步改（见 doc/工程经验-全文-20261002.md §51）。
  */
 export const POOL_CONTEXT_WINDOW = Number(process.env.PLATFORM_AGENT_CONTEXT_WINDOW ?? 300000);
 
@@ -353,10 +353,16 @@ export function applyPoolModel(dshHome, { baseURL, apiKey, model = "pool", setDe
     "baseURL: " + String(baseURL).replace(/\/+$/, ""),
     "models:",
     "  - id: pool",
-    // 学生看到的两条路之一：**免费**。2026-09-27 他定的「只给学生两条路」。
-    // 它其实是"免费优先、实在撑不住（比如提示词超过免费能扛的上限）才借付费"——
-    // 名字得诚实，但别写成"撑不住才花钱"那么长。
-    '    name: "免费模式（优先不花钱，实在扛不住才用付费）"',
+    // 学生看到的两条路之一。2026-09-27 他定的「只给学生两条路」。
+    //
+    // ⚠️ 名字 2026-10-02 改过（原「免费模式（优先不花钱，实在扛不住才用付费）」→「混合模式」）：
+    //    他当天拍板"稳定通道只留 DeepSeek 一个模型"，于是**免费通道全部降级成"兜底"**——
+    //    默认路只借它来兜住超大提示词。名字必须跟着改，否则是骗人：
+    //      · 线上实测（2026-09-27，两个人 21 次请求）：走默认路的 token 里 **96% 其实跑在免费通道上**；
+    //      · 叫「免费模式」会让同学以为"我这条不花钱"，而他真正在用的是免费模型（质量参差）；
+    //      · 叫「混合模式」才说得清："免费垫底、撑不住自动升到稳定模型"。
+    //    这是**只改名字**：路线 id（pool）、链路（free → paid）、额度口径一个字没动。
+    '    name: "混合模式（免费垫底 · 撑不住自动升到稳定模型）"',
     // ⚠️ 这里**不要**写 reasoning: true —— dsh 的模型条目根本没有这个字段（2026-09-26 踩过）。
     //    能写进模板块的只有 id/name/contextWindow/maxTokens/input/reasoningEfforts/compat
     //    （见 dsh-llm-pi-ai/lib/index.js 的 modelFields）。写了也不报错、也不生效 ——
@@ -366,6 +372,23 @@ export function applyPoolModel(dshHome, { baseURL, apiKey, model = "pool", setDe
     //    都带上思考参数发给免费通道（智谱/魔搭可能 400 → 网关当"这家不行"换下一家），
     //    而**思考链本来就能显示**：上游返回的 reasoning_content 会被 pi-ai 原样映射成思考块。
     //    真正让界面看不见思考链的原因在显示层，见 packages/platform-skin/plugins/skin.mjs。
+    // ⚠️⚠️ 2026-09-30 修：**必须显式写 `reasoningEfforts: false`**，否则界面一改成非 off 就整轮报错：
+    //      provider "pool" model "pool" does not support reasoning effort "off"
+    //   根因（在 dsh 源码里读实的，不是猜）：dsh 有两条路处理档位，行为完全不同 ——
+    //     · `describableReasoningLevel()`（界面用）：不支持就把档位**悄悄降级**，不报错；
+    //     · `resolveReasoningLevel()`（真正发请求用，dsh-llm / dsh-tmux-context 的 1148 行）：
+    //       只要 `agent-default-model.reasoningEffort` 有值、而模型没声明这个档位 → **直接抛 LlmError**。
+    //   而「没声明」的模型在 pi-ai 眼里是"支持 off 一档"，于是：
+    //     ① 界面切模式时 dsh 的 saveSelection() 把 reasoningEffort 写成 high（见 §16 那个坑）；
+    //     ② 平台巡检 ensureReasoningEffort() 改回 off —— **但改的是文件，dsh 进程内存里还是 high**；
+    //     ③ dsh 拿 high 去问"pool 支持吗" → 没声明 → 抛错。
+    //   为什么不能"只声明 off 一档"：dsh 会直接判非法 ——
+    //      model "pool" reasoningEfforts offers no level beyond "off";
+    //      declare a thinking level, or set reasoningEfforts to false for a non-reasoning model
+    //   所以正解是 `false`：语义是"这个模型不由我提供档位选择"，dsh 就不再校验档位、也不会报错。
+    //   为什么仍不影响"关思考"：网关那一层**硬关**（thinking:{type:"disabled"}），
+    //     与这里声明什么无关 —— 见 server/llm-gateway.mjs 的池子级 thinking 开关（§16）。
+    "    reasoningEfforts: false",
     // contextWindow 决定"什么时候压缩历史"：dsh-compaction-basic 的水位线 = 窗口 × 0.8。
     // 原来写 100 万 → 水位线 80 万 → 一条会话涨到 30-54 万也**从不压缩**，
     // 于是每一步都把整段历史重发一遍（实测学生一条会话 301 次请求 × 平均 30 万 token = 9140 万）。
@@ -374,12 +397,42 @@ export function applyPoolModel(dshHome, { baseURL, apiKey, model = "pool", setDe
     "    maxTokens: 384000",          // 网关那边会自动换到付费通道，不用学生操心
     "    input: [text]",
     "  - id: pool-paid",
-    // 另一条：**付费稳定**。走全付费、更快更稳，但**有每日额度**（网关按账号记账，
+    // 另一条：**稳定**。走全付费、更快更稳，但**有每日额度**（网关按账号记账，
     // 用完自动降到免费通道，不会把活掐断 —— 见 llm-gateway 的 strong-quota）。
-    '    name: "稳定模式（更快更稳 · 每天有额度）"',
+    // 2026-10-02 他拍板：「稳定通道只要一个模型就可以了，就是 DeepSeek V4.1」——
+    // 这条路的候选链已收紧到只留 DeepSeek 家那一条通道（见 llm-gateway.mjs 的 routes/routeFallbackTo）。
+    '    name: "稳定模式（DeepSeek V4.1 · 每天有额度）"',
     "    contextWindow: " + POOL_CONTEXT_WINDOW,
     "    maxTokens: 384000",
     "    input: [text]",
+    "    reasoningEfforts: false",   // 同上：不声明就会被 dsh 判"不支持该档位"而整轮报错
+    "  - id: pool-paid-think",
+    // 第四条（2026-09-30 他定的"三档"）：**稳定模式 · 深度思考**。
+    // 与 pool-paid 同链路（只走付费），差别只在**开思考** —— 网关的 routeThinking 把这条路线
+    // 标成 "default"（原样透传，由上游决定）。实测上游 `deepseek-flash` 就是 DeepSeek-V4.1-Flash，
+    // 其 /models 自报 `default_level: "high"`（supported: low/high/max）→ **不带参数即等于开思考**。
+    // 为什么不让学生用 dsh 的档位菜单选：dsh 只知道"在用 pool"，**它不知道网关最终落到哪家上游**
+    // （免费/付费、甚至中途换家）。让不知情的一侧决定思考档位是错的 —— 所以选择做成"选哪条路"。
+    '    name: "稳定模式 · 深度思考（更慢更贵 · 更会想）"',
+    "    contextWindow: " + POOL_CONTEXT_WINDOW,
+    "    maxTokens: 384000",
+    "    input: [text]",
+    // 同样必须写 false：dsh 的档位校验只认"模板块声明的档位"，
+    // 开/关思考完全由网关按路线决定（见上面的注释与 llm-gateway 的 routeThinking）。
+    "    reasoningEfforts: false",
+    "  - id: pool-test",
+    // 第三条：**测试路**（2026-09-28 他拍板加的）。只放"最新模型"，学生要自己选才会走到。
+    // 为什么单开、不混进免费/付费：这个模型（stealth/space-bunny-alpha）**关不掉思考**
+    // （OpenRouter 400 "Reasoning is mandatory"），而且它是匿名 stealth 模型、
+    // 内容**可能被上游用于测试/模型改进** —— 所以不进默认路，名字里也带提醒。
+    '    name: "🧪 新模型测试（会思考 · 内容可能被上游采用）"',
+    "    contextWindow: " + POOL_CONTEXT_WINDOW,
+    "    maxTokens: 384000",
+    "    input: [text]",
+    // ⚠️ 这条实际**关不掉思考**（上游 400 "Reasoning is mandatory"，见上面的注释），
+    //    但**仍然要写 false**：写 false 只是"不再校验档位"，不代表我们能关上游的思考；
+    //    不写的话，选中它 + reasoningEffort 有值 → 同样抛 UNSUPPORTED_REASONING_EFFORT。
+    "    reasoningEfforts: false",
   ];
   let settings = fs.existsSync(settingsPath) ? fs.readFileSync(settingsPath, "utf8") : "";
   settings = setUserProvider(settings, POOL_ROUTE, body);
@@ -389,7 +442,10 @@ export function applyPoolModel(dshHome, { baseURL, apiKey, model = "pool", setDe
   //    我的主模型跟免费模型都不能思考了"。主模型其实还能思考（会话记录里切回去那轮有 6527 字思考），
   //    真正发生的是两件事：① 他一打开工作台就落在"省钱模式"上，不再是主模型；
   //    ② 免费那几家多数**根本不返回思考过程**（智谱 glm-4-flash 就没有），落到谁身上是自动的。
-  //    → 规矩："加通道"和"换默认模型"是两件事，后者必须由人要（或在 POOL_DEFAULT_USERS 名单里）。
+  //    → 规矩："加通道"和"换默认模型"是两件事，后者必须由人要。
+  //    ⚠️ 2026-10-02 他定的新口径**就是要这个默认模型**（"所有模型使用全部走平台自带的模型池"），
+  //       所以现在平台起实例时默认 setDefault=true —— 这是他要的，不是又犯了一次上面那个错。
+  //       自带钥匙的人（body.model.apiKey）仍然完全不接管；豁免名单里的人走 PLATFORM_LLM_POOL_EXEMPT。
   if (setDefault) {
     // ⚠️ 顺手把「直连付费模型」收起来（2026-09-27 加，配合"强模型限额"）：
     //    dsh 内置的 llm-deepseek 路线**不走平台网关**，花的钱不受额度管 ——
@@ -427,6 +483,52 @@ export function readPoolModel(dshHome) {
     return m && m[1] === POOL_ROUTE ? { route: POOL_ROUTE, model: m[2] } : null;
   } catch { return null; }
 }
+
+/**
+ * ── 让「不开思考」这件事**跟模式走、且不会被界面冲掉**（2026-09-27 晚，他报的）──
+ *
+ * 他的原话：「我自己使用省钱模式还是遇到了思考 off 那个问题，怎么回事」。
+ * 查下来**方向是反的**：不是思考被关掉，是**思考被打开了** —— 他台账里付费请求 83% 都带思考
+ * （158/660/1152 个 reasoning token）。
+ *
+ * 根因（在 dsh 源码里确认，不是猜）：平台只在**开工作台那一刻**写 `reasoningEffort: off`；
+ * 而他在界面上把模式从「免费」切成「稳定」时，dsh 的 `dsh-agent-default-model` 插件用
+ * `saveSelection()` 重写这一块，实现是：
+ *
+ *     { provider, model, ...next.reasoningEffort === undefined ? {} : { reasoningEffort } }
+ *                                             ↑ 界面这次没带这个字段 → **整行被丢掉**
+ *
+ * 丢了这一行，dsh 就按默认档位走 → **思考全开**，而他完全看不出来。
+ *
+ * 修法（他选的「方案 A」）：**每次巡检都补一次**。只要这台工作台在用池子，
+ * 就把 `agent-default-model` 的 `reasoningEffort` 重新写回 `off` ——
+ * 这样无论他在界面里怎么切模式、怎么点模型，最多 60 秒就回到"不开思考"。
+ *
+ * 为什么不写在模板块的 `reasoningEfforts` 里：那是"这个模型支持哪些档位"的声明，
+ * 会让 dsh 每次请求都带上思考参数发给免费通道（智谱/魔搭可能 400 → 网关当"这家不行"换一家）。
+ * 而 `agent-default-model.reasoningEffort` 才是"这一次用什么档位"，且 `off` 会被 pi-ai 夹成
+ * `undefined`（`clampedReasoning === "off" ? undefined : ...`）→ **上游一个多余参数都收不到**。
+ *
+ * @param {string} dshHome
+ * @param {string} [effort] 要补的档位，默认 off
+ * @returns {{changed:boolean, model:string|null, from:string|null}}
+ *   changed=true 表示这次真的改了文件（日志/自检据此判断有没有"被界面冲掉又补回来"）
+ */
+export function ensureReasoningEffort(dshHome, effort = "off") {
+  const settingsPath = path.join(dshHome, SETTINGS);
+  let t;
+  try { t = fs.readFileSync(settingsPath, "utf8"); } catch { return { changed: false, model: null, from: null }; }
+  // 只认池子这条路：学生自带的模型/别家的路线一律不碰（那是他自己选的档位，我们不该覆盖）
+  const m = t.match(/^(agent-default-model:\n)(\s+provider:\s*(\S+)\n)(\s+model:\s*(\S+)\n)(\s+reasoningEffort:\s*(\S+)\n)?/m);
+  if (!m) return { changed: false, model: null, from: null };
+  const [, head, provLine, provider, modelLine, model, effLine, cur] = m;
+  if (provider !== POOL_ROUTE) return { changed: false, model, from: cur ?? null };
+  if (cur === effort) return { changed: false, model, from: cur };   // 已经是 off，不白写文件
+  const next = head + provLine + modelLine + "  reasoningEffort: " + effort + "\n";
+  fs.writeFileSync(settingsPath, t.replace(m[0], next));
+  return { changed: true, model, from: cur ?? null };
+}
+
 
 /** 只看"用了哪家、哪个模型"，绝不回钥匙 */
 export function readUserModel(dshHome) {

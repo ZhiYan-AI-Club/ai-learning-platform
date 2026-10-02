@@ -11,16 +11,26 @@ import { fileURLToPath } from "node:url";
 import { decodeFrames, parseEvents } from "../tools/dsh-session-export.mjs";
 import { ensureSecret, loadUsers, saveUsers, findUser, nameTaken, verifyPassword, signSession, verifySession, publicUser, hashPassword } from "./auth.mjs";
 import { consumeInvite, loadInvites, saveInvites, newCode, findInvite } from "./invites.mjs";
-import { applyUserModel, clearUserModel, readUserModel, publicProviders, applyPoolModel, readPoolModel } from "./mymodel.mjs";
-import { startLlmGateway, quotaView } from "./llm-gateway.mjs";
+import { applyUserModel, clearUserModel, readUserModel, publicProviders, applyPoolModel, readPoolModel, ensureReasoningEffort } from "./mymodel.mjs";
+import { startLlmGateway, quotaView, loadPool } from "./llm-gateway.mjs";
+// 管理员的「额度管理」（按账号临时加量 + 全平台额度总表）—— 见 server/quota-admin.mjs 顶部说明
+import { quotaBoard, addBonus, clearQuota, setUnlimited } from "./quota-admin.mjs";
 import { poolView } from "./pool-view.mjs";
+// 「测试线路」：管理员在模型池页面点一下，拿真钥匙发一个极小真请求 —— 见 server/pool-test.mjs
+import { probeChannel, writeTestResult, readTestResults } from "./pool-test.mjs";
 import { summarize as usSummarize, readUserLedger as usRead, allUsersWithUsage as usAllUsers } from "./usage-stats.mjs";
 import { groupProjects } from "./projects.mjs";
 import { collectEntries, buildZip, contentDisposition, zipName, safeZipBase, MAX_TOTAL } from "./workspace-download.mjs";
 import { start as startInstance, stop as stopInstance, isAlive, adoptOrReap, reapOrphans, forgetInstance, refreshDockerAlive, containerAlive, runnerInfo, runnerFor, ensureBridges, INSTANCES_ROOT, paths as instancePaths } from "./instances.mjs";
 import { syncRoutes, waitRouteReady, subdomainEnabled, subdomainOf, legacySubdomainOf } from "./nginx-routes.mjs";
 import { createCommunity } from "./community.mjs";
+// 平台内 Git（社团协作）：裸仓 + 智能 HTTP + 只读 REST —— 见 server/git-host.mjs / doc/多人协作-Git-方案.md
+import { serveGitHttp, handleGitApi } from "./git-host.mjs";
+// 每人一份的消息通知（项目邀请等）—— 见 server/notify.mjs
+import { handleNotifyApi } from "./notify.mjs";
 import { issueToken, revokeToken, userFromToken } from "./platform-token.mjs";
+// 工作台 AI 的钥匙永远是"学生本人"，不是管理员 —— 见模块开头
+import { scopeToStudent } from "./token-scope.mjs";
 import { startWsCompress } from "./ws-compress.mjs";
 
 // 正在运行的实例（内存表：账号 → {pid, port, token, url}）
@@ -137,14 +147,25 @@ const KEEP_WARM = (() => {
 })();
 const idleMinutesFor = (username) => KEEP_WARM.get(username) ?? IDLE_MINUTES;
 
-// ── 模型池（免费优先 → 付费兜底）：见 doc/模型通道与额度.md ──
-// 灰度名单为空 = 谁都不用池子（默认，安全）；写成 again 就是只有他走池子。
+// ── 模型池（所有学生都走它）：见 doc/模型通道与额度.md §19 ──
+//
+// ⚠️ 口径在 2026-10-02 翻了个面（他定的）：
+//   「现在模型池的对象就是所有学生，API 接口也是所有学生。所有用这个平台的，
+//     **除了我限定的人之外，所有模型使用全部走平台自带的模型池**。」
+//
+// 所以现在是**默认全员接管，名单只用来"豁免"** —— 和原来的"名单内才接管"正好相反。
+// 为什么要翻：平台只给名单内的人写池子配置时，名单外的人工作台里还是 **dsh 自带的直连
+// DeepSeek 路线**，走的是**同一把钥匙**却**不过网关** —— 于是不记账、没额度，花出去的钱平台看不见。
+// 原话那句"除了我限定的人之外"正好就是现在要的语义：**例外由名单里的人承担**。
 const LLM_PORT = Number(process.env.PLATFORM_LLM_PORT ?? 9002);
-const POOL_USERS = String(process.env.PLATFORM_LLM_POOL_USERS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
-/** 名单里的账号**连默认模型一起**换成模型池（默认空 = 谁也不换，只把"省钱/稳快模式"摆进选手框）。
- *  为什么必须分开两件事（2026-09-26 我自己踩的）：加一条通道是"多一个选项"，
- *  改 agent-default-model 是"把人家正在用的模型换掉" —— 他的原话是"你把我主模型搞坏了"。 */
-const POOL_DEFAULT_USERS = String(process.env.PLATFORM_LLM_POOL_DEFAULT_USERS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+/** 豁免名单：这些人**不**被平台接管（默认空 = 全员接管）。写成 again 就是"只有他自己例外"。 */
+const POOL_EXEMPT_USERS = String(process.env.PLATFORM_LLM_POOL_EXEMPT ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+/** 反选名单（应急用）：**只**让名单里的人走池子 —— 发版出问题时按名单灰度，不用改代码。
+ *  平时留空。两个名单同时存在时，反选名单优先（"只让谁用"比"不让谁用"更强）。 */
+const POOL_ONLY_USERS = String(process.env.PLATFORM_LLM_POOL_USERS ?? "").split(",").map((x) => x.trim()).filter(Boolean);
+/** 这个人要不要被平台接管模型（默认：所有人都要，除了豁免名单里的人）。 */
+const poolManagedFor = (username) =>
+  POOL_ONLY_USERS.length ? POOL_ONLY_USERS.includes(username) : !POOL_EXEMPT_USERS.includes(username);
 /** 容器里连宿主要走网桥网关（见 instances.mjs 的 ensureApiBridge）；native 直接连本机 */
 function poolBaseURL(username) {
   const host = runnerFor(username) === "docker" ? "host.docker.internal" : "127.0.0.1";
@@ -249,7 +270,18 @@ async function sweepIdle() {
       clearUserModel(instancePaths(u).dshHome);   // 闲置回收同样清掉自带模型的钥匙
       revokeToken(ROOT, u, instancePaths(u).dshHome);
       console.log("[instances] 闲置回收:", u, "(空闲约 " + Math.round((now - last) / 60000) + " 分钟)");
+      continue;
     }
+    // ── 「不开思考」自愈（2026-09-27 晚他报的：切模式后思考被悄悄打开）──
+    // 平台只在开工作台那一刻写 `reasoningEffort: off`；学生在界面里切模式/点模型时，
+    // dsh 会重写 agent-default-model 而**把这一行丢掉**（dsh-agent-default-model 的 saveSelection
+    // 只在字段有值时才写）→ 思考全开，而界面上看不出来。所以每次巡检补一次，最多 60 秒自愈。
+    // 只补"正在用池子"的工作台：学生自带模型的档位是他自己选的，不该被我们覆盖。
+    try {
+      const r = ensureReasoningEffort(instancePaths(u).dshHome);
+      if (r.changed) console.log("[pool] " + u + " 的默认模型被界面改过（思考档位 " +
+        (r.from ?? "缺") + "）→ 已补回 off" + (r.model ? "（model=" + r.model + "）" : ""));
+    } catch (e) { console.error("[pool] 补思考档位失败（不影响用它）:", u, String(e?.message ?? e)); }
   }
   if (changed) syncRoutes(running);
 }
@@ -573,6 +605,10 @@ const community = createCommunity({
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
+  // 工作台 AI 手里的"平台钥匙"（Authorization: Bearer …）。惰性求值：静态文件那条路不必为它读盘。
+  // 它**永远不代表管理员**（哪怕账号是管理员）——「平台的 AI 改不了平台本身」，见 server/token-scope.mjs。
+  let _platformKey;
+  const platformKey = () => (_platformKey === undefined ? (_platformKey = userFromToken(ROOT, req)) : _platformKey);
   try {
     // 跨源（工作台子域 → 平台主域）：同站不同源，必须显式允许，且要带 cookie
     const allowOrigin = corsOriginFor(req);
@@ -608,18 +644,20 @@ const server = http.createServer(async (req, res) => {
       });
     }
     if (url.pathname === "/api/me") {
-      // 也认工作台 AI 的钥匙：它拿 Bearer 调这个接口时应当返回"就是这个学生"
+      // 两种登录态：浏览器 cookie，或工作台 AI 手里的"平台钥匙"（Bearer）
       let u = currentUser(req);
-      if (!u) {
-        const viaToken = userFromToken(ROOT, req);
-        if (viaToken) u = findUser(loadUsers(USERS_FILE), viaToken) ?? null;
-      }
       if (u) {
-        // 顺手把登录态补成"平台子域共用"的：老用户手里只有单主机 cookie，
+        // 只有**浏览器登录**这条路才补 cookie：老用户手里只有单主机 cookie，
         // 不补的话他打开工作台子域会被要求重新登录一次。
         const t = signSession({ u: u.username, exp: Date.now() + SESSION_MS }, SECRET);
         res.setHeader("set-cookie", SESSION_COOKIE + "=" + encodeURIComponent(t) +
           "; Path=/; HttpOnly; SameSite=Lax; Max-Age=" + Math.floor(SESSION_MS / 1000) + COOKIE_DOMAIN);
+      } else if (platformKey()) {
+        // 用平台钥匙调进来的（工作台里的 AI）：**绝不发会话 cookie**。
+        // cookie 里只存账号名，而"这个账号是不是管理员"是每次查库决定的 ——
+        // 给管理员账号发一张 cookie，就把下面"平台钥匙不是管理员"这条限制整个绕过去了。
+        // AI 每次都带 Bearer，本来也不需要 cookie。详情见 server/token-scope.mjs
+        u = scopeToStudent(findUser(loadUsers(USERS_FILE), platformKey()) ?? null);
       }
       return json(res, 200, { user: publicUser(u) });
     }
@@ -678,14 +716,44 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { user: publicUser(user) });
     }
 
+    // ── 平台内 Git（/git/<id>.git/…）：git 客户端不会带 cookie/Bearer，用 HTTP Basic ──
+    //    用户名=账号，密码=平台 token（工作台里 platform.token，关台即失效）。
+    //    必须在下面的"以下都要登录"之前接住。
+    if (url.pathname === "/git" || url.pathname.startsWith("/git/")) {
+      // 这条路的凭据**只有**平台钥匙（Basic 里的密码就是它）→ 按钥匙的规矩：不给管理员。
+      // 管理员的浏览器走下面的 /api/git/*（cookie 登录），那条路仍然是管理员。
+      return serveGitHttp(ROOT, req, res, { isAdmin: () => false });
+    }
+
     // ── 以下都要登录 ─────────────────────────────────────────
     // 登录态两种来源：浏览器 cookie，或工作台 AI 手里的"平台钥匙"（Bearer 令牌）
+    // 「是不是管理员」统一由这里判：**平台钥匙永远不算管理员**（见 server/token-scope.mjs）
+    const adminOf = (u) => !platformKey() && findUser(loadUsers(USERS_FILE), u)?.role === "admin";
     let me = currentUser(req);
-    if (!me) {
-      const viaToken = userFromToken(ROOT, req);
-      if (viaToken) me = findUser(loadUsers(USERS_FILE), viaToken) ?? null;
+    let viaPlatformKey = false;
+    if (!me && platformKey()) {
+      me = findUser(loadUsers(USERS_FILE), platformKey()) ?? null;
+      viaPlatformKey = true;
     }
     if (!me) return json(res, 401, { error: "未登录" });
+    if (viaPlatformKey) {
+      // 钥匙 = "这个学生本人"，管理员账号也不例外。
+      // 管理接口单独说清楚原因，别让 AI 以为是"接口坏了"或"我没登录"。
+      me = scopeToStudent(me);
+      if (url.pathname.startsWith("/api/admin/")) {
+        return json(res, 403, { error: "平台钥匙只能代表学生本人，不能做平台管理操作 —— 管理操作请在浏览器里用管理员账号登录" });
+      }
+    }
+
+    // ── 协作中心（Git 仓库）：列表 / 建仓 / 文件树 / 提交历史 / 文件内容 / 组员邀请 ──
+    if (await handleGitApi(ROOT, req, res, url, me, {
+      json, readBody,
+      isAdmin: adminOf,
+      userExists: (u) => Boolean(findUser(loadUsers(USERS_FILE), u)),
+    })) return;
+
+    // ── 消息通知（每人一份）：项目邀请、系统提醒 ──
+    if (await handleNotifyApi(ROOT, req, res, url, me, { json, readBody })) return;
 
     // 社群（广场）：/p/<id> 壳页面、/p/<id>/<文件> 快照、/api/community/*
     if (await community.handle(req, res, url, me)) return;
@@ -727,6 +795,27 @@ const server = http.createServer(async (req, res) => {
     // 学生只看到自己的明细；按账号汇总与全平台明细只有管理员能看到（平台规矩：不打分不排名）
     if (url.pathname === "/api/pool") {
       return json(res, 200, poolView(me, { root: ROOT }));
+    }
+
+    // ── 「测试线路」：管理员点一下，服务端拿真钥匙发一个极小真请求（web/pool.html 的按钮）──
+    //    为什么要有：`ready`（有钥匙+配置对）**不等于"上游真的通"** —— 2026-09-29 就撞上
+    //    openrouter 那条配置正常、实际返回 404「不再免费」。只有真发一次才知道。
+    //    只放管理员：会花一点点钱 / 免费额度。串行执行，别一次轰上游。
+    if (url.pathname === "/api/pool/test" && req.method === "POST") {
+      if (me.role !== "admin") return json(res, 403, { error: "只有管理员能测试线路" });
+      let body = {}; try { body = JSON.parse((await readBody(req)) || "{}"); } catch {}
+      const pool = loadPool(ROOT);
+      const targets = body.channel
+        ? pool.channels.filter((c) => c.id === String(body.channel))
+        : pool.channels.filter((c) => c.model);          // 「全部测一遍」：只测填了模型的
+      if (!targets.length) return json(res, 404, { error: "没有这条线路" });
+      const results = [];
+      for (const ch of targets) {                        // 串行：一次一条
+        const r = await probeChannel(ROOT, ch, { pool });
+        writeTestResult(ROOT, r);
+        results.push(r);
+      }
+      return json(res, 200, { results, tests: readTestResults(ROOT) });
     }
 
     // ── 用量（自己的，不打分不排名）──
@@ -872,6 +961,60 @@ const server = http.createServer(async (req, res) => {
         },
         users: rows,
       });
+    }
+
+    // ── 管理端：额度管理（2026-09-27 他要的「我可以调整别人的额度」）──
+    //   GET  → 全平台额度总表：每个人今天**免费通道**用了多少、**付费通道**用了多少、
+    //          当前生效额度是多少、还剩多少。**只有管理员**能拿（学生只看自己的 /api/quota）。
+    //   POST → 给某个账号改额度（写 data/platform/quotas.json），**立刻生效、不用重启** ——
+    //          这是"临时给他加点额度"的日常操作，不该每次都登服务器改环境变量。
+    //   为什么这两个接口放在一起：它们是同一件事的两半（看见 → 调整），分开容易只做一半。
+    if (url.pathname === "/api/admin/quota" && req.method !== "POST") {
+      if (me.role !== "admin") return json(res, 403, { error: "只有管理员能看全平台额度" });
+      const data = loadUsers(USERS_FILE);
+      const board = quotaBoard(ROOT, data.users);
+      return json(res, 200, {
+        ...board,
+        // 全平台默认值也摆出来，管理员才知道"没被我改过的人"是多少
+        defaultCap: {
+          tokens: Number(process.env.PLATFORM_STRONG_DAILY_TOKENS ?? 10000000),
+          usd: Number(process.env.PLATFORM_STRONG_DAILY_USD ?? 0),
+          noLimit: String(process.env.PLATFORM_STRONG_NO_LIMIT ?? ""),
+        },
+        resetAt: "第二天早上 8 点额度自动恢复（按 UTC 日期结账）",
+      });
+    }
+
+    if (url.pathname === "/api/admin/quota" && req.method === "POST") {
+      if (me.role !== "admin") return json(res, 403, { error: "只有管理员能改额度" });
+      const body = JSON.parse((await readBody(req)) || "{}");
+      const target = String(body.username ?? "").trim();
+      const u = findUser(loadUsers(USERS_FILE), target);
+      if (!u) return json(res, 404, { error: "没有这个账号" });
+      // 四个动作分开，别用"传什么就是什么"（页面上的按钮和这里一一对上，不会互相误解）。
+      // ⚠️ 语义（2026-09-27 晚他改的）：**加额度，不是设额度**。
+      //    基础额度永远是全平台默认、**不能被改低**；管理员只能往上加，或把加量清掉。
+      const action = String(body.action ?? "addBonus");
+      try {
+        if (action === "clearBonus" || action === "reset") {
+          // 清掉今天的临时额度（回到只有基础额度）—— 这是唯一"降额"的路，降的是**加量**
+          clearQuota(ROOT, target);
+        } else if (action === "unlimited") {
+          setUnlimited(ROOT, { user: target, note: body.note, by: me.username });
+        } else {
+          // addBonus：**必须 ≥ 0**。负数是"想改低"，服务端直接拒（前端也会先弹一次，但规矩在这边）
+          const n = Number(body.bonusTokens);
+          if (!Number.isFinite(n)) return json(res, 400, { error: "请填一个数字（要加多少 token）" });
+          if (n < 0) return json(res, 400, { error: "只能往上加，不能改低。要收回就点「清掉今天的临时额度」" });
+          addBonus(ROOT, { user: target, bonusTokens: n, note: body.note, by: me.username });
+        }
+      } catch (e) {
+        return json(res, 400, { error: String(e?.message ?? e) });
+      }
+      console.log("[quota] " + me.username + " 给 " + target + " " + action +
+        (body.bonusTokens != null && body.bonusTokens !== "" ? " " + body.bonusTokens : ""));
+      const data = loadUsers(USERS_FILE);
+      return json(res, 200, { ok: true, ...quotaBoard(ROOT, data.users) });
     }
 
     if (url.pathname === "/api/admin/stop" && req.method === "POST") {
@@ -1020,18 +1163,27 @@ const server = http.createServer(async (req, res) => {
         });
         running.set(me.username, { ...inst, username: me.username });
         syncRoutes(running);   // 刷新 nginx 路由表（非子域模式是 no-op）
-        // 模型池（灰度名单）：把模型请求指向平台网关 —— 免费优先、挂了自动兜底付费。
+        // 模型池：把模型请求指向平台网关 —— 免费优先、挂了自动兜底付费。
         // 只在**学生没自带钥匙**时写，免得白写一次又被下面覆盖。
-        // 注意：默认**不动** agent-default-model（他要的默认模型不能被我们顺手换掉），
-        // 只有 POOL_DEFAULT_USERS 名单里的人才会连默认模型一起换成"省钱模式"。
+        // 2026-10-02 起：**所有学生都接管**（含默认模型），豁免名单里的人除外 ——
+        //   "默认模型不动"那条老规矩是为"加一个选项不该换掉人家的主模型"立的（2026-09-26 的教训）；
+        //   现在他明确要求"所有模型使用全部走平台自带的模型池"，所以连默认模型一起换。
+        //   自带钥匙的人仍然不受影响（那是他自己的 key，我们不碰）。
         const broughtKey = Boolean(body && body.model && body.model.apiKey);
-        if (!broughtKey && POOL_USERS.includes(me.username)) {
+        if (!broughtKey && poolManagedFor(me.username)) {
           try {
             const key = platformKeyOf(me.username);
             if (!key) throw new Error("还没有平台钥匙");
-            const setDefault = POOL_DEFAULT_USERS.includes(me.username);
+            const setDefault = true;   // 全员接管：默认模型也指向池子（见上面这段注释）
             applyPoolModel(instancePaths(me.username).dshHome, { baseURL: poolBaseURL(me.username), apiKey: key, model: "pool", setDefault });
             console.log("[pool] 已把 " + me.username + " 的模型指向网关：" + poolBaseURL(me.username) + (setDefault ? "（含默认模型）" : "（只摆选项，默认模型不动）"));
+            // 开台这一刻也补一次「不开思考」：applyPoolModel 只在 setDefault 时写 reasoningEffort，
+            // 而老实例的 agent-default-model 可能已经被界面改过（切模式会丢掉那一行）。
+            // 巡检也能补（每分钟），但这里补更早 —— 学生一开台就是对的。
+            try {
+              const hr = ensureReasoningEffort(instancePaths(me.username).dshHome);
+              if (hr.changed) console.log("[pool] " + me.username + " 起台时补回思考档位 off（原来 " + (hr.from ?? "缺") + "）");
+            } catch {}
           } catch (e) { console.log("[pool] 没写进去（不影响起工作台）:", String(e.message ?? e)); }
         }
         // 学生自带模型：**必须在 startInstance 之后写**（startInstance 里的 seedConfig 会用平台那份
@@ -1328,7 +1480,13 @@ const server = http.createServer(async (req, res) => {
 
     json(res, 404, { error: "未知路径 " + url.pathname });
   } catch (e) {
-    json(res, 500, { error: String(e.message ?? e) });
+    // ⚠️ 兜底这一层**也可能已经被别人回过响应**了（2026-10-02 查线上日志发现的）：
+    //   `[unhandledRejection] ERR_HTTP_HEADERS_SENT ... at json(app.mjs:521) ← app.mjs:1449`。
+    //   当一个路由已经 res.writeHead/end 过、之后又抛错（异步竞态、客户端提前断开都算），
+    //   这里再 json() 就是「往已经发过的响应上再写一次头」—— 抛异常、进 unhandledRejection，日志刷屏。
+    //   做法：发过就不再发（响应已经交出去了，补一个 500 没有意义）。
+    if (!res.headersSent) json(res, 500, { error: String(e.message ?? e) });
+    else console.error("[api] 路由已经回过响应之后又抛错（不再补 500，也写不进去）:", String(e?.message ?? e));
   }
 });
 
