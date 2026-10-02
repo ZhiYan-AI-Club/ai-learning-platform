@@ -501,52 +501,17 @@ window.__ModuleLoader__.load({
 						btn("跳过", false, finish, true))));
 		}
 
-		/* ── "AI 正在干活"提示条 ──
-		   为什么要它：有同学（我自己也是）遇到过"半天没动静"，分不清是在干活还是卡死了，于是点取消 ——
-		   而取消会把这一轮直接掐断。判据来自实测：干活时输入框那个按钮的 aria-label 从「发送消息」
-		   变成「停止生成」；再盯着会话正文长度，长时间不涨就说明它在跑命令 / 读网页。 */
-		function BusyBar() {
-			var st = React.useState({ busy: false, secs: 0, quiet: 0 });
-			React.useEffect(function () {
-				var startedAt = 0, lastChange = Date.now(), lastLen = -1;
-				var last = { busy: false, secs: 0, quiet: 0 };
-				var pick = function () { return document.querySelector('[class*=scrollBody]') || document.querySelector("main") || document.body; };
-				var iv = setInterval(function () {
-					var busy = Array.prototype.some.call(document.querySelectorAll("button"), function (b) {
-						return /停止生成/.test((b.getAttribute("aria-label") || "") + (b.getAttribute("title") || "") + (b.innerText || ""));
-					});
-					if (busy) {
-						// 只在**干活时**量正文长度：innerText 会强制整页重排，空闲时每 500ms 量一次是白烧
-						var len = (pick().innerText || "").length;
-						if (len !== lastLen) { lastLen = len; lastChange = Date.now(); }
-						if (!startedAt) startedAt = Date.now();
-					} else { startedAt = 0; lastLen = -1; }
-					var next = {
-						busy: busy,
-						secs: busy ? Math.round((Date.now() - startedAt) / 1000) : 0,
-						quiet: Math.round((Date.now() - lastChange) / 1000),
-					};
-					// ⚠️ 只有"显示出来的东西真的会变"时才 setState。
-					// 原来无条件每 500ms 更新一次 → 输入框那一带（这条 bar 跟输入框同一个 dock）
-					// 整片重渲染 + 每 500ms 强制整页重排：长任务里会把中文输入打断（吞字），
-					// 也会把流式正文的渲染打乱（界面像是什么都没输出）。2026-09-26 实锤。
-					if (next.busy !== last.busy || (busy && (next.secs !== last.secs || next.quiet !== last.quiet))) {
-						last = next;
-						st[1](next);
-					}
-				}, 500);
-				return function () { clearInterval(iv); };
-			}, []);
-			var s = st[0];
-			if (!s.busy) return null;
-			var quiet = s.quiet >= 15;
-			return React.createElement("div", { className: "pui-busy" + (quiet ? " is-quiet" : "") },
-				React.createElement("span", { className: "pui-dot" }),
-				React.createElement("span", null, quiet ? "它正在跑命令或读网页，界面会安静一会儿 —— " : "AI 正在干活 —— "),
-				React.createElement("b", null, "已 " + s.secs + " 秒"),
-				React.createElement("span", { style: { marginLeft: "auto", color: C.ink3 } },
-					quiet ? "别急着取消，取消会把这轮掐断" : ""));
-		}
+		/* ── "AI 正在干活"提示条：**2026-10-02 已删除**（他：「判定很奇怪，不如直接删了吧」）──
+		   删掉的原因（留个记录，免得以后有人又想加回来）：
+		   它的判据是**猜 DOM**，不是真状态 ——
+		     · 用 `document.querySelectorAll("button")` 找 aria-label 里含「停止生成」的按钮
+		       → 依赖 dsh 界面**没改文案**，一改就永远不显示（或永远显示）；
+		     · 再用 `[class*=scrollBody]` 这种**模糊类名**取正文长度，判断"是不是安静了"
+		       → dsh 换一次类名就失效；
+		     · 每 500ms 轮询 + 量 innerText（强制整页重排），当年还因为这个把中文输入打断过。
+		   也就是说：**它显示"在干活"的时候不一定在干活，显示"卡住了"的时候也可能正干得好好的** ——
+		   一个说不准的提示，比没有提示更糟（学生会照着它去点取消，而取消会真把这一轮掐断）。
+		   dsh 自己的输入框按钮（发送/停止）本来就能看出在不在干活，那才是准的。 */
 
 		/* ── 「今日额度已用完，已切换到免费模型」提示（2026-09-27 他要的）──
 		   为什么要有：付费的「强模型」每人每天有额度，额度用完网关会**悄悄**把请求降级到
@@ -600,9 +565,14 @@ window.__ModuleLoader__.load({
 				React.createElement("div", { style: { marginTop: "4px" } },
 					// 单位就写 **token**（2026-09-27 他定的）：工作台自己就在显示 token，
 					// 学生天天看这个词，写成"字"反而要对不上号。其余照旧零术语（不写 UTC、不写实现词）。
-					"今天你在「强模型」上已经用掉了 " + fmtWan(q.tokensToday) + " token（每天就这么多）。" +
+					"今天你在「稳定模式」上已经用掉了 " + fmtWan(q.tokensToday) + " token（每天就这么多）。" +
 					"接下来这一整天都走免费模型：活照样能干完，就是想得慢一些、复杂一点的活容易出错。" +
-					"想省着点用，可以把模型切成「省钱模式」；" + (q.resetAt || "第二天早上 8 点额度自动恢复") + "。"));
+					// ⚠️ 2026-10-02：这里原来写「省钱模式」—— 界面里根本没有叫这个名字的选项
+					//    （那是"免费模式"的旧叫法，现在叫「混合模式」）。指向一个不存在的按钮，
+					//    比不说更糟：他会去找、找不到，然后以为平台坏了。
+					//    "混合模式"自己也说明白了它免费垫底，所以这里指它是准确的。
+					"想省着点用，可以把模型切成「混合模式」（免费垫底，撑不住才用稳定模型）；" +
+					(q.resetAt || "第二天早上 8 点额度自动恢复") + "。"));
 		}
 
 		/* ── 「这个会话太长了」提示（2026-09-26 他要的）──
@@ -693,12 +663,8 @@ window.__ModuleLoader__.load({
 				});
 			}, "platform-ui: 新手引导");
 
-			// 0.7) "AI 正在干活"提示条（只在干活时渲染）
-			ctx.effect(function () {
-				return ctx.slots.inject("conversation.input.dock", function () {
-					return ctx.slots.register({ name: "conversation.input.dock", id: "platform-busy" }, BusyBar);
-				});
-			}, "platform-ui: 干活提示条");
+			// 0.7) 「AI 正在干活」提示条 —— **2026-10-02 已删除**（见上面 BusyBar 那段注释：
+			//      它靠猜 DOM 判断状态，说不准；说不准的提示比没有提示更糟）。
 
 			// 0.75) 「今日额度已用完，已切换到免费模型」—— 排在会话太长提示**上面**（这条更要紧）
 			ctx.effect(function () {

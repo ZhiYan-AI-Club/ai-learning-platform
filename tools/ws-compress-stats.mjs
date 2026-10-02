@@ -1,6 +1,6 @@
 // tools/ws-compress-stats.mjs —— 看"工作台实时通道压缩中转"到底省了多少。
 //
-// 为什么要它：2026-09-26 加了压缩中转（server/ws-compress.mjs，见 doc/工程经验.md §49）之后，
+// 为什么要它：2026-09-26 加了压缩中转（server/ws-compress.mjs，见 doc/工程经验-全文-20261002.md §49）之后，
 // "到底生效没有、省了几倍"只有两个地方能看出来，而且都不需要浏览器：
 //   ① 平台日志里每次通道结束都会打一行 `[ws-compress] 端口3101 通道结束：上游 X → 发给浏览器 Y（省了 Nx）`
 //   ② nginx access.log 里 `GET /api/remote.mux` 那一行的字节数（= 真正跨境搬过去的量）

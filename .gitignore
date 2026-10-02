@@ -4,7 +4,16 @@
 data/
 
 node_modules/
+# 本机省 token 的工具（ripgrep / repomix，装在 .tools/ 里，见 AGENTS.md 第一节）
+# 为什么不装全局：npm 的全局前缀写不进去（EPERM），而且这台机器上不止一个项目要用。
+.tools/
 .DS_Store
 *.log
 .env
 .env.local
+
+# WorkBuddy 的工作区记忆（.workbuddy/memory/）：本机笔记，不进仓库
+.workbuddy/
+# 根目录的一次性验证产物（截图 + 连线上跑的 playwright 脚本）
+ws-final.png
+verify-ws.mjs

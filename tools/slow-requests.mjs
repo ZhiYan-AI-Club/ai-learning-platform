@@ -40,7 +40,7 @@ for (const line of out.split("\n")) {
   });
 }
 if (!rows.length) {
-  console.log("没解析到带 rt= 的日志行 —— 先确认 nginx 用了 platform_rt 这个 log_format（见 doc/工程经验.md §52）");
+  console.log("没解析到带 rt= 的日志行 —— 先确认 nginx 用了 platform_rt 这个 log_format（见 doc/工程经验-全文-20261002.md §52）");
   process.exit(1);
 }
 
