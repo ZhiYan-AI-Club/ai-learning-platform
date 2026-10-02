@@ -1,8 +1,13 @@
 {
-  "generatedAt": "2026-09-27T05:53:59.724Z",
-  "total": 287,
+  "generatedAt": "2026-10-02T07:31:38.526Z",
+  "total": 288,
   "note": "由 tools/gen-changelog.mjs 从 git 提交历史自动生成，别手改；关于平台的「技术细节」里显示的就是它。",
   "commits": [
+    {
+      "sha": "915d8ac",
+      "date": "2026-09-27",
+      "subject": "feat(用量): 新增 /usage.html —— 一眼看出「钱花在哪」"
+    },
     {
       "sha": "82b51fc",
       "date": "2026-09-27",
