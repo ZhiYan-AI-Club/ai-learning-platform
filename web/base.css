@@ -1,0 +1,36 @@
+/* base.css —— 页面启动样式。新页面引了它，就不用每个文件都手抄那十行了。
+ *
+ * 为什么单独成一个文件、不塞进 theme.css（重要，别合并）：
+ *   这些是**元素级**选择器（body / a / h1 / p）。若放进 theme.css 全局生效，
+ *   会压掉 25 个旧页面各自的版本 —— 因为 `body:has(#siteNav)` 的特异性是 (1,0,1)，
+ *   远高于页面里的 `h1 {}` (0,0,1)。做成"引用才有"，就谁也不影响。
+ *
+ * 用法：<link rel="stylesheet" href="/base.css">，然后页面里只写业务样式。
+ * 捆绑的可复用件（卡片/按钮/徽标/动效/渐变）在 theme.css，别在这里重复定义。
+ */
+
+*, *::before, *::after { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  /* ⚠️ 必须是 background-color，不是 background 简写：
+     简写会把 theme.css 铺好的氛围光（background-image）重置成 none。这条坑踩过。 */
+  background-color: var(--pui-bg);
+  color: var(--pui-ink);
+  font: 15px/1.75 var(--pui-font);
+  -webkit-font-smoothing: antialiased;
+}
+
+a { color: var(--pui-accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+h1 { font-size: var(--pui-fs-xl); font-weight: 500; margin: 0 0 8px; }
+h2 { font-size: var(--pui-fs-lg); font-weight: 500; margin: 32px 0 12px; }
+h3 { font-size: var(--pui-fs-md); font-weight: 500; margin: 24px 0 8px; }
+p  { margin: 0 0 14px; }
+
+/* 标题下的那句说明 */
+.lede  { color: var(--pui-ink-3); margin: 0 0 20px; }
+/* 分区小标题 */
+.sec-t { font-size: var(--pui-fs-caption); letter-spacing: .16em; color: var(--pui-caption);
+         text-transform: uppercase; margin: 36px 0 14px; }

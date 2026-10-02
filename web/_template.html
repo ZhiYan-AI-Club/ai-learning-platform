@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<!--
+  样板页 —— 新建页面的起点：**复制这个文件，然后把演示内容删掉**。
+
+  三条规矩（AGENTS.md 第五节有完整版）：
+    1. head 里那两个 link 别删（theme.css = 设计系统，base.css = 页面启动样式）
+    2. 页面里那个 style 块只写**这个页面独有**的样式，验收线 ≤ 20 行
+    3. 需要卡片/按钮/徽标/动效，去 /design-system.html 抄类名 —— 那儿有的别自己写
+
+  类名速查：
+    .pui-page        版心容器，必配一个宽度变体：--read 阅读 / --wide 宽 / --full 通栏
+    #siteNav         导航栏占位，nav.js 会填内容；**有它才自动铺氛围光**
+    .lede            标题下的说明句        .sec-t  分区小标题
+    .pui-card        卡片                  .pui-row     列表行
+    .pui-btn         按钮（--primary 主 / --ghost 次）   .pui-badge  徽标
+    .pui-fx-lift     悬停微浮              .pui-fx-in   入场淡入（配 --pui-delay 错峰）
+    .pui-fx-shimmer  骨架屏（加载态）      .pui-fx-glass 毛玻璃（要盖在有内容处才看得出）
+-->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>页面标题</title>
+<link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/base.css">
+<style>
+  /* 只写本页独有的东西。常见需求都已经有类了 —— 先去 /design-system.html 找一圈。 */
+</style>
+</head>
+<body>
+<div class="pui-page pui-page--read">
+  <div id="siteNav"></div>
+
+  <h1>页面标题</h1>
+  <p class="lede">一句话说清这页是干什么的 —— 写给第一次来的人看。</p>
+
+  <div class="sec-t">卡片</div>
+  <div class="pui-card pui-fx-lift">
+    <b>卡片标题</b>
+    <p style="margin:6px 0 0">内容。需要悬停微浮就加 pui-fx-lift。</p>
+  </div>
+
+  <div class="sec-t">按钮</div>
+  <button class="pui-btn pui-btn--primary" type="button">主按钮</button>
+  <button class="pui-btn" type="button">次要</button>
+  <span class="pui-badge">徽标</span>
+
+  <div class="sec-t">列表</div>
+  <div class="pui-row">第一行</div>
+  <div class="pui-row">第二行</div>
+
+  <div class="sec-t">加载态</div>
+  <div class="pui-card pui-fx-shimmer" style="height:52px"></div>
+
+</div>
+<script src="/nav.js"></script>
+</body>
+</html>
