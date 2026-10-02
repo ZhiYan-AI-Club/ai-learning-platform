@@ -100,6 +100,10 @@ export PATH="$PWD/.tools/node_modules/.bin:$PATH"   # 每次开新 shell 都要�
 | 体积感 · 主色渐变 · 文字渐变 · 氛围光 | `.pui-grad-*` | 手写 `linear-gradient(#xx,#yy)` |
 
 第 4 行（自动层）在 `theme.css` 里写成 `body:has(#siteNav) .card` 这种形式，**25 个页面零改动就全站生效**。
+
+⚠️ **这一层只负责「让已有的状态变化变顺滑」，不许发明新的外观。** 曾给输入框 focus 加了 3px 光环，被判"太粗、别随便加特效"（2026-10-02）——`transition` 是动效，`box-shadow` / `border-color` 是视觉改动，**用户要的是前者**。页面自己没写的 hover / focus 外观，别在这层替它补。
+
+它的规矩：
 它的规矩：`transition` 里出现新的选择器，必须同步加到文件末尾 `prefers-reduced-motion` 那段，否则"关闭动效"只关一半。
 
 **验收：新建页面内联 CSS ≤ 20 行**（现在最高的 `about.html` 是 158 行；样板页本体是 **0 行**）。
