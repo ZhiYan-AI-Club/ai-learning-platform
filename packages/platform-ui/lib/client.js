@@ -14,8 +14,12 @@ window.__ModuleLoader__.load({
 		var module = { exports: {} };
 		var exports = module.exports;
 		var React = require("react");
-		/** 客户端依赖：插槽服务 + 右侧面板（页签注册 + 导航） */
-		var inject = ["slots", "sidebarRightTabs", "sidebarRight"];
+		/** 客户端依赖：插槽服务 + 右侧面板（页签注册 + 导航） + remote（读工作区文件字节）
+		    ⚠️ remote 必须写进来：文件预览正文要用 ctx.remote.workspaceFiles.readAll，
+		       不声明就取不到 —— 报 "cannot get property \"remote\" without inject"，
+		       而且报在插槽渲染里（slot entry crashed in 'sidebar.right.pane.tab'），
+		       外面只看到面板空白，很难联想到是缺依赖（2026-10-03 踩过）。 */
+		var inject = ["slots", "sidebarRightTabs", "sidebarRight", "remote", "remote.workspaceFiles"];
 
 		// 颜色一律走 dsh 的主题变量：工作台有亮/暗两套皮，写死颜色必然跟它打架（兜底值只在变量缺失时生效）
 		var C = {
@@ -393,6 +397,210 @@ window.__ModuleLoader__.load({
 						}))));
 		}
 
+		/* ── 轻量「文件预览」页签：认领 dsh-resource://file/** ────────────────
+		   为什么要有这个（2026-10-03）：工作台里点任何文件都报
+		     sidebarRight: no registered tab type claims "dsh-resource://file/…"
+		   根因是我们自己在 server/instances.mjs 里 disabled 了官方
+		   ui-sidebar-documentpreview（2026-09-25 为手机端省 6.57MB 加的），
+		   而它是**唯一**注册 pattern "dsh-resource://file/**" 的插件 ——
+		   禁掉它 = 文件树、AI present 的附件、交付物**全部**打不开。
+		   官方插件太大不能无脑放回来（手机微信浏览器扛不住 11MB 组合包），
+		   所以这里自己认领同一个 pattern，只做「看得见」这一件事。
+		   契约（读自官方 dsh-client-ui-sidebar-right 的 SidebarRightTabRegistry）：
+		     · register({id, kind, patterns, priority, canOpen, title})
+		     · RANKS: extension 3 > builtin 2 > fallback 1；kind 相同的两条注册要有档位差
+		     · patterns 里带 ":" 的按整串地址匹配，不带 ":" 的按 URI path 匹配
+		     · 内容走 slots.register({name:"sidebar.right.pane.tab", key: id}, Body)
+		   我们注册成 fallback 档（和官方同一个档位、同一个 kind 会冲突），
+		   所以用**自己的 kind**：官方没装时我们顶上，官方装回来了也互不打架。 */
+		var FILE_KIND = "platform.file";
+		var FILE_PREFIX = "dsh-resource://file/";
+		/** 地址 → {scope, sessionId, path}；非本 scheme 或不合法返回 null（照抄官方 grammar） */
+		function parseFileAddress(address) {
+			try {
+				if (String(address).indexOf(FILE_PREFIX) !== 0) return null;
+				var end = String(address).search(/[?#]/);
+				var body = String(address).slice(FILE_PREFIX.length, end === -1 ? undefined : end);
+				var parts = body.split("/");
+				var scope = parts.shift();
+				if (scope === "session") {
+					var id = parts.shift();
+					if (!id || !parts.length) return null;
+					return { scope: scope, sessionId: decodeURIComponent(id), path: parts.map(decodeURIComponent).join("/") };
+				}
+				if (scope === "absolute") {
+					var segs = parts.map(decodeURIComponent);
+					if (!segs.length || segs[0] === "") return null;
+					return { scope: scope, path: "/" + segs.join("/") };
+				}
+				return null;
+			} catch (e) { return null; }
+		}
+		function basenameOf(address) {
+			var a = parseFileAddress(address);
+			if (!a) return "文件";
+			var seg = a.path.split("/").filter(Boolean);
+			return seg.length ? seg[seg.length - 1] : a.path;
+		}
+		/** 扩展名 → 用哪种方式渲染 */
+		function kindOfName(name) {
+			var m = /\.([A-Za-z0-9]+)$/.exec(String(name || ""));
+			var ext = m ? m[1].toLowerCase() : "";
+			if (["png", "jpg", "jpeg", "gif", "webp", "bmp", "ico", "avif", "svg"].indexOf(ext) >= 0) return "image";
+			if (["mp4", "webm", "ogv", "mov"].indexOf(ext) >= 0) return "video";
+			if (["mp3", "wav", "ogg", "m4a", "aac", "flac"].indexOf(ext) >= 0) return "audio";
+			if (["pdf"].indexOf(ext) >= 0) return "pdf";
+			if (["html", "htm"].indexOf(ext) >= 0) return "html";
+			if (["md", "markdown"].indexOf(ext) >= 0) return "markdown";
+			if (["txt", "json", "csv", "js", "mjs", "cjs", "ts", "jsx", "tsx", "css", "py", "sh", "yml", "yaml", "xml", "log", "ini", "toml", "sql", "java", "c", "cpp", "h", "go", "rs", "rb", "php", "vue", "svelte"].indexOf(ext) >= 0) return "text";
+			return "binary";
+		}
+		function fmtBytes(n) {
+			n = Number(n || 0);
+			if (n >= 1048576) return (n / 1048576).toFixed(1) + " MB";
+			if (n >= 1024) return (n / 1024).toFixed(1) + " KB";
+			return n + " B";
+		}
+		/** base64 → UTF-8 文本（TextDecoder 认 Uint8Array；中文文件名/内容都要它对） */
+		function b64ToText(b64) {
+			var bin = atob(String(b64 || ""));
+			var bytes = new Uint8Array(bin.length);
+			for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+			try { return new TextDecoder("utf-8").decode(bytes); }
+			catch (e) { return bin; }
+		}
+		/** 二进制 → Blob URL：图片/音视频/PDF 直接给浏览器原生渲染器 */
+		function b64ToBlobUrl(b64, mime) {
+			var bin = atob(String(b64 || ""));
+			var bytes = new Uint8Array(bin.length);
+			for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+			return URL.createObjectURL(new Blob([bytes], { type: mime || "application/octet-stream" }));
+		}
+		function mimeOfName(name) {
+			var k = kindOfName(name), ext = (String(name).match(/\.([A-Za-z0-9]+)$/) || [])[1];
+			ext = ext ? ext.toLowerCase() : "";
+			var map = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif", webp: "image/webp",
+				bmp: "image/bmp", ico: "image/x-icon", avif: "image/avif", svg: "image/svg+xml",
+				mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime", ogv: "video/ogg",
+				mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg", m4a: "audio/mp4", aac: "audio/aac", flac: "audio/flac",
+				pdf: "application/pdf" };
+			return map[ext] || "application/octet-stream";
+		}
+
+		/* 文本自动换行 + 等宽，长行不撑破面板 */
+		function ensureFileCss() {
+			if (document.getElementById("platform-ui-file-css")) return;
+			var st = document.createElement("style");
+			st.id = "platform-ui-file-css";
+			st.textContent =
+				".pui-file{padding:12px 14px 30px;color:var(--dsw-alias-label-primary,#14161a)}" +
+				".pui-file-head{display:flex;align-items:center;gap:8px;margin:0 0 10px;font-size:12.5px;" +
+				"color:var(--dsw-alias-label-tertiary,#8b91a0);flex-wrap:wrap}" +
+				".pui-file-name{font-weight:600;color:var(--dsw-alias-label-primary,#14161a);font-size:13.5px;" +
+				"word-break:break-all}" +
+				".pui-file-pre{margin:0;padding:10px 12px;border-radius:9px;overflow:auto;max-height:70vh;" +
+				"background:var(--dsw-alias-markdown-code-block,#f1f2f5);border:1px solid var(--dsw-alias-border-l2,#e4e7ee);" +
+				"font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:12.5px;line-height:1.7;" +
+				"white-space:pre-wrap;word-break:break-word;color:var(--dsw-alias-label-secondary,#5c6270)}" +
+				".pui-file-media{max-width:100%;border-radius:10px;border:1px solid var(--dsw-alias-border-l2,#e4e7ee);" +
+				"background:var(--dsw-alias-bg-layer-1,#f6f7f9);display:block}" +
+				".pui-file-frame{width:100%;height:min(70vh,620px);border:1px solid var(--dsw-alias-border-l2,#e4e7ee);" +
+				"border-radius:10px;background:#fff}" +
+				".pui-file-hint{color:var(--dsw-alias-label-tertiary,#8b91a0);font-size:12.5px;padding:4px 2px}";
+			document.head.appendChild(st);
+		}
+
+		/* 文件预览正文：唯一职责就是「把文件显示出来」。
+		   契约（读官方 TextPreview 的实现得到，别改猜）：
+		     · 正文组件从 props 里拿到框架绑定的 `useTabInfo` 钩子 —— 不是我们自己的 prop；
+		       地址在 `useTabInfo().tab.contentId` 里（claim() 里写死 contentId = address）。
+		     · 取字节走 dsh 自己的远端接口 `ctx.remote.workspaceFiles.readAll(sessionId, path)`，
+		       不绕平台接口 —— session 作用域的路径由 dsh 自己解析，和文件树看到的完全一致。
+		     · readAll 返回 {ok, value:{data(base64), bytes, offset, eof}}。 */
+		function FileTabBody(props) {
+			ensureFileCss();
+			var useTabInfo = props && props.useTabInfo;
+			var ctx = props && props.ctx;
+			var tabS = useTabInfo ? useTabInfo() : null;
+			var address = String((tabS && tabS.tab && tabS.tab.contentId) || "");
+			var parsed = parseFileAddress(address);
+			var stS = React.useState({ loading: true, error: null, text: null, url: null, size: 0 });
+			var st = stS[0];
+			var S2 = stS[1];
+
+			React.useEffect(function () {
+				if (!parsed) { S2({ loading: false, error: "这个地址我不认识：" + address, text: null, url: null, size: 0 }); return; }
+				var alive = true, madeUrl = null;
+				var kind = kindOfName(parsed.path);
+				S2({ loading: true, error: null, text: null, url: null, size: 0 });
+				var files = ctx && ctx.remote && ctx.remote.workspaceFiles;
+				if (!files || !files.readAll) {
+					S2({ loading: false, error: "读不到工作区文件接口（workspaceFiles 不可用）", text: null, url: null, size: 0 });
+					return;
+				}
+				if (parsed.scope !== "session") {
+					S2({ loading: false, error: "暂不支持这种作用域：" + parsed.scope, text: null, url: null, size: 0 });
+					return;
+				}
+				Promise.resolve(files.readAll(parsed.sessionId, parsed.path)).then(function (r) {
+					if (!alive) return;
+					if (!r || r.ok === false) {
+						S2({ loading: false, error: String((r && r.error) || "读取失败"), text: null, url: null, size: 0 });
+						return;
+					}
+					var v = r.value || r;
+					var b64 = v.data || "";
+					var size = Number(v.bytes || v.size || 0);
+					if (kind === "image" || kind === "video" || kind === "audio" || kind === "pdf") {
+						madeUrl = b64ToBlobUrl(b64, mimeOfName(parsed.path));
+						S2({ loading: false, error: null, text: null, url: madeUrl, size: size });
+					} else if (kind === "html") {
+						// HTML 必须走平台的 /w/ 路由，不能用 iframe srcDoc 塞源码 ——
+						// 缘由见 server/app.mjs 的 /w/ 段：浏览器是按 URL 的**目录部分**解析相对引用的，
+						// 塞成一坨字符串时 <link href="style.css"> 无处可指，页面会只剩白底黑字
+						// （2026-09-26 学生「界面只有文字与白色」就是这么来的）。
+						// /w/<路径>/index.html 让相对引用自然落到 /w/<路径>/style.css。
+						// 这里只把 dsh 地址里的 workspace 相对路径原样拼进 /w/。
+						S2({ loading: false, error: null, text: null,
+							url: platformBase() + "/w/" + parsed.path.replace(/^\/+/, "").split("/").map(encodeURIComponent).join("/"),
+							size: size });
+					} else if (kind === "binary") {
+						var dot = parsed.path.lastIndexOf(".");
+						S2({ loading: false, error: "这种文件（" + (dot >= 0 ? parsed.path.slice(dot) : "未知类型") + "）不能在浏览器里预览，" +
+							"大小 " + fmtBytes(size) + "。可以让 AI 帮你处理它。", text: null, url: null, size: size });
+					} else {
+						S2({ loading: false, error: null, text: b64ToText(b64), url: null, size: size });
+					}
+				}).catch(function (e) {
+					if (alive) S2({ loading: false, error: String((e && e.message) || e), text: null, url: null, size: 0 });
+				});
+				return function () {
+					alive = false;
+					if (madeUrl) { try { URL.revokeObjectURL(madeUrl); } catch (e) {} }
+				};
+			}, [address]);
+
+			if (!parsed) return React.createElement("div", { className: "pui-file" },
+				React.createElement("div", { className: "pui-file-hint" }, "这个地址我不认识：", React.createElement("br"), address));
+			var kind = kindOfName(parsed.path);
+			var head = React.createElement("div", { className: "pui-file-head" },
+				React.createElement("span", { className: "pui-file-name" }, basenameOf(address)),
+				st.size ? React.createElement("span", null, fmtBytes(st.size)) : null);
+			var body;
+			if (st.loading) body = React.createElement("div", { className: "pui-file-hint" }, "读取中…");
+			else if (st.error) body = React.createElement("div", { className: "pui-file-hint" }, st.error);
+			else if (st.url && kind === "image") body = React.createElement("img", { className: "pui-file-media", src: st.url, alt: basenameOf(address) });
+			else if (st.url && kind === "video") body = React.createElement("video", { className: "pui-file-media", src: st.url, controls: true });
+			else if (st.url && kind === "audio") body = React.createElement("audio", { style: { width: "100%" }, src: st.url, controls: true });
+			else if (st.url && kind === "pdf") body = React.createElement("iframe", { className: "pui-file-frame", src: st.url, title: basenameOf(address) });
+			else if (st.url && kind === "html") body = React.createElement("iframe", {
+				className: "pui-file-frame", title: basenameOf(address),
+				sandbox: "allow-scripts allow-forms allow-modals allow-popups", src: st.url
+			});
+			else body = React.createElement("pre", { className: "pui-file-pre" }, String(st.text == null ? "" : st.text));
+			return React.createElement("div", { className: "pui-file" }, head, body);
+		}
+
 		/* ── 左栏常驻「学习中心」导航（设计稿第①条） ──
 		   设计稿要的是常驻导航，而不是藏在角落的一个按钮：
 		   我的项目 / 我的收获 / 我的习惯 三行各带数字，点一下打开右侧对应页签；
@@ -404,14 +612,30 @@ window.__ModuleLoader__.load({
 				catch (e) { try { console.warn("[platform-ui] 打开页签失败", String((e && e.message) || e)); } catch (e2) {} }
 			}
 			// 行样式全在 /theme.css 的 .pui-row（照抄 dsh 侧栏 panelRow 的尺寸与配色），这里只给结构
+			// cls：给行加类（目前用来加 pui-mobileonly —— 只在手机上出现，桌面当它不存在）
 			function NavRow(props) {
 				return React.createElement("button", {
 					type: "button", title: props.tip || props.label, onClick: props.onClick,
-					className: "pui-row"
+					className: "pui-row" + (props.cls ? " " + props.cls : "")
 				},
 					React.createElement("span", { style: { flex: "0 0 auto" } }, props.emoji),
 					React.createElement("span", { className: "pui-row-label" }, props.label),
 					React.createElement("span", { className: "pui-row-num" }, props.value));
+			}
+			/* ── 手机上要两个入口：左抽屉管导航，右边那个抽屉管文件 ──
+			   背景（2026-10-03 他）：手机端左抽屉里装「会话 + 学习中心」这类导航；
+			   文件（dsh 右栏的「文件」页签）单独从右边出来，别和导航挤在一起。
+			   但右栏在手机上只有一条很深的入口 —— 原来要点「我的项目 → 加号 → 选文件」，
+			   等于没有。所以这里补两个明确入口，都只在手机上出现（桌面一字不动）：
+			     · 侧栏收起时（手机左上那条图标竖条）：★ 下面加一个 🗂
+			     · 侧栏展开时（左抽屉）：学习中心那组里加一行「工作台文件」
+			   点它走 dsh 自己的 sidebarRight.openTab("files")，不碰它的状态机。 */
+			function openFiles() { openTab("files"); }
+			function MiniBtn(props) {
+				return React.createElement("button", {
+					type: "button", title: props.label, "aria-label": props.label, onClick: props.onClick,
+					className: props.cls, style: props.style
+				}, props.glyph);
 			}
 			return function LearningNav(props) {
 				var wide = !(props && props.wide === false);
@@ -426,12 +650,15 @@ window.__ModuleLoader__.load({
 					api("/api/usage").then(function (j) { put({ usage: (j && j.total) || 0, usageAt: (j && j.asOf) || 0, billed: (j && j.billed) || 0, cached: (j && j.cached) || 0 }); }).catch(function () { put({ usage: 0, usageAt: 0 }); });
 					return function () { alive = false; };
 				}, []);
-				if (!wide) {   // 侧栏收起时只留一个图标
-					return React.createElement("button", {
-						type: "button", title: "学习中心", onClick: function () { openTab("works"); },
-						style: { flex: "1 1 auto", width: "100%", background: C.hover, border: "1px solid " + C.line3,
-							color: C.ink, borderRadius: "8px", padding: "6px 0", cursor: "pointer", fontFamily: "inherit" }
-					}, "★");
+				if (!wide) {   // 侧栏收起时只留图标（手机左上那条竖条）
+					var mini = { width: "100%", background: C.hover, border: "1px solid " + C.line3,
+						color: C.ink, borderRadius: "8px", padding: "6px 0", cursor: "pointer", fontFamily: "inherit" };
+					return React.createElement("div", {
+						style: { display: "flex", flexDirection: "column", gap: "6px",
+							flex: "1 1 auto", minWidth: 0, width: "100%" }
+					},
+						React.createElement(MiniBtn, { glyph: "★", label: "学习中心", style: mini, onClick: function () { openTab("works"); } }),
+						React.createElement(MiniBtn, { glyph: "🗂", label: "文件（在右边打开）", style: mini, cls: "pui-mobileonly", onClick: openFiles }));
 				}
 				var dash = function (v, f) { return v === null ? "…" : f(v); };
 				// footer.action 是个 flex 行，根节点必须自己撑满，否则 label/value 会被挤扁、右侧数字被裁掉
@@ -447,7 +674,10 @@ window.__ModuleLoader__.load({
 						React.createElement(NavRow, { emoji: "🏛", label: "项目广场", tip: "同学做过的项目都在这儿；也能把自己的作品发上去", value: "去看看 ›",
 							onClick: function () { window.open(platformBase() + "/community.html", "_blank", "noopener"); } }),
 						React.createElement(NavRow, { emoji: "📁", label: "我的文件", tip: "工作台里做出来的东西都在这儿；只列目录，点开才下载（大文件也不会拖慢工作台）", value: "去看看 ›",
-							onClick: function () { window.open(platformBase() + "/files.html", "_blank", "noopener"); } })),
+							onClick: function () { window.open(platformBase() + "/files.html", "_blank", "noopener"); } }),
+						React.createElement(NavRow, { emoji: "🗂", label: "工作台文件", cls: "pui-mobileonly",
+							tip: "工作台里的文件树（和电脑上右边那一栏是同一个），手机上从右边滑出来", value: "打开 ›",
+							onClick: openFiles })),
 					React.createElement("div", { title: d.usageAt ? ("和工作台显示的同一个数（含缓存读取）。\n统计到 " + new Date(Number(d.usageAt)).toLocaleString("zh-CN", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" }) + "\n其中新算的输入+输出 " + fmtTokens(d.billed || 0) + "，缓存读取 " + fmtTokens(d.cached || 0)) : "",
 						style: { color: C.ink2, fontSize: "11.5px", padding: "2px 8px", display: "flex", gap: "6px" } },
 						"🔋 用量", React.createElement("b", { style: { marginLeft: "auto", color: C.ink, fontWeight: 600 } }, dash(d.usage, fmtTokens))),
@@ -713,6 +943,33 @@ window.__ModuleLoader__.load({
 				} catch (e) { try { console.warn("[platform-ui] 页签注册失败", String((e && e.message) || e)); } catch (e2) {} }
 				return function () { ds.forEach(function (d) { try { d(); } catch (e) {} }); };
 			}, "platform-ui: 右侧页签");
+
+			// 3) 文件预览页签：认领 dsh-resource://file/**（见上面 FileTabBody 的长注释）
+			//    注意 kind 是**我们自己的** platform.file —— 不占官方 "text" 那个 kind，
+			//    否则万一官方插件被放回来，两条注册同 kind 同档会直接抛错。
+			ctx.effect(function () {
+				var ds = [];
+				try {
+					ds.push(ctx.sidebarRightTabs.register({
+						id: "platform-ui:file",
+						kind: FILE_KIND,
+						patterns: ["dsh-resource://file/**"],
+						priority: "fallback",
+						canOpen: function (address) { return !!parseFileAddress(address); },
+						title: function (address) { return basenameOf(address); },
+						guide: [{ order: 130, title: function () { return "看文件"; },
+							description: function () { return "点工作区里的文件，在这里看内容"; } }]
+					}));
+					ds.push(ctx.slots.inject("sidebar.right.pane.tab", function () {
+						return ctx.slots.register({
+							name: "sidebar.right.pane.tab", key: "platform-ui:file",
+							inject: function () { return { ctx: ctx }; }
+						}, FileTabBody);
+					}));
+					console.log("[platform-ui] 已注入文件预览页签（认领 dsh-resource://file/**）");
+				} catch (e) { try { console.warn("[platform-ui] 文件页签注册失败", String((e && e.message) || e)); } catch (e2) {} }
+				return function () { ds.forEach(function (d) { try { d(); } catch (e) {} }); };
+			}, "platform-ui: 文件预览页签");
 		}
 		exports.apply = apply;
 		exports.inject = inject;
