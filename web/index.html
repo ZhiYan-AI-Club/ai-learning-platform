@@ -73,6 +73,9 @@
   .card:hover{border-color:var(--pui-line-strong);background:var(--pui-bg-raised)}
   .card .t{font-size:14.5px;margin-bottom:4px}
   .card .d{font-size:13px;color:var(--pui-caption);line-height:1.6}
+  /* 多工作区时，项目名后面缀一个小标签（只有一个工作区时后端压根不下发它，也就不会出现）*/
+  .wstag{font-size:11px;color:var(--pui-caption);border:1px solid var(--pui-line);border-radius:999px;
+    padding:1px 7px;margin-left:7px;vertical-align:1px;white-space:nowrap;font-weight:400}
 
   /* 文件列表 */
   .empty{padding:34px 18px;text-align:center;color:var(--pui-caption);font-size:13.5px}
@@ -116,6 +119,9 @@
   .np-i{padding:10px 10px;border-bottom:1px solid var(--pui-line)}
   .np-i:last-child{border-bottom:0}
   .np-i.unread{background:var(--pui-bg-raised);border-radius:10px}
+  /* 未读可点：给个手型 + hover 提亮（有 href 的跳走、没 href 的点掉，手感一致） */
+  .np-i.unread{cursor:pointer}
+  .np-i.unread:hover{filter:brightness(1.06)}
   .np-h{font-size:13.5px;font-weight:600;margin-bottom:3px}
   .np-b{font-size:12.5px;color:var(--pui-ink-3);line-height:1.6}
   .np-time{font-size:11.5px;color:var(--pui-caption);margin-top:5px}
@@ -563,13 +569,55 @@ function renderNotify(j) {
   box.innerHTML = items.length ? ("<div class=\"np-t\">消息</div>" + items.map(function (it) {
     const d = it.data || {};
     const canAnswer = it.type === "project-invite" && !it.read && d.repoId && d.inviteId;
-    return "<div class=\"np-i" + (it.read ? "" : " unread") + "\">" +
+    // 带 href 的通知（比如"反馈有回复了"）整条可点 —— 2026-10-05 加。
+    // 为什么放在整条上而不是加个按钮：通知面板很窄，多一个按钮就挤成两行；
+    // 而且通知本来就是"点进去看看"的东西，整条可点最符合直觉。
+    var href = d.href ? String(d.href) : "";
+    var safeHref = /^\/[A-Za-z0-9_\-./]*$/.test(href) ? href : "";   // 只放行站内相对路径，别把通知变成跳板
+    // ⚠️ data-nid 必须写在这里（2026-10-05 修的真 bug）：
+    //   下面点击处理用 el.getAttribute("data-nid") 去标已读，但**这个属性从来没被写出来过** ——
+    //   getAttribute 返回 null → 服务端收到 {id: null} → markRead 一条都匹配不上 →
+    //   点完通知，小红点还在（他报的「点完之后居然去不掉那个提示」）。
+    //   所以它必须和 data-href 在**同一个元素**上（点击处理就是从这个元素上取的）。
+    return "<div class=\"np-i" + (it.read ? "" : " unread") + (safeHref ? " np-link" : "") + "\"" +
+      " data-nid=\"" + escN(it.id) + "\"" +
+      (safeHref ? " data-href=\"" + escN(safeHref) + "\" role=\"link\" tabindex=\"0\"" : "") + ">" +
       "<div class=\"np-h\">" + escN(it.title) + "</div>" +
       (it.body ? "<div class=\"np-b\">" + escN(it.body) + "</div>" : "") +
       (canAnswer ? "<div class=\"np-a\"><button data-acc=\"" + escN(d.repoId) + "/" + escN(d.inviteId) + "\">同意加入</button>" +
         "<button class=\"ghost\" data-dec=\"" + escN(d.repoId) + "/" + escN(d.inviteId) + "\">拒绝</button></div>" : "") +
+      (safeHref ? "<div class=\"np-a\"><span class=\"np-go\">去看看 →</span></div>" : "") +
       "<div class=\"np-time\">" + agoN(it.at) + "</div></div>";
   }).join("")) : "<div class=\"np-empty\">还没有消息。被邀请加入项目时会出现在这里。</div>";
+  // ── 点击处理（2026-10-06 修）──────────────────────────────────────────
+  // ⚠️ 原来只给**带 href** 的通知挂点击处理，于是"没有 href 的通知"（被移出项目、项目邀请…）
+  //    永远标不掉已读 —— 红点刷新后还在（他报的「那个消息那个红点，每次刷新之后又出现了」）。
+  //    现在：**所有未读通知都可点**，作用分两种：
+  //      · 有 href → 标已读 + 跳过去（原行为）
+  //      · 没有 href → 只标已读（就地消失，不跳走）
+  box.querySelectorAll("[data-nid]").forEach(function (el) {
+    if (!el.classList.contains("unread")) return;      // 已读的不用点
+    var go = function () {
+      // ⚠️ 先把"已读"标掉、**再**跳走（2026-10-05 修）——
+      //   原来是不 await 就 location.href：页面立刻开始卸载，那个 fetch 可能被浏览器掐掉，
+      //   于是跳转回来小红点还在。这里不 await 整条链（跳转不能被网络拖慢），而是：
+      //   **本地先灭掉小红点**，再发请求、再用一个很短的超时兜底跳转。
+      var target = el.getAttribute("data-href");   // 可能是 null：那就只标已读
+      el.classList.remove("unread");
+      el.removeAttribute("data-href");
+      var dot = $("#notifyDot");
+      var left = (parseInt(dot.textContent, 10) || 1) - 1;
+      if (left > 0) { dot.textContent = String(left); } else { dot.style.display = "none"; }
+      var done = false;
+      var jump = function () { if (!done) { done = true; if (target) location.href = target; } };
+      fetch("/api/notifications/read", { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id: el.getAttribute("data-nid"), drop: true }) }).catch(function () {}).then(jump);
+      if (target) setTimeout(jump, 400);            // 网络慢也不干等（400ms 足够请求发出去）
+      else setTimeout(function () { loadNotify(); }, 500);   // 不跳转的：刷一次面板，把状态对齐
+    };
+    el.onclick = go;
+    el.onkeydown = function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } };
+  });
   box.querySelectorAll("[data-acc]").forEach(function (b) {
     b.onclick = function () { const p = b.getAttribute("data-acc").split("/"); answerInvite(p[0], p[1], true); };
   });
@@ -586,7 +634,19 @@ async function loadNotify() {
 }
 $("#navNotify").onclick = function (e) {
   e.stopPropagation();
-  $("#notifyPanel").classList.toggle("hide");
+  var panel = $("#notifyPanel");
+  var opening = panel.classList.contains("hide");     // 现在是要打开吗
+  panel.classList.toggle("hide");
+  if (opening) {
+    // 点开铃铛 = 看过了（2026-10-06，他要的"点一次就永久消失"）：
+    //   红点立即清零 + 普通通知从列表里删掉。
+    //   ⚠️ 带「同意/拒绝」的邀请**不删**（服务端按类型判断），否则按钮没了、组员永远进不来。
+    //   ⚠️ 工单对话删的只是"通知"，工单历史在「我的反馈」页里原样留着。
+    var dot = $("#notifyDot");
+    if (dot) { dot.style.display = "none"; dot.textContent = ""; }
+    fetch("/api/notifications/read", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ all: true, drop: true }) }).catch(function () {}).then(loadNotify);
+  }
   loadNotify();
 };
 document.addEventListener("click", function (e) {
@@ -683,20 +743,25 @@ $("#loginForm").onsubmit = async (e) => {
     if (!me || !me.user) return;                       // 没登录就什么都不显示
     var j = await (await fetch("/api/workspace/projects", {cache:"no-store"})).json();
     var all = (j && j.projects) || [];
+    // 多工作区（2026-10-03）：一个账号可以有好几个工作区，卡片上要能看出属于哪个 ——
+    // 只有一个工作区时**什么都不显示**，不然人人头上都顶着"workspace"这个没意义的名字。
+    var multi = ((j && j.workspaces) || []).length > 1;
+    function qa(p) { return p.ws ? "&ws=" + encodeURIComponent(p.ws) : ""; }
+    function tag(p) { return multi ? '<span class="wstag">' + esc(p.wsTitle || "工作区") + "</span>" : ""; }
     var tidy = all.filter(function (p) { return p.kind === "folder"; });
     var loose = all.filter(function (p) { return p.kind !== "folder"; });
     var sec = document.getElementById("projSec"), box = document.getElementById("myProj"), line = document.getElementById("looseLine");
     if (!all.length) return;                            // 一个项目都没有：保持首页干净
     sec.style.display = "";
     box.innerHTML = tidy.map(function (p) {
-      var pub = "/community.html?publish=" + encodeURIComponent(p.name + "/");
-      return '<div class="card" data-open="1" data-path="' + esc(p.name) + '">' +
-        '<div class="t">📦 ' + esc(p.name) + "</div>" +
+      var pub = "/community.html?publish=" + encodeURIComponent(p.name + "/") + qa(p);
+      return '<div class="card" data-open="1" data-path="' + esc(p.name) + '" data-ws="' + esc(p.ws || "") + '">' +
+        '<div class="t">📦 ' + esc(p.name) + tag(p) + "</div>" +
         '<div class="d">' + p.count + " 个文件 · " + fmt(p.bytes) + " · " + when(p.newest) + "</div>" +
         '<div style="margin-top:10px;display:flex;gap:8px;align-items:center">' +
           '<button class="lnk" data-act="open">打开工作台 ›</button>' +
           // 卡片上直接能带走：不用先打开工作台、再摸到"我的文件"页去打包（2026-09-27）
-          '<a class="lnk" href="/api/workspace/download?path=' + encodeURIComponent(p.name) + '" download style="opacity:.8">打包带走</a>' +
+          '<a class="lnk" href="/api/workspace/download?path=' + encodeURIComponent(p.name) + qa(p) + '" download style="opacity:.8">打包带走</a>' +
           '<a class="lnk" href="' + pub + '" style="opacity:.8">发布到广场</a>' +
         "</div></div>";
     }).join("") || '<div class="cap">还没有"打包好"的项目 —— 在工作台里让 AI 把作品放进一个文件夹，它就会出现在这里。</div>';
@@ -712,7 +777,8 @@ $("#loginForm").onsubmit = async (e) => {
       if (!card) return;
       if (e.target.closest("[data-act=open]")) { var b = document.getElementById("openWs"); if (b) b.click(); return; }
       if (e.target.tagName === "A") return;                       // 「打包带走」/「发布到广场」这类链接让它自己走，别当成"点卡片打开项目"
-      location.href = "/project.html?path=" + encodeURIComponent(card.dataset.path + "/");
+      location.href = "/project.html?path=" + encodeURIComponent(card.dataset.path + "/") +
+        (card.dataset.ws ? "&ws=" + encodeURIComponent(card.dataset.ws) : "");
     });
   } catch (e) { /* 首页不该因为这块坏了整页 */ }
 })();

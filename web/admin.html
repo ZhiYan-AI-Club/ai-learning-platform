@@ -609,9 +609,32 @@ function renderFeedback() {
   if (!list || !FB) return;
   cap.textContent = "共 " + FB.length + " 条 · 未处理 " + FB.filter(function (x) { return !x.done; }).length + " 条";
   list.innerHTML = FB.map(function (x) {
+    var esc = function (s) { return String(s).replace(/[<>&]/g, function (c) { return { "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]; }); };
+    // 会话区（2026-10-06 改）：以前只有**一条**回复、再回就覆盖；
+    // 现在是工单会话 —— 管理员和学生一来一往都能追加（他报的「只能针对单独一个反馈提一次回复」）。
+    // 老数据没有 msgs 但有 reply 字符串：服务端会迁，这里再兜一次。
+    var msgs = (x.msgs && x.msgs.length) ? x.msgs
+      : (x.reply ? [{ by: x.repliedBy || "管理员", role: "admin", text: x.reply, at: x.repliedAt }] : []);
+    var threadBox = msgs.length
+      ? '<div style="margin-top:8px;display:flex;flex-direction:column;gap:6px">' +
+        msgs.map(function (m) {
+          var adm = m.role === "admin";
+          return '<div style="max-width:88%;padding:7px 10px;font-size:14px;border-radius:9px;' +
+            (adm ? 'align-self:flex-start;background:var(--pui-bg-2);border-left:3px solid var(--pui-accent);border-radius:0 9px 9px 0'
+                 : 'align-self:flex-end;background:var(--pui-bg-raised)') + '">' +
+            '<div class="cap" style="margin-bottom:2px">' + (adm ? "我（" + esc(m.by || "") + "）" : esc(x.name)) + " · " + fmtFb(m.at) + '</div>' +
+            '<div style="white-space:pre-wrap;word-break:break-word">' + esc(m.text) + '</div></div>';
+        }).join("") + '</div>'
+      : '<div class="cap" style="margin-top:6px">还没回过。</div>';
+    var replyBox = threadBox +
+      '<details style="margin-top:8px"' + (msgs.length ? "" : " open") + '>' +
+      '<summary class="cap" style="cursor:pointer">' + (msgs.length ? "继续回" : "回复他") + '</summary>' +
+      '<textarea data-reply="' + x.id + '" rows="3" style="width:100%;margin-top:6px" placeholder="写一句给他（会出现在他的通知里，前 120 字）"></textarea>' +
+      '<div style="margin-top:6px"><button class="pui-btn pui-btn--primary" data-send="' + x.id + '">发出去</button></div></details>';
     return '<div style="border-top:1px solid var(--pui-line);padding:9px 0' + (x.done ? ";opacity:.55" : "") + '">' +
-      '<div style="font-size:14.5px">' + (x.done ? "✓ " : "") + String(x.text).replace(/[<>&]/g, function (c) { return { "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]; }) + "</div>" +
-      '<div class="cap">' + x.name + " · " + fmtFb(x.at) + (x.page ? " · " + x.page : "") + "</div>" +
+      '<div style="font-size:14.5px">' + (x.done ? "✓ " : "") + esc(x.text) + "</div>" +
+      '<div class="cap">' + esc(x.name) + " · " + fmtFb(x.at) + (x.page ? " · " + esc(x.page) : "") + "</div>" +
+      replyBox +
       '<div style="margin-top:6px"><button class="pui-btn" data-done="' + x.id + '">' + (x.done ? "标回未处理" : "标记已处理") + '</button> ' +
       '<button class="pui-btn" data-del="' + x.id + '">删除</button></div></div>';
   }).join("") || '<p class="cap">还没有反馈。</p>';
@@ -627,8 +650,25 @@ async function loadFeedback() {
 }
 $("#fbList").addEventListener("click", async function (e) {
   var b = e.target.closest("button"); if (!b) return;
-  var body = b.dataset.del ? { id: b.dataset.del, remove: true } : { id: b.dataset.done, done: true };
-  await fetch("/api/admin/feedback", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  var body;
+  if (b.dataset.send) {
+    // 回复：从同一条反馈的 textarea 里取值（data-reply 存的是反馈 id）。
+    // 取不到就明说 —— 静默不动作最让人困惑（"我点了怎么没反应"）。
+    var ta = document.querySelector('textarea[data-reply="' + b.dataset.send + '"]');
+    var text = ta ? String(ta.value || "").trim() : "";
+    if (!text) { alert("先写一句再发。"); return; }
+    body = { id: b.dataset.send, reply: text };
+    b.disabled = true; b.textContent = "发送中…";
+  } else {
+    body = b.dataset.del ? { id: b.dataset.del, remove: true } : { id: b.dataset.done, done: true };
+  }
+  var r = await fetch("/api/admin/feedback", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) {
+    var j = {}; try { j = await r.json(); } catch (err) {}
+    alert("没成功：" + (j.error || ("服务器返回 " + r.status)));
+    if (b.dataset.send) { b.disabled = false; b.textContent = "发出去"; }
+    return;
+  }
   await loadFeedback(); loadFeedbackKpi();
 });
 </script>

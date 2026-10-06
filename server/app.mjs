@@ -7,11 +7,12 @@ import https from "node:https";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { decodeFrames, parseEvents } from "../tools/dsh-session-export.mjs";
 import { ensureSecret, loadUsers, saveUsers, findUser, nameTaken, verifyPassword, signSession, verifySession, publicUser, hashPassword } from "./auth.mjs";
 import { consumeInvite, loadInvites, saveInvites, newCode, findInvite } from "./invites.mjs";
-import { applyUserModel, clearUserModel, readUserModel, publicProviders, applyPoolModel, readPoolModel, ensureReasoningEffort } from "./mymodel.mjs";
+import { applyUserModel, clearUserModel, readUserModel, publicProviders, applyPoolModel, readPoolModel, ensureReasoningEffort, ensurePoolModelInput } from "./mymodel.mjs";
 import { startLlmGateway, quotaView, loadPool } from "./llm-gateway.mjs";
 // 管理员的「额度管理」（按账号临时加量 + 全平台额度总表）—— 见 server/quota-admin.mjs 顶部说明
 import { quotaBoard, addBonus, clearQuota, setUnlimited } from "./quota-admin.mjs";
@@ -20,14 +21,18 @@ import { poolView } from "./pool-view.mjs";
 import { probeChannel, writeTestResult, readTestResults } from "./pool-test.mjs";
 import { summarize as usSummarize, readUserLedger as usRead, allUsersWithUsage as usAllUsers } from "./usage-stats.mjs";
 import { groupProjects } from "./projects.mjs";
+// 一个账号可能有**好几个**工作区（dsh 侧栏能加），平台以前只读默认那个 —— 见 workspaces.mjs 顶部
+import { workspacesFor, pickWorkspace, publicWorkspaces } from "./workspaces.mjs";
 import { collectEntries, buildZip, contentDisposition, zipName, safeZipBase, MAX_TOTAL } from "./workspace-download.mjs";
-import { start as startInstance, stop as stopInstance, isAlive, adoptOrReap, reapOrphans, forgetInstance, refreshDockerAlive, containerAlive, runnerInfo, runnerFor, ensureBridges, INSTANCES_ROOT, paths as instancePaths } from "./instances.mjs";
+import { start as startInstance, stop as stopInstance, isAlive, adoptOrReap, reapOrphans, forgetInstance, refreshDockerAlive, containerAlive, runnerInfo, runnerFor, ensureBridges, INSTANCES_ROOT, paths as instancePaths, seedAgentsDoc } from "./instances.mjs";
 import { syncRoutes, waitRouteReady, subdomainEnabled, subdomainOf, legacySubdomainOf } from "./nginx-routes.mjs";
 import { createCommunity } from "./community.mjs";
 // 平台内 Git（社团协作）：裸仓 + 智能 HTTP + 只读 REST —— 见 server/git-host.mjs / doc/多人协作-Git-方案.md
 import { serveGitHttp, handleGitApi } from "./git-host.mjs";
 // 每人一份的消息通知（项目邀请等）—— 见 server/notify.mjs
-import { handleNotifyApi } from "./notify.mjs";
+import { handleNotifyApi, pushNotify, listNotify, markReadByData } from "./notify.mjs";
+import { channelsFor, resolveChannel, messages, send, remove, lastAt } from "./chat.mjs";
+import { loadRepos } from "./git-host.mjs";
 import { issueToken, revokeToken, userFromToken } from "./platform-token.mjs";
 // 工作台 AI 的钥匙永远是"学生本人"，不是管理员 —— 见模块开头
 import { scopeToStudent } from "./token-scope.mjs";
@@ -68,10 +73,41 @@ function sessionsRootOf(user) {
 }
 const RECAP_DIR = path.join(ROOT, "data", "derived");
 const FEEDBACK_FILE = path.join(ROOT, "data", "platform", "feedback.json");
-function readFeedback() { try { return JSON.parse(fs.readFileSync(FEEDBACK_FILE, "utf8")); } catch { return []; } }
+function readFeedback() {
+  try { return JSON.parse(fs.readFileSync(FEEDBACK_FILE, "utf8")).map(migrateFeedback); }
+  catch { return []; }
+}
 function writeFeedback(list) {
   fs.mkdirSync(path.dirname(FEEDBACK_FILE), { recursive: true });
   fs.writeFileSync(FEEDBACK_FILE, JSON.stringify(list.slice(0, 500), null, 2));
+}
+
+/**
+ * 老记录 → 会话形状（2026-10-06 加）。
+ *
+ * 为什么要有这一步：以前一条反馈只存**一个** `reply` 字符串（再回就覆盖），
+ * 现在改成**一串消息** `msgs`（学生和管理员都能在里面说）。
+ * 线上已经有 3 条老 `reply`，**不能丢**（铁律 26：只增不减地写用户数据）——
+ * 所以老的 `reply/repliedAt/repliedBy` **原样保留**（读旧字段的代码都还能读），
+ * 同时把它**映射成会话里的第一条**，前端就不必认两种形状。
+ *
+ * ⚠️ 必须**幂等**：已经迁过的（有 msgs）原样返回，绝不能把第一条又插一遍。
+ */
+function migrateFeedback(x) {
+  if (!x || typeof x !== "object") return x;
+  if (Array.isArray(x.msgs)) return x;                     // 已迁过，别再动
+  const msgs = [];
+  if (typeof x.reply === "string" && x.reply.trim()) {
+    msgs.push({
+      id: "m-legacy-" + String(x.id ?? "x"),
+      by: x.repliedBy ?? "admin",
+      role: "admin",
+      text: x.reply,
+      at: x.repliedAt ?? x.at ?? Date.now(),
+      legacy: true,                                        // 这条是从老字段映射来的
+    });
+  }
+  return { ...x, msgs };
 }
 /**
  * 新反馈"直接发给管理员"：配了 webhook 就立刻 POST 过去（企业微信机器人 / 飞书 / Server酱 …都吃 JSON）。
@@ -112,17 +148,101 @@ const HTML_SHIM = "<scr" + "ipt>(function(){var ok=true;try{window.localStorage.
   "try{Object.defineProperty(window,'localStorage',{value:mk(),configurable:true})}catch(e2){}" +
   "try{Object.defineProperty(window,'sessionStorage',{value:mk(),configurable:true})}catch(e3){}})();</scr" + "ipt>";
 
+// ── 「问AI」：学生代码里直接可用的那个函数（2026-10-05 他拍板）────────────────
+// 他的原话：「有一个函数，学生开发时用这个函数可以调用平台的 AI 能力，但是这个函数有一个参数是
+//   平台决定的，测试的时候传的就是开发者本人，就是谁用这个函数，直接编译的时候读登录态，
+//   这样自己开发还是广场都 ok 了」。
+// 这段就是这个设计的第一半：**本机预览**版。
+//
+// 核心两点：
+//   ① 学生（更准确地说：给助教）只传**业务参数**（prompt / messages / model / maxTokens），
+//      **不传钥匙、不传身份** —— 那些由平台注入，学生改不了；
+//   ② 函数体里那个 `__AI_钥匙__` 是**注入时**填的：预览时是"打开这个页面的那个人"的钥匙。
+//      这就是他说的"编译的时候读登录态" —— 同一个函数，两个环境各自注入不同的身份。
+//
+// ⚠️ 为什么不在页面里直接写钥匙：作品一旦发到广场，写了钥匙 = 把钥匙公开给全班
+//    （AGENTS.md 里专门警告过这条）。所以钥匙**只存在于平台注入的这段代码里**，
+//    而且**只在预览时才有**；广场上是另一套实现（见 community.mjs 的注入）。
+function aiShimFor(key, { base = "/v1" } = {}) {
+  // 注意：整段拼成字符串时**不能有反引号冲突**，所以下面一律用普通引号 + 字符串相加。
+  const js = "(function(){" +
+    "var K=" + JSON.stringify(key) + ",B=" + JSON.stringify(base) + ";" +
+    "window.问AI=function(参数){" +
+    "参数=参数||{};" +
+    "var msg=参数.messages||(参数.prompt?[{role:'user',content:String(参数.prompt)}]:null);" +
+    "if(!msg)return Promise.reject(new Error('要给我 prompt 或者 messages'));" +
+    "var body={model:参数.model||'pool',messages:msg,max_tokens:Number(参数.maxTokens)>0?Number(参数.maxTokens):2048};" +
+    "if(typeof 参数.temperature==='number')body.temperature=参数.temperature;" +
+    "if(参数.system)body.messages=[{role:'system',content:String(参数.system)}].concat(body.messages);" +
+    "return fetch(B+'/chat/completions',{method:'POST'," +
+    "headers:{'content-type':'application/json','authorization':'Bearer '+K}," +
+    "body:JSON.stringify(body)}).then(function(r){return r.text().then(function(t){" +
+    "var j={};try{j=JSON.parse(t)}catch(e){}" +
+    "if(!r.ok){throw new Error((j&&j.error)||('模型接口返回 '+r.status))}" +
+    "var m=(j.choices&&j.choices[0]&&j.choices[0].message)||{};" +
+    "var u=j.usage||{};" +
+    "return {文字:String(m.content||''),通道:r.headers.get('x-pool-channel')||'',模型:j.model||body.model," +
+    "花的是谁:r.headers.get('x-pool-billed-to')==='__platform__'?'平台':'你自己的账号'," +
+    "用量:{输入:u.prompt_tokens||0,输出:u.completion_tokens||0}};" +
+    "})})};" +
+    "})();";
+  return "<scr" + "ipt>" + js + "</scr" + "ipt>";
+}
+
 // 预览的 iframe 是沙箱（不给 allow-same-origin），学生作品里一句 localStorage 就会抛未捕获异常、
 // 后面的脚本全不执行（按钮点了没反应）。这里注入一个内存版垫片，安全模型不变。
-function injectStorageShim(html) {
+function injectStorageShim(html, opts = {}) {
+  // opts.aiKey：给这段 HTML 注入"问AI"。不传 = 不注入（老行为一个字不变）。
+  //   —— 为什么用"传参"而不是"总是注入"：有些位置（管理页、文档页）根本没有登录态，
+  //      硬注入会得到一个"有函数但一用就报错"的半成品，比没有更糟。
+  const extra = opts.aiKey ? aiShimFor(opts.aiKey, opts.aiBase ? { base: opts.aiBase } : {}) : "";
   const m = html.match(/<head[^>]*>/i);
-  if (m) return html.slice(0, m.index + m[0].length) + HTML_SHIM + html.slice(m.index + m[0].length);
+  if (m) return html.slice(0, m.index + m[0].length) + HTML_SHIM + extra + html.slice(m.index + m[0].length);
   const d = html.match(/<!doctype[^>]*>/i);
-  if (d) return html.slice(0, d.index + d[0].length) + HTML_SHIM + html.slice(d.index + d[0].length);
-  return HTML_SHIM + html;
+  if (d) return html.slice(0, d.index + d[0].length) + HTML_SHIM + extra + html.slice(d.index + d[0].length);
+  return HTML_SHIM + extra + html;
 }
 const PORT = Number(process.env.PORT ?? 9000);
 const USERS_FILE = path.join(ROOT, "data", "platform", "users.json");
+
+/**
+ * 给某个学生推一条"你的工单有新回复"的通知，但**同一张工单只留一条未读**（2026-10-06）。
+ *
+ * 为什么不能每条消息都推：工单改成会话后，一来一往能聊十几轮；
+ * 每轮推一条 → 铃铛里全是同一条工单，别的消息（项目邀请、@、系统提醒）全被挤下去。
+ * 做法：先把这张工单**已有的未读**通知标成已读（内容已被新消息取代），再推一条新的。
+ */
+function notifyOnceForTicket(fb, { type, title, body, href }) {
+  const { items } = listNotify(ROOT, fb.user);
+  const stale = items.filter((n) => !n.read && n.type === "feedback-reply" && n.data && n.data.feedbackId === fb.id);
+  if (stale.length) markReadByData(ROOT, fb.user, "feedbackId", fb.id);
+  return pushNotify(ROOT, fb.user, { type, title, body, data: { feedbackId: fb.id, href } });
+}
+
+/**
+ * 反过来：学生在工单里追问了，通知**所有管理员**（管理员之间互相可见 —— 他 2026-10-06 拍板）。
+ * 谁有空谁回，不会因为某个人不在就卡住。同一张工单对同一个管理员也只留一条未读。
+ */
+function notifyAdminsOfTicket(fb, fromUser) {
+  let admins = [];
+  try { admins = loadUsers(USERS_FILE).users.filter((u) => u.role === "admin").map((u) => u.username); }
+  catch { return; }
+  for (const a of admins) {
+    if (a === fromUser.username) continue;                 // 自己追问不用通知自己
+    try {
+      const { items } = listNotify(ROOT, a);
+      const stale = items.filter((n) => !n.read && n.type === "feedback-followup" && n.data && n.data.feedbackId === fb.id);
+      if (stale.length) markReadByData(ROOT, a, "feedbackId", fb.id);
+      pushNotify(ROOT, a, {
+        type: "feedback-followup",
+        title: (fb.name || fromUser.username) + " 在反馈里追问了",
+        body: String(fb.msgs?.[fb.msgs.length - 1]?.text ?? "").slice(0, 120),
+        data: { feedbackId: fb.id, href: "/admin.html#feedback" },
+      });
+    } catch (e) { /* 通知失败不该让消息发不出去 */ }
+  }
+}
+
 const INVITES_FILE = path.join(ROOT, "data", "platform", "invites.json");
 const SECRET = ensureSecret(path.join(ROOT, "data", "platform", "secret.key"));
 const SESSION_COOKIE = "platform_session";
@@ -282,6 +402,32 @@ async function sweepIdle() {
       if (r.changed) console.log("[pool] " + u + " 的默认模型被界面改过（思考档位 " +
         (r.from ?? "缺") + "）→ 已补回 off" + (r.model ? "（model=" + r.model + "）" : ""));
     } catch (e) { console.error("[pool] 补思考档位失败（不影响用它）:", u, String(e?.message ?? e)); }
+    // ── 「池子路线能看图」自愈（2026-10-03）──
+    // 同一个道理：`input:` 是开台那一刻写进 settings.yaml 的，早就开着的工作台文件里还是 `[text]`
+    // （那时还没有这个能力）。学生不会想到"重启一下就好了"，只会觉得功能没做，所以每分钟补一次。
+    // ⚠️ 补的是**文件**，dsh 进程内存里仍是旧值 —— 文件对上是为了"下次重开一定对"，
+    //    不补的话重开也还是旧的（重开走已有的 settings.yaml，seedConfig 不覆盖它）。
+    try {
+      const pi = ensurePoolModelInput(instancePaths(u).dshHome);
+      if (pi.changed) console.log("[pool] " + u + " 的模型声明补上图片能力（" +
+        pi.fixed.join("、") + " → [text, image]）");
+    } catch (e) { console.error("[pool] 补图片能力失败（不影响用它）:", u, String(e?.message ?? e)); }
+    // ── 说明书 / 平台手册自愈（2026-10-05）──────────────────────────────
+    // 实据：他今天问「助教真的能看到反馈的回复吗？」——答案是不能，
+    //   因为 my_feedback 写进了**源文件**、也发了版，但实例手里那份手册还是旧的
+    //   （手册/说明书只在**实例启动**时写入，而发版是"认领"活着的容器、不重启）。
+    //   表现很隐蔽：工具明明在（MCP 是实时挂载），助教却**不知道它存在**，
+    //   于是又去提了一条"查询进度"的反馈。
+    // 修法同上面两条：每分钟对齐一次，最多 60 秒自愈。
+    // ⚠️ 它写的是**文件**，已经在跑的 dsh 进程要下次读取才会看到 ——
+    //   但 MCP 工具列表是进程启动时注册的，所以"新工具"仍需重开工作台；
+    //   这条自愈保证的是"不会一直卡在旧版本"。
+    try {
+      const r = seedAgentsDoc(instancePaths(u).dshHome);
+      if (r && r.changed && r.changed.length) {
+        console.log("[agents] " + u + " 的 " + r.changed.join(" / ") + " 已同步到最新（源文件改过、实例还是旧的）");
+      }
+    } catch (e) { console.error("[agents] 同步说明书失败（不影响用它）:", u, String(e?.message ?? e)); }
   }
   if (changed) syncRoutes(running);
 }
@@ -362,6 +508,41 @@ function currentUser(req) {
 function workspaceDirOf(user) {
   const custom = user?.instance?.workspaceDir;
   return custom ? path.resolve(custom) : path.join(INSTANCES_ROOT, user.username, "workspace");
+}
+
+/**
+ * ── 这个账号现在**有几个**工作区（2026-10-03）──
+ *
+ * 他原话：「我的项目的地方，它只能读到默认工作区里的文件，其他工作区的文件读不了啊」。
+ * 对 —— 以前这里只有上面那个 `workspaceDirOf()`，一个账号一个目录；而 dsh 侧栏能"添加工作区"，
+ * 他建的 `~/视频工作流开发` 平台压根不去读（文件一直在盘上、在备份里，只是没人列它）。
+ * 口径仍然是 `instances.mjs` 里那句「`workspace` 只是**默认工作区**，学生可以多建几个」——
+ * 所以现在**所有**工作区一起读，默认那个排第一（老链接、老会话、老习惯一个字不用改）。
+ *
+ * 返回的是**宿主目录**：dsh 记的是容器里的路径（`/work`、`/home/student/…`），
+ * 翻译规则和越界防护都在 server/workspaces.mjs 里，改动那里前先看它的注释。
+ */
+function workspaceRootsOf(user) {
+  return workspacesFor({
+    dshHome: instancePaths(user.username).dshHome,
+    username: user.username,
+    instancesRoot: INSTANCES_ROOT,
+    primaryDir: workspaceDirOf(user),
+  });
+}
+
+/** 按 `ws` 参数挑一个工作区（不给 = 默认那个）。挑不到回 null —— 调用方必须当非法处理 */
+function workspaceRootOf(user, wsId) {
+  return pickWorkspace(workspaceRootsOf(user), wsId);
+}
+
+/** 横跨该账号所有工作区列文件；每条带上 `ws`（哪个工作区）与 `wsTitle`（显示用）*/
+function listFilesAll(user, depth = 2) {
+  const out = [];
+  for (const w of workspaceRootsOf(user)) {
+    for (const f of listFiles(w.dir, depth)) out.push({ ...f, ws: w.id, wsTitle: w.title });
+  }
+  return out;
 }
 
 /** 列一层文件（不做深递归，够用且快）*/
@@ -499,12 +680,15 @@ async function runAnalyze(key, root) {
 
 
 /** 跨多次协作，画一张 AI 协作能力画像（不打分不排名，只给特征 + 证据）*/
-async function runProfile(username, workspaceDir) {
+async function runProfile(username, workspaceDirs) {
   const job = jobs.get("profile:" + username);
   const root = sessionsRootOf(username);
   let list = listSessions(root).filter((s) => s.bytes > 50 * 1024);   // 太小的空会话不进画像
   // 多账号时只看自己目录下的记录，避免串号；筛不出就退回全部（单机场景）
-  const scoped = workspaceDir ? list.filter((s) => s.cwd && s.cwd.startsWith(workspaceDir)) : [];
+  // 2026-10-03：改成**认多个工作区** —— 以前只传默认那个目录，他在 `~/视频工作流开发` 里的
+  // 会话 cwd 对不上前缀，就被整批筛掉了（画像里"看着像没干活"，其实干了不少）。
+  const dirs = (Array.isArray(workspaceDirs) ? workspaceDirs : [workspaceDirs]).filter(Boolean);
+  const scoped = dirs.length ? list.filter((s) => s.cwd && dirs.some((d) => s.cwd === d || s.cwd.startsWith(d + path.sep))) : [];
   if (scoped.length) list = scoped;
   const picked = list.slice(0, 8).reverse();   // 最近 8 次，按时间从早到晚
   if (!picked.length) throw new Error("还没有可以分析的记录 —— 先去工作台做点东西");
@@ -535,9 +719,16 @@ function json(res, code, body) {
   res.end(s);
 }
 
-/** 把 URL 里的相对路径钉回某账号的工作区内 —— 越界、隐藏文件一律拒绝（与 listFiles 的规矩一致）*/
-function safeWorkspacePath(user, rel) {
-  const base = workspaceDirOf(user);
+/**
+ * 把 URL 里的相对路径钉回某账号的某个工作区内 —— 越界、隐藏文件一律拒绝（与 listFiles 的规矩一致）
+ * @param {string} [wsId] 哪个工作区；不给 = 默认那个（老链接行为不变）。
+ *   给了一个不存在/不属于你的 id → 返回 null（当非法处理，**不许悄悄回落到默认**：
+ *   那会让人以为自己点的是 A、其实动的是 B 的文件）
+ */
+function safeWorkspacePath(user, rel, wsId) {
+  const w = workspaceRootOf(user, wsId);
+  if (!w) return null;
+  const base = w.dir;
   // 末尾斜杠要容忍：界面给"文件夹项目"的路径天生带 /（`项目名/`），
   // 以前 split 出末尾空段 → 被判成"路径不合法" → 文件夹永远发不出去（2026-09-26 修）
   const segs = String(rel ?? "").replace(/\\/g, "/").split("/").filter(Boolean);
@@ -755,6 +946,59 @@ const server = http.createServer(async (req, res) => {
     // ── 消息通知（每人一份）：项目邀请、系统提醒 ──
     if (await handleNotifyApi(ROOT, req, res, url, me, { json, readBody })) return;
 
+    // ── 聊天室：大厅 + 小组（2026-10-05 加）──────────────────────────────
+    // 只有两种频道、没有私聊（他先说"私聊"、后又"先不要私聊吧"）——
+    // 这样"管理员能不能看私聊"那个原则问题直接不存在了。
+    // 权限判断全在 server/chat.mjs 的 resolveChannel 里（**唯一入口**，别在路由里另判一套）。
+    if (url.pathname.startsWith("/api/chat/")) {
+      const reposOf = (root) => loadRepos(root).repos.filter((r) => !r.archived);
+      const nameOf = (u) => {
+        try { return loadUsers(USERS_FILE).users.find((x) => x.username === u)?.displayName || u; } catch { return u; }
+      };
+      const isAdmin = me.role === "admin";
+
+      if (url.pathname === "/api/chat/channels" && req.method === "GET") {
+        const list = channelsFor(ROOT, me.username, { reposOf, isAdmin });
+        // 带上"每个频道最后一条是什么时候"，前端据此显示小红点（不存已读位置，简单）
+        for (const c of list) c.lastAt = lastAt(ROOT, c.ch);
+        return json(res, 200, { channels: list });
+      }
+
+      const chName = url.searchParams.get("ch") ?? "";
+      const role = resolveChannel(ROOT, chName, me.username, { reposOf });
+
+      if (url.pathname === "/api/chat/messages" && req.method === "GET") {
+        if (!role.ok) return json(res, 403, { error: role.why });
+        const after = Number(url.searchParams.get("after") ?? 0) || 0;
+        return json(res, 200, { ch: role.ch, items: messages(ROOT, role.ch, { after }) });
+      }
+
+      if (url.pathname === "/api/chat/send" && req.method === "POST") {
+        let body = {}; try { body = JSON.parse((await readBody(req)) || "{}"); } catch {}
+        // 发送时频道从请求体里取（GET 用 query，POST 用 body，两边都要校验）
+        const r2 = resolveChannel(ROOT, String(body.ch ?? ""), me.username, { reposOf });
+        if (!r2.ok) return json(res, 403, { error: r2.why });
+        // allUsers 只给"@全体"用：大厅的 @全体 = 所有账号（小组的由 chat.mjs 自己按组员算）。
+        // 放在这里注入，是因为 chat.mjs 不该知道 users.json 长什么样（那会把两个模块耦死）。
+        const allUsers = () => { try { return loadUsers(USERS_FILE).users.map((x) => x.username); } catch { return []; } };
+        const out = send(ROOT, r2, me.username, body.text, { reposOf, isAdmin, nameOf, allUsers });
+        if (!out.ok) return json(res, out.code, { error: out.why });
+        return json(res, 200, { ok: true, item: out.item, mentioned: out.sent });
+      }
+
+      // 管理员删一条（大厅是公开空间，删的是大家都看得到的，不涉及偷看）
+      if (url.pathname === "/api/chat/delete" && req.method === "POST") {
+        if (!isAdmin) return json(res, 403, { error: "只有管理员能删消息" });
+        let body = {}; try { body = JSON.parse((await readBody(req)) || "{}"); } catch {}
+        const r2 = resolveChannel(ROOT, String(body.ch ?? ""), me.username, { reposOf });
+        if (!r2.ok) return json(res, 403, { error: r2.why });
+        const done = remove(ROOT, r2.ch, String(body.id ?? ""));
+        return json(res, 200, { ok: done });
+      }
+
+      return json(res, 404, { error: "没有这个聊天接口" });
+    }
+
     // 社群（广场）：/p/<id> 壳页面、/p/<id>/<文件> 快照、/api/community/*
     if (await community.handle(req, res, url, me)) return;
 
@@ -775,13 +1019,82 @@ const server = http.createServer(async (req, res) => {
       pushFeedbackHook(item);   // 配了 webhook 就顺手"直接发给管理员"，没配就什么都不做
       return json(res, 200, { ok: true, id: item.id });
     }
+    // 学生看**自己**提过的反馈（含管理员的回复）—— 2026-10-05 加。
+    // 为什么需要它：管理员能回复了，但学生那边只有一个铃铛通知、点完就找不着了；
+    //   有了这一页他才能"回看我说过什么、有没有人理我"。
+    // 隐私：只回**自己的**（按登录账号过滤），不是管理员也能用 —— 这是学生页面，不是管理页面。
+    if (url.pathname === "/api/my-feedback" && req.method === "GET") {
+      const mine = readFeedback()
+        .filter((x) => x.user === me.username)
+        .map((x) => ({ id: x.id, text: x.text, page: x.page ?? "", at: x.at, done: !!x.done,
+          reply: x.reply ?? null, repliedAt: x.repliedAt ?? null,
+          msgs: x.msgs ?? [] }));
+      return json(res, 200, { items: mine });
+    }
+    // ── 学生在工单里追加一句（2026-10-06 加）────────────────────────────
+    // 他说的「私聊」做成工单会话。学生**只能**往自己的工单里说：
+    //   · 工单按登录账号过滤找（找别人的一律 404，不泄露"存在这条"）
+    //   · 角色写死 student，不接受前端传 role（否则能冒充管理员发言）
+    if (url.pathname === "/api/my-feedback/say" && req.method === "POST") {
+      let body = {}; try { body = JSON.parse((await readBody(req)) || "{}"); } catch {}
+      const text = String(body.text ?? "").trim().slice(0, 1000);
+      if (!text) return json(res, 400, { error: "说点什么吧" });
+      const list = readFeedback();
+      const fb = list.find((x) => x.id === String(body.id ?? "") && x.user === me.username);
+      if (!fb) return json(res, 404, { error: "这条反馈不在了" });
+      fb.msgs = [...(fb.msgs ?? []), {
+        id: "m-" + crypto.randomBytes(4).toString("hex"),
+        by: me.username, role: "student", text, at: Date.now(),
+      }];
+      fb.studentUnread = false;              // 学生自己发完，就不算"他还没看过管理员的话"
+      writeFeedback(list);
+      // 通知**管理员**：他回了话，得有人知道。同一工单只留一条未读（见 notifyAdminsOfTicket）
+      try { notifyAdminsOfTicket(fb, me); }
+      catch (e) { console.log("[feedback] 学生追问已存，但通知管理员失败：" + String(e.message ?? e).slice(0, 120)); }
+      return json(res, 200, { ok: true, msgs: fb.msgs });
+    }
     if (url.pathname === "/api/admin/feedback") {
       if (me.role !== "admin") return json(res, 403, { error: "只有管理员能看反馈" });
       if (req.method === "GET") return json(res, 200, { items: readFeedback() });
       let body = {}; try { body = JSON.parse((await readBody(req)) || "{}"); } catch {}
       let list = readFeedback();
-      if (body.id && body.remove) list = list.filter((x) => x.id !== body.id);
-      else if (body.id) list = list.map((x) => (x.id === body.id ? { ...x, done: body.done !== false } : x));
+      if (body.id && body.remove) {
+        list = list.filter((x) => x.id !== body.id);
+      } else if (body.id && body.reply !== undefined) {
+        // ── 管理员回复（2026-10-05 加；2026-10-06 改成**可追加**）────────────
+        // 原来是"只存一条回复，再回就覆盖" —— 他报的是「只能针对单独一个反馈提一次回复」。
+        // 现在：每回一次 = 往会话里**追加**一条，一来一往能聊下去。
+        // ⚠️ 兼容：老字段 `reply/repliedAt/repliedBy` **照样更新**（保留"最后一条回复"的语义），
+        //    线上任何还在读它的地方都不会坏（migrateFeedback 也依赖它做首次迁移）。
+        // ⚠️ 「回复」和「已处理」是**两件事**，别互相覆盖：回完了不一定处理完，
+        //    处理完了也可能根本没回过。所以各写各的字段。
+        const text = String(body.reply ?? "").trim().slice(0, 1000);
+        if (!text) return json(res, 400, { error: "回复不能是空的" });
+        const fb = list.find((x) => x.id === body.id);
+        if (!fb) return json(res, 404, { error: "这条反馈不在了（可能被删过）" });
+        const now = Date.now();
+        fb.msgs = [...(fb.msgs ?? []), {
+          id: "m-" + crypto.randomBytes(4).toString("hex"),
+          by: me.username, role: "admin", text, at: now,
+        }];
+        fb.reply = text;
+        fb.repliedAt = now;
+        fb.repliedBy = me.username;
+        fb.studentUnread = true;            // 学生那边要让红点亮起来（他还没看）
+        // 推一条通知到他的铃铛（复用现成的 notify 模块，接口和邀请共用一套）
+        // ⚠️ 同一张工单只留**一条未读**通知：不然一来一往几轮，铃铛就被同一条工单刷满，
+        //    别的消息全被挤下去（见 notifyOnceForTicket）。
+        try {
+          notifyOnceForTicket(fb, {
+            type: "feedback-reply",
+            title: "你提的反馈有回复了",
+            body: text.slice(0, 120),          // 通知里只放**摘要**（他要求），全文在「我的反馈」那页
+            href: "/my-feedback.html",
+          });
+        } catch (e) { console.log("[feedback] 回复已存，但推通知失败：" + String(e.message ?? e).slice(0, 120)); }
+      } else if (body.id) {
+        list = list.map((x) => (x.id === body.id ? { ...x, done: body.done !== false } : x));
+      }
       writeFeedback(list);
       return json(res, 200, { ok: true, items: list });
     }
@@ -853,6 +1166,33 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, quotaView(ROOT, me.username));
     }
 
+    // ── 学生自己写程序时要用的那把「平台钥匙」（2026-10-03 加）──
+    // 为什么要有它：网关（9002）现在从 /v1/ 对外开放了，学生能用自己的 Python / 网页调平台模型
+    // （走平台额度、进台账），**但得先拿到钥匙**。以前只有一条路：在工作台里让 AI 打印文件内容，
+    // 绕到不行 —— 说明书没法写。
+    //
+    // 三条刻意的限制，别"优化"掉：
+    //   ① **只回自己的**（me.username，不接受任何参数指定别人）；
+    //   ② 只在**工作台开着**的时候回 —— 钥匙的生命周期一个字没改（关台就删，见 platform-token.mjs），
+    //      所以回 null 而不是"给一把新的"：新钥匙要起实例才发得出来；
+    //   ③ baseURL 用**访问者真正用的 host**（和 /api/instance 拼工作台地址同一个道理）——
+    //      学生从哪个网址打开的文档，示例里就该是哪个网址。
+    if (url.pathname === "/api/api-key") {
+      const inst = running.get(me.username);
+      const key = inst ? platformKeyOf(me.username) : "";
+      const hp = hostPort(req);
+      const host = hp.host || PUBLIC_IP || "127.0.0.1";
+      return json(res, 200, {
+        key: key || null,
+        running: Boolean(inst),
+        baseURL: "http://" + host + (hp.port ? ":" + hp.port : "") + "/v1",
+        // 拿不到时要说清"为什么"和"怎么办"，别只回一个 null 让人猜
+        why: !inst ? "工作台现在没开着。这把钥匙只在工作台运行期间有效（关台就作废），先打开工作台再回来拿。"
+          : !key ? "工作台刚打开，钥匙还没写好 —— 等两秒刷新一次；还不行就把工作台关掉重开。"
+            : null,
+      });
+    }
+
     // ── 学生自带模型：钥匙长期只在**他自己的浏览器**里，平台只在"工作台开着的时候"搬运 ──
     //    写进去的是 **他自己那台工作台** 的目录；关工作台（手动关/闲置回收）立刻清掉。
     //    平台自己的数据里没有钥匙，管理页也看不到；这里只回"用了哪家、哪个模型"。
@@ -906,7 +1246,7 @@ const server = http.createServer(async (req, res) => {
       if (me.role !== "admin") return json(res, 403, { error: "只有管理员能看" });
       aliveRunning();
       const rows = loadUsers(USERS_FILE).users.map((u) => {
-        const wsFiles = listFiles(workspaceDirOf(u), 3).filter((f) => !f.dir);
+        const wsFiles = listFilesAll(u, 3).filter((f) => !f.dir);
         const sessions = listSessions(sessionsRootOf(u));
         const usage = usageOf(u.username);
         const inst = running.get(u.username);
@@ -1221,7 +1561,7 @@ const server = http.createServer(async (req, res) => {
 
     // ── 看工作区里某个文件的内容（只读）──
     if (url.pathname === "/api/workspace/file") {
-      const full = safeWorkspacePath(me, url.searchParams.get("path"));
+      const full = safeWorkspacePath(me, url.searchParams.get("path"), url.searchParams.get("ws"));
       if (!full) return json(res, 400, { error: "路径不合法" });
       let st; try { st = fs.statSync(full); } catch { return json(res, 404, { error: "文件不存在" }); }
       if (st.isDirectory()) return json(res, 400, { error: "这是一个文件夹" });
@@ -1235,13 +1575,18 @@ const server = http.createServer(async (req, res) => {
 
     // ── 原始字节：给 HTML 的 iframe 和图片的 img 用 ──
     if (url.pathname === "/api/workspace/raw") {
-      const full = safeWorkspacePath(me, url.searchParams.get("path"));
+      const full = safeWorkspacePath(me, url.searchParams.get("path"), url.searchParams.get("ws"));
       if (!full) return json(res, 400, { error: "路径不合法" });
       let st; try { st = fs.statSync(full); } catch { return json(res, 404, { error: "文件不存在" }); }
       if (st.isDirectory()) return json(res, 400, { error: "这是一个文件夹" });
       const ext = path.extname(full).slice(1).toLowerCase();
       let body = fs.readFileSync(full);
-      if (ext === "html" || ext === "htm") body = Buffer.from(injectStorageShim(body.toString("utf8")), "utf8");
+      // 预览/打开网页时注入「问AI」——钥匙是**打开这个页面的那个人**的（他说的"编译时读登录态"）。
+      // 拿不到钥匙就不注入：宁可他调用时看到一个明确的"函数不存在"，也别给一个一用就 401 的假函数。
+      if (ext === "html" || ext === "htm") {
+        const aiKey = platformKeyOf(me.username);
+        body = Buffer.from(injectStorageShim(body.toString("utf8"), aiKey ? { aiKey } : {}), "utf8");
+      }
       res.writeHead(200, {
         "content-type": MIME[ext] ?? "application/octet-stream",
         "content-length": body.length,
@@ -1259,10 +1604,33 @@ const server = http.createServer(async (req, res) => {
     // access log 里就是 /api/workspace/style.css、script.js、stories.js 三条 404）。
     // 走 /w/海龟汤/index.html 就自然对上了：相对引用落到 /w/海龟汤/style.css，
     // CSS 里的 url(…) 同理 —— 多文件项目（html+css+js+图片）才可能正常显示。
+    //
+    // ── 2026-10-03：多工作区怎么指 ───────────────────────────────────
+    // 别的**工作区**里的页面写成 `/w/@<工作区id>/海龟汤/index.html`。
+    // 为什么工作区 id 必须写在**路径**里、不能像别的接口那样放 `?ws=`：
+    // 浏览器解析相对引用时**会把查询串丢掉** —— `/w/a/index.html?ws=x` 里的 `<link href="style.css">`
+    // 会请求 `/w/a/style.css`（没有 ws）→ 落回默认工作区 → 404 → 页面又变白底黑字。
+    // 而 `/w/@x/a/style.css` 里的 id 是路径的一部分，原样带过去。
+    // ⚠️ 什么时候才算"工作区标记"（这里必须严谨，不能见 `@` 就当）：
+    //   认得出的工作区 id → 用它；
+    //   像 uuid 但认不出 → 说明那个工作区被删了，回一句人话（别落到"文件不存在"让人瞎猜）；
+    //   其余的（`@types` 这种：npm 世界里的**真文件夹名**）→ 当普通路径段，照常找。
     if (url.pathname === "/w" || url.pathname.startsWith("/w/")) {
       let rel = "";
       try { rel = decodeURIComponent(url.pathname.slice(3)); } catch { return json(res, 400, { error: "路径不合法" }); }
-      let full = safeWorkspacePath(me, rel);
+      let wsId = null;
+      const segs = rel.split("/").filter(Boolean);
+      if (segs.length && segs[0].startsWith("@")) {
+        const want = segs[0].slice(1);
+        const hit = workspaceRootOf(me, want);
+        if (hit) { wsId = hit.id; segs.shift(); }
+        else if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(want)) {
+          return json(res, 404, { error: "这个工作区不在了（可能已经在工作台的侧栏里删掉）" });
+        }
+      }
+      rel = segs.join("/");
+      // 只写 `/w/@<id>` 时 rel 会空掉 —— 那是"打开这个工作区的首页"，交给下面的文件夹分支去接 index.html
+      let full = rel ? safeWorkspacePath(me, rel, wsId) : (wsId ? workspaceRootOf(me, wsId)?.dir ?? null : null);
       if (!full) return json(res, 400, { error: "路径不合法" });
       let st; try { st = fs.statSync(full); } catch { return json(res, 404, { error: "文件不存在" }); }
       if (st.isDirectory()) {                     // 点文件夹 → 直接给它的 index.html（能少点一次是一次）
@@ -1280,7 +1648,10 @@ const server = http.createServer(async (req, res) => {
         return res.end();
       }
       let body; try { body = fs.readFileSync(full); } catch (e) { return json(res, 500, { error: "读不了：" + String(e.message ?? e) }); }
-      if (ext === "html" || ext === "htm") body = Buffer.from(injectStorageShim(body.toString("utf8")), "utf8");
+      if (ext === "html" || ext === "htm") {
+        const aiKey = platformKeyOf(me.username);
+        body = Buffer.from(injectStorageShim(body.toString("utf8"), aiKey ? { aiKey } : {}), "utf8");
+      }
       res.writeHead(200, {
         "content-type": MIME[ext] ?? "application/octet-stream",
         "content-length": body.length,
@@ -1298,7 +1669,7 @@ const server = http.createServer(async (req, res) => {
     // 三道限制：路径必须钉在自己工作区内、只允许文本类型、单次 ≤256KB（二进制/图片一律拒绝）。
     if (url.pathname === "/api/workspace/save" && req.method === "POST") {
       let body = {}; try { body = JSON.parse((await readBody(req)) || "{}"); } catch { return json(res, 400, { error: "格式不对" }); }
-      const full = safeWorkspacePath(me, body.path);
+      const full = safeWorkspacePath(me, body.path, body.ws);
       if (!full) return json(res, 400, { error: "路径不合法" });
       const text = String(body.text ?? "");
       if (Buffer.byteLength(text) > 256 * 1024) return json(res, 413, { error: "太大了（上限 256KB）——这种文件请在工作台里改" });
@@ -1313,12 +1684,16 @@ const server = http.createServer(async (req, res) => {
     }
 
     // ── 往工作区上传文件（"把文件放到服务器上"）──
+    // 2026-10-03：改成往**选中/默认的那个工作区**放（原来是写死 `<实例>/workspace` ——
+    // 对有自定义工作区的账号，那等于放进一个 dsh 根本不看的地方，传完在工作台里找不到）。
     if (url.pathname === "/api/workspace/upload" && req.method === "POST") {
       try {
         const body = JSON.parse((await readBody(req)) || "{}");
         const files = Array.isArray(body.files) ? body.files : [];
         if (!files.length) return json(res, 400, { error: "没有文件" });
-        const dir = path.join(INSTANCES_ROOT, me.username, "workspace");
+        const w = workspaceRootOf(me, body.ws);
+        if (!w) return json(res, 400, { error: "没有这个工作区" });
+        const dir = w.dir;
         fs.mkdirSync(dir, { recursive: true });
         const saved = [];
         for (const f of files) {
@@ -1348,14 +1723,17 @@ const server = http.createServer(async (req, res) => {
       const rawPath = url.searchParams.get("path") ?? "";
       const segs = safeZipBase(rawPath);
       if (!segs) return json(res, 400, { error: "路径不合法" });
+      // 打哪个工作区，由 `ws` 决定；不给就是默认那个（老链接不变）
+      const w = workspaceRootOf(me, url.searchParams.get("ws"));
+      if (!w) return json(res, 400, { error: "没有这个工作区" });
       // 注意：safeWorkspacePath() 对**空路径**返回 null（它按"必须指到某个文件"设计）——
-      // 所以"打包整个工作区"（不带 path）不能走它，直接钉在 workspaceDirOf 上。
+      // 所以"打包整个工作区"（不带 path）不能走它，直接钉在这个工作区的目录上。
       if (segs.length) {
-        const full = safeWorkspacePath(me, segs.join("/"));
+        const full = safeWorkspacePath(me, segs.join("/"), w.id);
         if (!full) return json(res, 400, { error: "路径不合法" });
       }
       let got;
-      try { got = collectEntries({ base: workspaceDirOf(me), segs }); }
+      try { got = collectEntries({ base: w.dir, segs }); }
       catch (e) { return json(res, 500, { error: "打包失败：" + String(e.message ?? e) }); }
       if (got.error) return json(res, 404, { error: got.error });
       if (!got.entries.length) return json(res, 404, { error: rawPath ? "这里没有可以打包的东西" : "你的工作区还是空的" });
@@ -1365,7 +1743,7 @@ const server = http.createServer(async (req, res) => {
                  "—— 点进某一个文件夹单独下载，分几次拿。",
         });
       }
-      const name = zipName(segs.length ? segs[segs.length - 1] : (me.displayName || me.username));
+      const name = zipName(segs.length ? segs[segs.length - 1] : (w.primary ? (me.displayName || me.username) : w.title));
       const zip = buildZip(got.entries);
       res.writeHead(200, {
         "content-type": "application/zip",
@@ -1379,29 +1757,49 @@ const server = http.createServer(async (req, res) => {
     }
 
     // ── 工作区文件列表（"我的文件"）──
+    // 2026-10-03 起 **横跨所有工作区**；每条带 ws/wsTitle 告诉前端它属于哪个
+    // （`dir` 留着是老字段：不少地方只看它，语义仍是"默认工作区在哪"）
     if (url.pathname === "/api/workspace/files") {
-      const dir = workspaceDirOf(me);
-      const files = listFiles(dir, 2);
-      return json(res, 200, { dir, files: files.slice(0, 400) });
+      const roots = workspaceRootsOf(me);
+      return json(res, 200, {
+        dir: roots.find((w) => w.primary)?.dir ?? workspaceDirOf(me),
+        workspaces: publicWorkspaces(roots),
+        files: listFilesAll(me, 2).slice(0, 400),
+      });
     }
 
     // ── 我的项目：把工作区的文件归成"项目"（一个文件夹 / 一组同名文件 = 一个项目）──
+    // 分组必须**一个工作区一个工作区地做**：合并成一个数组再分组的话，
+    // 两个工作区里同名的文件夹（都有 `网页游戏`）会被并成一个项目 —— 而它们其实是两件事。
     if (url.pathname === "/api/workspace/projects") {
-      const dir = workspaceDirOf(me);
-      const files = listFiles(dir, 3);
-      const { projects } = groupProjects(files);
-      return json(res, 200, { dir, files: files.filter((f) => !f.dir).length, projects });
+      const roots = workspaceRootsOf(me);
+      const projects = [];
+      let real = 0;
+      for (const w of roots) {
+        const files = listFiles(w.dir, 3);
+        real += files.filter((f) => !f.dir).length;
+        for (const p of groupProjects(files).projects) {
+          projects.push({ ...p, ws: w.id, wsTitle: w.title, wsPrimary: w.primary });
+        }
+      }
+      projects.sort((a, b) => (b.newest || 0) - (a.newest || 0) || a.name.localeCompare(b.name, "zh"));
+      return json(res, 200, {
+        dir: roots.find((w) => w.primary)?.dir ?? workspaceDirOf(me),
+        workspaces: publicWorkspaces(roots),
+        files: real,
+        projects,
+      });
     }
 
     // ── 概览统计（给个人界面用）──
     if (url.pathname === "/api/overview") {
-      const dir = workspaceDirOf(me);
-      const files = listFiles(dir, 3);
-      const real = files.filter((f) => !f.dir);
+      const roots = workspaceRootsOf(me);
+      const real = listFilesAll(me, 3).filter((f) => !f.dir);
       const sessions = listSessions(sessionsRootOf(me));
       const reports = sessions.filter((s) => s.report).length;
       return json(res, 200, {
-        workspace: { dir, files: real.length, bytes: real.reduce((s, f) => s + f.size, 0) },
+        workspace: { dir: roots.find((w) => w.primary)?.dir ?? workspaceDirOf(me), files: real.length, bytes: real.reduce((s, f) => s + f.size, 0) },
+        workspaces: publicWorkspaces(roots),
         sessions: sessions.length,
         reports,
         managed: Boolean(me.instance?.kind === "managed" || me.instance?.workspaceDir),
@@ -1448,7 +1846,7 @@ const server = http.createServer(async (req, res) => {
       }
       if (job?.status === "running") return json(res, 200, { status: "running", progress: job.progress });
       jobs.set(key, { id: ++jobSeq, status: "running", progress: "排队中" });
-      runProfile(me.username, workspaceDirOf(me)).catch((e) => { const j = jobs.get(key); j.status = "error"; j.error = String(e.message ?? e); });
+      runProfile(me.username, workspaceRootsOf(me).map((w) => w.dir)).catch((e) => { const j = jobs.get(key); j.status = "error"; j.error = String(e.message ?? e); });
       return json(res, 200, { status: "running", progress: "排队中" });
     }
 

@@ -24,7 +24,7 @@ import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { userByToken } from "./platform-token.mjs";
 // 组长邀请组员 → 落到收件人自己的消息通知里（见 server/notify.mjs）
-import { pushNotify, markReadByData } from "./notify.mjs";
+import { pushNotify, markReadByData, dropByData } from "./notify.mjs";
 // 「功能图」是一份**可编辑的结构化数据**：AI 只提建议、人能改、归属由路径现算（见 server/graph.mjs）
 import { graphView, readGraph, saveGraph, saveManual, aiGenerateGraph, aiSuggestPatch, applyPatch, ingestTrailers } from "./graph.mjs";
 
@@ -376,7 +376,10 @@ export function answerInvite(root, repo, inviteId, user, accept) {
     if (!r.members.some((m) => m.user === user)) r.members.push({ user, role: "write" });
   }
   saveRepos(root, j);
-  markReadByData(root, user, "inviteId", inviteId);   // 处理完顺手把那条通知标已读
+  // 处理完（同意或拒绝）就把那条邀请通知**从列表里删掉**（2026-10-06）——
+  // 它已经变成"你加入了某项目"或者"你拒绝了"，再堆在消息里没有意义。
+  // 之前只标已读，于是处理过的邀请一直挂在铃铛里，看着像"还没处理"。
+  dropByData(root, user, "inviteId", inviteId);
   return { accepted: accept, repo: r };
 }
 

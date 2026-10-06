@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>我的反馈 · AI 学习平台</title>
+<link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/nav.css">
+<link rel="stylesheet" href="/base.css">
+<style>
+  /* 只写本页独有的东西 */
+  .fb { border-top: 1px solid var(--pui-line); padding: 12px 0; }
+  .fb:first-child { border-top: 0; }
+  .fb-q { font-size: 15px; }
+  .fb-meta { font-size: 12.5px; color: var(--pui-ink-3); margin-top: 4px; }
+  .fb-reply { margin-top: 8px; padding: 9px 11px; border-left: 3px solid var(--pui-accent);
+              background: var(--pui-bg-2); border-radius: 0 8px 8px 0; font-size: 14.5px; }
+  .fb-wait { margin-top: 8px; font-size: 13px; color: var(--pui-ink-3); }
+  /* 工单会话（2026-10-06）：管理员在左、我在右，一眼看出一来一往 */
+  .fb-thread { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+  .fb-msg { max-width: 86%; padding: 8px 11px; border-radius: 10px; font-size: 14.5px; line-height: 1.65; }
+  .fb-msg.adm { align-self: flex-start; background: var(--pui-bg-2);
+                border-left: 3px solid var(--pui-accent); border-radius: 0 10px 10px 0; }
+  .fb-msg.me { align-self: flex-end; background: var(--pui-bg-raised); }
+  .fb-who { font-size: 11.5px; color: var(--pui-ink-3); margin-bottom: 3px; }
+  .fb-tx { white-space: pre-wrap; word-break: break-word; }
+  .fb-say { margin-top: 10px; display: flex; gap: 8px; align-items: flex-end; }
+  .fb-say textarea { flex: 1; min-height: 38px; resize: vertical; font: inherit; font-size: 14px;
+                     padding: 8px 10px; border-radius: 9px; border: 1px solid var(--pui-line-strong);
+                     background: var(--pui-bg); color: var(--pui-ink); }
+</style>
+</head>
+<body>
+<div class="pui-page pui-page--read">
+  <div id="siteNav"></div>
+
+  <h1>我的反馈</h1>
+  <p class="lede">你提过的每一条，以及管理员有没有回复。回复了会同时出现在右上角的铃铛里。</p>
+
+  <div class="sec-t" id="cap">读取中…</div>
+  <div class="pui-card" id="list"></div>
+
+  <p class="lede" style="margin-top:14px">
+    还有想问的？在任意页面右下角点「反馈」就能提一条。
+  </p>
+</div>
+<script>
+var $ = function (s) { return document.querySelector(s); };
+var esc = function (s) { return String(s == null ? "" : s).replace(/[<>&]/g, function (c) { return { "<": "&lt;", ">": "&gt;", "&": "&amp;" }[c]; }); };
+function fmt(t) {
+  if (!t) return "";
+  var d = new Date(t), p = function (n) { return (n < 10 ? "0" : "") + n; };
+  return (d.getMonth() + 1) + "月" + d.getDate() + "日 " + p(d.getHours()) + ":" + p(d.getMinutes());
+}
+function render(items) {
+  var list = $("#list");
+  $("#cap").textContent = items.length ? ("共 " + items.length + " 条") : "";
+  if (!items.length) {
+    list.innerHTML = '<p class="lede" style="margin:0">你还没提过反馈。发现哪里不对、或者想要什么功能，随时说。</p>';
+    return;
+  }
+  // 2026-10-06：这里是**工单会话**了 —— 一条反馈底下可以一来一往（他说的"私聊"）。
+  // 老数据没有 msgs，但有 reply 字符串；服务端会把它迁成会话第一条，两边都兜一下。
+  list.innerHTML = items.map(function (x) {
+    var msgs = (x.msgs && x.msgs.length) ? x.msgs
+      : (x.reply ? [{ by: "管理员", role: "admin", text: x.reply, at: x.repliedAt }] : []);
+    var thread = msgs.map(function (m) {
+      var mine = m.role !== "admin";
+      return '<div class="fb-msg ' + (mine ? "me" : "adm") + '">' +
+        '<div class="fb-who">' + (mine ? "我" : "管理员 " + esc(m.by || "")) + ' · ' + fmt(m.at) + '</div>' +
+        '<div class="fb-tx">' + esc(m.text) + '</div></div>';
+    }).join("");
+    return '<div class="fb">' +
+      '<div class="fb-q">' + esc(x.text) + '</div>' +
+      '<div class="fb-meta">' + fmt(x.at) + (x.page ? " · " + esc(x.page) : "") +
+        (x.done ? " · 已处理" : "") + '</div>' +
+      (thread ? '<div class="fb-thread">' + thread + '</div>'
+              : '<div class="fb-wait">还没有回复 —— 管理员看到会回的。</div>') +
+      // 工单没处理完就还能继续说；处理完了也留个入口（可能还有话要补）
+      '<div class="fb-say"><textarea data-say="' + esc(x.id) + '" rows="2" placeholder="补充一句…"></textarea>' +
+      '<button class="pui-btn" data-send="' + esc(x.id) + '">发送</button></div>' +
+      '</div>';
+  }).join("");
+  list.querySelectorAll("[data-send]").forEach(function (b) {
+    b.onclick = async function () {
+      var ta = list.querySelector('textarea[data-say="' + b.dataset.send + '"]');
+      var text = (ta.value || "").trim();
+      if (!text) return;
+      b.disabled = true;
+      try {
+        var r = await fetch("/api/my-feedback/say", { method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ id: b.dataset.send, text: text }) });
+        var j = {}; try { j = await r.json(); } catch {}
+        if (!r.ok) { alert(j.error || ("发送失败：" + r.status)); b.disabled = false; return; }
+        ta.value = "";
+        load();                                  // 重新拉一遍，顺序以服务端为准
+      } catch (e) { alert("发送失败：" + e.message); b.disabled = false; }
+    };
+  });
+}
+async function load() {
+  try {
+    var r = await fetch("/api/my-feedback", { cache: "no-store" });
+    if (!r.ok) { $("#cap").textContent = ""; $("#list").innerHTML = '<p class="lede" style="margin:0">读取失败（可能没登录，刷新一次试试）。</p>'; return; }
+    var j = await r.json();
+    render(j.items || []);
+  } catch (e) {
+    $("#cap").textContent = "";
+    $("#list").innerHTML = '<p class="lede" style="margin:0">读取失败：' + esc(e.message) + '</p>';
+  }
+}
+load();
+</script>
+<script src="/nav.js"></script>
+</body>
+</html>
