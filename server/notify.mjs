@@ -52,15 +52,35 @@ export function pushNotify(root, to, { type, title, body = "", data = null }) {
   return item;
 }
 
-/** 标记已读：给 id 就标那条，`all:true` 全标 */
-export function markRead(root, user, { id = null, all = false } = {}) {
+/**
+ * 标记已读：给 id 就标那条，`all:true` 全标。
+ *
+ * `drop: true`（2026-10-06 加）—— **看过就从列表里去掉**（他要的"点过就删掉"）。
+ * 只清"看完就没用"的（回复、被移出项目、@ 提及…）；
+ * **带动作按钮的邀请必须留下** —— 删了按钮就没了，组员永远进不来。
+ */
+export function markRead(root, user, { id = null, all = false, drop = false } = {}) {
   const { items } = listNotify(root, user);
   let n = 0;
+  const kept = [];
   for (const it of items) {
-    if (all || it.id === id) { if (!it.read) { it.read = true; n++; } }
+    const hit = all || it.id === id;
+    if (!hit) { kept.push(it); continue; }
+    if (!it.read) n++;
+    it.read = true;
+    if (!drop || shouldKeep(it)) kept.push(it);      // drop 模式下：看完就丢，除邀请
   }
-  save(root, user, items);
+  save(root, user, kept);
   return n;
+}
+
+/**
+ * 这条通知"看完之后还得留着"吗？
+ *  · 项目邀请：上面挂着「同意/拒绝」，删了这一组按钮就没了 → 必须留（他 2026-10-06 拍板）
+ *  · 其余：一律删（工单对话另有历史，删通知不丢内容）
+ */
+function shouldKeep(it) {
+  return it.type === "project-invite" || it.type === "invite";
 }
 
 /** 把带某个 data 字段的通知标已读（比如邀请被处理后，顺手把它标记掉） */
@@ -68,6 +88,18 @@ export function markReadByData(root, user, key, value) {
   const { items } = listNotify(root, user);
   for (const it of items) if (it.data && it.data[key] === value) it.read = true;
   save(root, user, items);
+}
+
+/**
+ * 处理完的邀请**从列表里消失**（2026-10-06 加）：同意/拒绝之后不留痕迹 ——
+ * 它已经变成"你加入了某项目"，堆在消息里没有意义。
+ * ⚠️ 和 markReadByData 的区别：那个只标已读（东西还在），这个真删。
+ */
+export function dropByData(root, user, key, value) {
+  const { items } = listNotify(root, user);
+  const kept = items.filter((it) => !(it.data && it.data[key] === value));
+  save(root, user, kept);
+  return items.length - kept.length;
 }
 
 /**
@@ -81,7 +113,12 @@ export async function handleNotifyApi(root, req, res, url, me, { json, readBody 
   }
   if (url.pathname === "/api/notifications/read" && req.method === "POST") {
     let body = {}; try { body = JSON.parse((await readBody(req)) || "{}"); } catch {}
-    const n = markRead(root, me.username, { id: body.id ? String(body.id) : null, all: body.all === true });
+    // drop：看完就删（他要的"点一次永久消失"）。默认 false，老调用方行为不变。
+    const n = markRead(root, me.username, {
+      id: body.id ? String(body.id) : null,
+      all: body.all === true,
+      drop: body.drop === true,
+    });
     const { unread } = listNotify(root, me.username);
     return json(res, 200, { ok: true, changed: n, unread });
   }

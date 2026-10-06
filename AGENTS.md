@@ -50,11 +50,16 @@ export PATH="$PWD/.tools/node_modules/.bin:$PATH"   # 每次开新 shell 都要�
    （`pruneForeignCreds` 第一版把 `records:` 那行吃掉了，第二次跑就开始啃会话凭据）。
 6. **最后一道防线自己也会出错**：兜底 catch 没检查 `res.headersSent`，线上刷了 25 条
    `ERR_HTTP_HEADERS_SENT`（不致命，所以躺了三天）。
+7. **宣布"某个环境有某种行为"之前，先在同一环境跑一个对照** —— 没有对照组的实测数字不是结论，是巧合。
+   踩过的形状：拿一个"在重负载页面上测到的整数倍偏差"当环境特性，据此写了中间件并建进镜像，重测完全不成立。
+   代价：一轮时间 + 一个解决虚构问题的中间件。三条自查见 `doc/工程铁律.md` 第 26 条。
 
 ## 三、发版与线上（要动线上之前先读）
 
 - 上线：`bash deploy/deploy.sh --dry-run` 先看要上什么 → `--when-idle` 等空档 → 有人在用就别硬上。
 - **只有前端**：`--static`（nginx 直出，立即生效、不重启、不打扰任何人）。
+- ⚠️ **deploy 报 failed 先看是不是本机沙箱拦了 SSH**（2026-10-03 踩过）：自检全过、卡在「备份现有文件」，stderr 是 `hostkeys_foreach failed for ~/.ssh/known_hosts: Operation not permitted` / `Host key verification failed.` —— 沙箱不让读 `~/.ssh/id_ed25519`、`known_hosts`。**和平台无关**，关掉沙箱重跑即通。失败点在这之前没传任何文件，服务器是干净的。
+- ⚠️ **别只信 `--dry-run` 的「现在在跑：（没有人）」**：那行来自 `runners()`，SSH 失败时它**返回空**，和"真没人"长得一模一样。2026-10-03 那次 dry-run 报没人，实际 deploy 认领到了活工作台 `qianzaoaiyin`（认领机制保住了他）。判断"有没有人在用"要换个方式确认。
 - 环境变量在 `/etc/ai-platform.env`：**代码和环境变量要一起改**，
   否则默认值翻转这类改动会静默变成另一种语义（改完用 `systemctl show -p Environment` 核对，**只列变量名、别打印值**）。
 - **key 只许留在 `/etc/ai-platform.env` 一处**：实例凭据走白名单（`seedConfig` 的 `REF_WHITELIST`），
@@ -103,7 +108,6 @@ export PATH="$PWD/.tools/node_modules/.bin:$PATH"   # 每次开新 shell 都要�
 
 ⚠️ **这一层只负责「让已有的状态变化变顺滑」，不许发明新的外观。** 曾给输入框 focus 加了 3px 光环，被判"太粗、别随便加特效"（2026-10-02）——`transition` 是动效，`box-shadow` / `border-color` 是视觉改动，**用户要的是前者**。页面自己没写的 hover / focus 外观，别在这层替它补。
 
-它的规矩：
 它的规矩：`transition` 里出现新的选择器，必须同步加到文件末尾 `prefers-reduced-motion` 那段，否则"关闭动效"只关一半。
 
 **验收：新建页面内联 CSS ≤ 20 行**（现在最高的 `about.html` 是 158 行；样板页本体是 **0 行**）。
@@ -123,5 +127,34 @@ export PATH="$PWD/.tools/node_modules/.bin:$PATH"   # 每次开新 shell 都要�
 
 5. **`base.css` 里不许出现组件样式**（卡片/按钮/徽标那些都在 `theme.css`），它只放「每个页面都得有、且不涉及具体组件」的元素级默认排版。
    ⚠️ 里面 `body` 必须写 `background-color`，**不能写 `background` 简写** —— 简写会把氛围光（`background-image`）重置掉。这条坑踩过。
+6. **导航 = 边框通栏 + 内容跟正文左右对齐**，全靠 `nav.css` 里 `.nav-bleed` 的 `padding-inline: max(--pui-pad, calc(50vw - 50%))`（`50%` = 版心容器内容宽的一半，所以它恰好等于"视口边缘→正文左边缘"的距离，任何版心都自动成立）。动导航前记住两个雷：
+   - ⚠️ **`#siteNav` 必须是版心容器的子元素**（`<div class="wrap">` / `.shell` / `.pui-page--X` 里）。挂到 `<body>` 上，`50%` 就没有容器参照，导航对不齐（2026-10-02 修过 6 个这样的页面）。
+   - ⚠️ **别给 `.nav` 写 `padding:12px 0` 这种简写** —— 同权重排在后面会赢，把左右内边距压成 0，导航内容直接贴屏幕最左边（2026-10-02 全站"导航贴边、正文缩在中间"就是这个原因，`.nav` 现在只写 `padding-block`）。
+
+7. **工作台的界面（含手机端）不许写进平台 CSS** —— 工作台是另一套程序（dsh）画的，平台这套 `theme.css` / `nav.css` 对它一律无效（它没有 `#siteNav`，也不认 `.pui-*`）。要改它的外观与操作，**唯一的地方是 `packages/platform-skin/plugins/skin.mjs`**：那个插件本来就在往 dsh 的 `index.html` 里注入样式和脚本（`webServer.tapIndex`），皮肤和标题都走它。三条踩过的：
+   - ⚠️ **它的类名是 CSS Modules 哈希**（`pI_x6G_sidebarCol`），前缀随版本变 —— 只认 localName 后缀 `[class$=_sidebarCol]`，选到后由脚本打上自己的 `data-pui-*` 属性，CSS 一律只用自己打的属性。用 `$=` 不是 `*=`（实测 `[class*="centerCol"]` 会撞上别的元素）。
+   - ⚠️ **手机上它天生把内容挤扁**：390px 下侧栏一展开，grid 第一列 56→280px，对话区只剩 **110px**（标题被切成两行、输入框只剩「Choos a…」）。改成浮层要**同时**做两件事：列宽锁回 56px，**并且**给内容列 `grid-column: 2 / 4` —— 少后一步，sidebar 一 `fixed` 脱离文档流，内容会往前补位掉进 56px 那一列（实测 334px→56px）。
+   - **收起靠点它自己的「收起侧边栏」，别去改它的状态机**（开合我们只读不写）。中文环境下 aria-label 是**中文**（「打开侧边栏」/「收起侧边栏」），匹配要中英都覆盖。
+   - 验的时候别在默认实例上验：本机新起的实例是**英文 + 浅色**，学生的实例是**中文 + 深色**（`$DSH_HOME/settings.yaml` 里的 `ui-theme` / `locale`）—— 两边的按钮文字和视觉效果都不一样。
+
+8. **首页（`web/index.html`）也并进统一导航了**（2026-10-03）。它以前是全站唯一自己写 `header` 的页面：手机顶栏折成三行、占掉 18% 屏高（151px）。现在和别的页面一样是 `<div id="siteNav"></div>` + `/nav.js`。
+   - 首页特有的「通知 / 管理 / 用户名 / 退出」走 **`window.PLATFORM_NAV_EXTRA`**（必须定义在 `<script src="/nav.js">` **之前**）：`id` 原样落到按钮上，所以原来那些 `$("#navUser")` / `$("#logout").onclick` **一个字都没改**；`html` 给原始内容（铃铛要带小红点），`admin:true` 的项**先带 `.hide`**、页面拿到角色后再自己摘（不许"提前知道角色"）。
+   - 位置靠 `nav.css` 的 `order` 排到最右：`.sp` 20 / `.nav-extras>*` 21 / `.back` 22 —— 要调顺序只动这三个数。
+   - **导航项（"去哪"）一律加 `nav.js` 的 `CENTERS`，不许写进页面**；只有"跟这个人有关"的按钮才用 EXTRA。
+
+9. **工作台手机端：导航归左、文件归右**（2026-10-03）。左抽屉放"去哪"（会话 / 学习中心 / 用量 / 设置），右侧放"做出来的东西"（文件 / 我的项目 / 复盘报告 / AI 能力画像）。两条实测：
+   - ⚠️ **右栏在手机上不是打不开** —— dsh 自己会把它切成全屏（frame 上 `data-sidebar-right-panel="fullscreen"`；桌面是 `push`）。真正缺的是**入口**（原来要「我的项目 → 加号 → 选文件」）。入口用 `ctx.sidebarRight.openTab("files")` 打开（`files` 是官方 `ui-sidebar-files` 注册的 kind）。
+   - ⚠️ **只在手机上出现的入口一律加 `.pui-mobileonly`**（`theme.css`：`@media (min-width:721px){display:none !important}`，断点和皮肤的手机抽屉一致 720px）。工作台那两处文件入口就是它 —— **桌面一个字不动**。
+   - 手机上开右栏**不用自己收左抽屉**：dsh 进全屏时会自己把左栏收掉（实测 280→56），我们只管调 `openTab`。
+
+10. **验线上页面的三个必踩项**（2026-10-03 各踩一次，合起来差点误判成"上线失败"）：
+    - ⚠️ **别用裸 IP**：`http://43.128.43.12/` 会 **302** 到 `43.128.43.12.sslip.io`。不看响应头就会拿到一页 154 字节的 nginx 302 页，然后 grep 全 0 —— 看起来像"改动没上线"。**一律用正式域名。**
+    - ⚠️ **`#siteNav` 自己就是那条导航**（`nav.js` 里 `box.className = "nav nav-bleed"`，`box` 即 `#siteNav`）。**不存在 `#siteNav .nav` 这个元素** —— 量顶栏就量 `#siteNav` 本身。
+    - ⚠️ **首页有常驻长连接**（轮询/SSE），Playwright `waitUntil:"networkidle"` **必超时**。用 `domcontentloaded` + `waitForTimeout(2500)`。想只看页面不登录，就把 `**/api/me*` 路由成 `{user:{...}}`（**必须包在 `user` 里**），其余资源全走线上真身 —— 这样验的是线上真东西，不是本地副本。
+    - 🔴 **伪造的登录态只能用中性假名：`{username:"verify", displayName:"本地验证", role:"admin"}`。**
+      2026-10-03 我把假身份写成了别人的显示名，结果名字被渲进截图、摆进演示页 —— **看着就是在冒用某个同学**。虽然全程零登录（没发 `/api/login`、没填密码、没拿会话、没读到任何个人数据），但**观感上这不该发生**。
+      **不许用任何真人名字，也不许用你自己写在 placeholder / 注释 / 文档示例里的名字** —— 那些看着是占位符，线上可能真被人用成账号了（`web/index.html:212` 那个示例名，线上就真有一个同名的学生号）。
 
 **已知缺口**（下次动这块就从这里接）：`.pui-empty`（空状态）还没做；旧页面里 `.pui-page` 骨架**一个都没用**、自己手写 `.card` 的有 **17 个页面** —— 不专门返工，**改到谁顺手收谁**。
+
+**待讨论（2026-10-03 顺手发现，没动）**：首页 `index.html` 的 `#mineLine` 在没配自己 key 时显示「现在用的是平台自带的 AI · **换成我自己的（填一把钥匙）**」—— 这行字正把学生往"自带 key 绕开额度池"上引（和平台想堵的是同一个口子）。要么删、要么改成"额度怎么算"的说明。
