@@ -26,7 +26,8 @@
   .wz-bar{display:flex;align-items:center;gap:var(--pui-sp-2);padding:11px 15px;border-bottom:1px solid var(--pui-line)}
   .wz-body{padding:var(--pui-sp-4)}
   .wz-sub{color:var(--pui-caption);font-size:var(--pui-fs-caption);line-height:1.65}
-  /* 输入框外观各页自备（theme.css 只管过渡）；排除 checkbox/radio 免得糊深色底。 */
+  /* 文本框/下拉的外观（各页自备 —— theme.css 只管过渡）。勾选框不用管：
+     theme.css 的 :root{color-scheme:dark} 已让原生控件整体跟随暗色。 */
   input:not([type="checkbox"]):not([type="radio"]),select{background:var(--pui-bg-raised);border:1px solid var(--pui-line-strong);border-radius:9px;padding:9px 12px;color:var(--pui-ink);font:inherit;font-size:14px;box-sizing:border-box}
   .wz-steps{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:var(--pui-sp-4)}
   .wz-dot{font-size:var(--pui-fs-caption);padding:3px 10px;border-radius:var(--pui-r-pill);color:var(--pui-caption);background:var(--pui-bg-raised)}
