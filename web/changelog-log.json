@@ -1,8 +1,13 @@
 {
-  "generatedAt": "2026-10-16T15:48:42.338Z",
-  "total": 325,
+  "generatedAt": "2026-10-16T16:06:54.935Z",
+  "total": 326,
   "note": "由 tools/gen-changelog.mjs 从 git 提交历史自动生成，别手改；关于平台的「技术细节」里显示的就是它。",
   "commits": [
+    {
+      "sha": "c5cfbde",
+      "date": "2026-10-16",
+      "subject": "docs: 加「项目运行时契约」+ 定更新文档的原则"
+    },
     {
       "sha": "0f57679",
       "date": "2026-10-16",
