@@ -1,8 +1,13 @@
 {
-  "generatedAt": "2026-10-16T13:18:02.477Z",
-  "total": 315,
+  "generatedAt": "2026-10-16T13:24:45.565Z",
+  "total": 316,
   "note": "由 tools/gen-changelog.mjs 从 git 提交历史自动生成，别手改；关于平台的「技术细节」里显示的就是它。",
   "commits": [
+    {
+      "sha": "7a3b655",
+      "date": "2026-10-16",
+      "subject": "docs(更新日志): 自动生成（收录 0fb01ad）"
+    },
     {
       "sha": "0fb01ad",
       "date": "2026-10-16",
