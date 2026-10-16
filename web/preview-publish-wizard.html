@@ -20,14 +20,13 @@
 <link rel="stylesheet" href="/nav.css">
 <link rel="stylesheet" href="/base.css">
 <style>
-  /* 只写本页独有的。设计系统里没有的：遮罩/弹窗壳、步骤条、类型选项卡、小字说明。 */
+  /* 本页独有：遮罩/弹窗壳、步骤条、类型选项卡、小字。 */
   .wz-veil{position:fixed;inset:0;background:rgba(4,7,14,.72);display:flex;align-items:flex-start;justify-content:center;padding:24px 16px;overflow:auto;z-index:20}
   .wz-shell{width:100%;max-width:620px;background:var(--pui-card);border:1px solid var(--pui-line-strong);border-radius:var(--pui-r-lg);overflow:hidden}
   .wz-bar{display:flex;align-items:center;gap:var(--pui-sp-2);padding:11px 15px;border-bottom:1px solid var(--pui-line)}
   .wz-body{padding:var(--pui-sp-4)}
   .wz-sub{color:var(--pui-caption);font-size:var(--pui-fs-caption);line-height:1.65}
-  /* 输入框外观：theme.css 只管过渡不管外观，各页自备（口径同 community.html:65）。
-     排除 checkbox/radio —— 不排会给勾选框糊深色底。 */
+  /* 输入框外观各页自备（theme.css 只管过渡）；排除 checkbox/radio 免得糊深色底。 */
   input:not([type="checkbox"]):not([type="radio"]),select{background:var(--pui-bg-raised);border:1px solid var(--pui-line-strong);border-radius:9px;padding:9px 12px;color:var(--pui-ink);font:inherit;font-size:14px;box-sizing:border-box}
   .wz-steps{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:var(--pui-sp-4)}
   .wz-dot{font-size:var(--pui-fs-caption);padding:3px 10px;border-radius:var(--pui-r-pill);color:var(--pui-caption);background:var(--pui-bg-raised)}
@@ -36,6 +35,10 @@
   .wz-opt label{cursor:pointer;padding:11px 13px;border-radius:var(--pui-r-md);background:var(--pui-bg-raised);border:1px solid var(--pui-line);font-size:var(--pui-fs-sm);line-height:1.5}
   .wz-opt label.on{border-color:var(--pui-accent);background:var(--pui-card-on)}
   .wz-f{display:block;margin-top:var(--pui-sp-3)}
+  .wz-more{margin-top:var(--pui-sp-4);border-top:1px solid var(--pui-line);padding-top:var(--pui-sp-3)}
+  .wz-more summary{cursor:pointer;font-size:var(--pui-fs-caption);color:var(--pui-ink-3);padding:4px 0}
+  .wz-more summary:hover{color:var(--pui-ink)}
+  .wz-more[open] summary{margin-bottom:6px}
   .wz-foot{display:flex;align-items:center;gap:var(--pui-sp-2);margin-top:var(--pui-sp-5)}
 </style>
 </head>
@@ -71,9 +74,8 @@
       <div class="wz-steps" id="steps">
         <span class="wz-dot on">1 选项目</span>
         <span class="wz-dot">2 类型</span>
-        <span class="wz-dot">3 基本信息</span>
-        <span class="wz-dot">4 能力</span>
-        <span class="wz-dot">5 确认</span>
+        <span class="wz-dot">3 信息与设置</span>
+        <span class="wz-dot">4 确认</span>
       </div>
 
       <!-- 1 -->
@@ -99,7 +101,7 @@
         <p class="wz-sub" id="typeHint" style="margin:var(--pui-sp-3) 0 0">选了才会出后面那几步的字段。</p>
       </div>
 
-      <!-- 3 -->
+      <!-- 3：基本信息 + 高级设置（能力/资源收在这里） -->
       <div class="wz-pane" data-p="3" hidden>
         <label class="wz-f"><span class="wz-sub">起个名字</span>
           <input style="width:100%;margin-top:6px" placeholder="比如：打砖块" maxlength="40"></label>
@@ -107,31 +109,32 @@
           <input style="width:100%;margin-top:6px" placeholder="比如：手机上也能玩" maxlength="90"></label>
         <p class="wz-sub" style="margin:var(--pui-sp-3) 0 0">
           封面：项目里放 <code>cover.png</code>（16:9）自动带上 · <span class="pui-badge">已检测到 ✓</span></p>
+
+        <details class="wz-more">
+          <summary>高级设置 · 能力与资源</summary>
+
+          <div class="wz-sub" style="margin-top:var(--pui-sp-3)">这个项目要申请什么能力</div>
+          <div style="margin-top:8px;display:grid;gap:7px;font-size:var(--pui-fs-sm)">
+            <label><input type="checkbox" checked> 存档 —— 每人一份（最高分、进度）</label>
+            <label><input type="checkbox"> 公共 —— 大家共用一份（报名表）</label>
+            <label><input type="checkbox"> 问AI —— 网页里调平台模型</label>
+            <label><input type="checkbox"> 上传 —— 让访客传文件给你</label>
+          </div>
+
+          <div id="dynBox" hidden style="margin-top:var(--pui-sp-4);padding-top:var(--pui-sp-3);border-top:1px solid var(--pui-line)">
+            <div class="wz-sub">要多少运行内存</div>
+            <div style="margin-top:8px;display:flex;gap:8px;align-items:center">
+              <input style="width:110px" value="256"><span class="wz-sub">MB</span>
+            </div>
+            <p class="wz-sub" style="margin:var(--pui-sp-3) 0 0">
+              提交后<b>要等管理员批</b>；批准的是额度，每次启动还会再看一次内存够不够。</p>
+          </div>
+          <p class="wz-sub" id="staticHint" style="margin:var(--pui-sp-3) 0 0">静态项目自动给 20MB 体量，不用申请、不用等审批。</p>
+        </details>
       </div>
 
       <!-- 4 -->
       <div class="wz-pane" data-p="4" hidden>
-        <div class="wz-sub">这个项目要申请什么能力</div>
-        <div style="margin-top:8px;display:grid;gap:7px;font-size:var(--pui-fs-sm)">
-          <label><input type="checkbox" checked> 存档 —— 每人一份（最高分、进度）</label>
-          <label><input type="checkbox"> 公共 —— 大家共用一份（报名表）</label>
-          <label><input type="checkbox"> 问AI —— 网页里调平台模型</label>
-          <label><input type="checkbox"> 上传 —— 让访客传文件给你</label>
-        </div>
-
-        <div id="dynBox" hidden style="margin-top:var(--pui-sp-4);padding-top:var(--pui-sp-3);border-top:1px solid var(--pui-line)">
-          <div class="wz-sub">要多少运行内存</div>
-          <div style="margin-top:8px;display:flex;gap:8px;align-items:center">
-            <input style="width:110px" value="256"><span class="wz-sub">MB</span>
-          </div>
-          <p class="wz-sub" style="margin:var(--pui-sp-3) 0 0">
-            提交后<b>要等管理员批</b>；批准的是额度，每次启动还会再看一次内存够不够。</p>
-        </div>
-        <p class="wz-sub" id="staticHint" style="margin:var(--pui-sp-3) 0 0">静态项目自动给 20MB 体量，不用申请、不用等审批。</p>
-      </div>
-
-      <!-- 5 -->
-      <div class="wz-pane" data-p="5" hidden>
         <div id="sumBox" style="font-size:var(--pui-fs-sm);line-height:1.9"></div>
         <div style="margin-top:var(--pui-sp-3)"><span class="pui-badge" id="outBadge">免审 · 直接发布</span></div>
       </div>
@@ -148,7 +151,7 @@
 <script src="/nav.js"></script>
 <script>
 (function(){
-  var step = 1, TYPE_MAX = 5, type = "";
+  var step = 1, TYPE_MAX = 4, type = "";
   var $ = function(s){ return document.querySelector(s); };
   function render(){
     document.querySelectorAll(".wz-pane").forEach(function(p){ p.hidden = Number(p.dataset.p) !== step; });
@@ -156,10 +159,11 @@
     $("#prev").disabled = step === 1;
     $("#next").textContent = step === TYPE_MAX ? "发布（预览，不会真发）" : "下一步";
     $("#pos").textContent = "第 " + step + " / " + TYPE_MAX + " 步";
-    // ⚠️ 按类型显隐要**每一步**都同步：内存框在第 4 步，而 summary() 只在第 5 步跑 ——
-    //    只在 summary 里同步的话，第 4 步永远看不到那个框（本页自测抓到过）。
+    // ⚠️ 按类型显隐要**每一步**都同步（内存框在信息那一步，不只确认页要用）。
+    // ⚠️ 这里必须用 TYPE_MAX，**不能写死步号** —— 原来写 `step === 5`，
+    //    后来把"能力"并进高级设置、总步数变 4，summary() 就再没跑过（自测抓到）。
     syncByType();
-    if (step === 5) summary();
+    if (step === TYPE_MAX) summary();
   }
   function syncByType(){
     var dyn = type === "动态应用";
