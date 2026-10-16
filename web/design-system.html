@@ -3,15 +3,32 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>设计系统是干嘛用的 · 零基础 AI 学习平台</title>
+<title>设计系统 · 零基础 AI 学习平台</title>
+<!-- 分类目录的做法照抄 web/docs.html（左侧 .toc 常驻 + 点一下跳转 + scroll-margin 防顶栏遮挡）。
+     2026-10-16 重排：原来是 9 个 h2 一条长文，找东西得一直滚。 -->
 <link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/nav.css">
 <style>
   body { margin: 0; background-color: var(--pui-bg); color: var(--pui-ink);
          font: 15px/1.85 var(--pui-font); }
-  .wrap { max-width: 980px; margin: 0 auto; padding: 28px 20px 72px; }
+  /* 骨架照抄 docs.html：外层 .shell 是版心（#siteNav 必须在它里面，.nav-bleed 的
+     50% 才有正确参照 —— AGENTS.md 第五条第 6 点），内层 .wrap 是目录 + 正文两栏。 */
+  .shell { max-width: 1180px; margin: 0 auto; padding: 0 20px 72px; }
+  .wrap { display: flex; gap: 28px; align-items: flex-start; }
+  .toc { flex: 0 0 186px; position: sticky; top: 18px; align-self: flex-start;
+         max-height: calc(100vh - 40px); overflow-y: auto; padding-top: 2px; }
+  .toc a { display: block; font-size: 13px; color: var(--pui-ink-3); text-decoration: none;
+           padding: 5px 9px; border-radius: 8px; }
+  .toc a:hover { color: var(--pui-ink); background: var(--pui-bg-raised); }
+  .toc .g { font-size: 11px; letter-spacing: .14em; color: var(--pui-caption);
+            margin: 14px 0 4px; padding-left: 9px; }
+  .body { flex: 1; min-width: 0; }
+  @media (max-width: 820px) { .wrap { display: block; } .toc { display: none; } }
+
+  section { padding-top: 26px; scroll-margin-top: 12px; }
   h1 { font-size: 24px; margin: 0 0 6px; }
-  h2 { font-size: 18px; margin: 34px 0 10px; }
-  h3 { font-size: 15px; margin: 22px 0 8px; color: var(--pui-ink-2); }
+  h2 { font-size: 18px; margin: 0 0 10px; padding-bottom: 8px; border-bottom: 1px solid var(--pui-line); }
+  h3 { font-size: 15px; margin: 20px 0 6px; color: var(--pui-ink-2); }
   p { color: var(--pui-ink-2); margin: 8px 0; }
   .lead { font-size: 15.5px; color: var(--pui-ink-2); }
   .panel { background: var(--pui-card); border: 1px solid var(--pui-line); border-radius: var(--pui-r-lg);
@@ -59,213 +76,246 @@
   .note { font-size: 12.5px; color: var(--pui-ink-3); }
   .kbd { font-family: ui-monospace, Menlo, monospace; background: var(--pui-card-on); border-radius: 5px; padding: 1px 5px; }
 </style>
-<link rel="stylesheet" href="/nav.css">
 </head>
 <body class="pui-grad-ambient">
-<div class="wrap">
-<div id="siteNav"></div>
+<div class="shell">
+  <div id="siteNav"></div>
+  <script src="/nav.js"></script>
 
-  <h1>设计系统是干嘛用的</h1>
-  <p class="lead">一句话：<b>让"颜色、间距、字号"只有一处说了算。</b>
-  这一页本身就是用这套东西做的 —— 它引的就是 <code>/theme.css</code>。</p>
+  <div class="wrap">
+  <nav class="toc">
+    <div class="g">先看这个</div>
+    <a href="#why">为什么要有它</a>
+    <a href="#layers">五层结构</a>
+    <div class="g">基础</div>
+    <a href="#tokens">颜色 / 间距 / 圆角 / 字阶</a>
+    <div class="g">组件</div>
+    <a href="#components">行 / 卡片 / 按钮 / 徽标</a>
+    <a href="#forms">表单控件</a>
+    <div class="g">动效</div>
+    <a href="#fx">表演型效果</a>
+    <a href="#grad">渐变</a>
+    <a href="#handfeel">自动手感（不用写）</a>
+    <div class="g">规矩与用法</div>
+    <a href="#howto">怎么用</a>
+    <a href="#rules">七条规矩</a>
+    <a href="#solved">它解决了什么</a>
+  </nav>
 
-  <div class="toolbar">
-    <button class="pui-btn pui-btn--primary" id="toggle">切换亮 / 暗</button>
-    <button class="pui-btn pui-fx-press" id="accent">换个主色</button>
-    <button class="pui-btn pui-fx-press" id="toGrad">↓ 跳到渐变 / 动效</button>
-    <span class="note">点一下看：改的是一个变量，变的是整页所有东西。</span>
-  </div>
+  <div class="body">
+    <h1>设计系统</h1>
+    <p class="lead">一句话：<b>让"颜色、间距、字号"只有一处说了算。</b>
+    这一页本身就是用这套东西做的 —— 它引的就是 <code>/theme.css</code>。</p>
 
-  <h2>1. 没有设计系统时，会发生什么</h2>
-  <p>这是我<b>真实犯过的错</b>，不是编的：同一个"卡片"，我在插件里写了 4 遍颜色。</p>
-  <div class="panel">
-    <h3>左边：写死颜色（反面教材）</h3>
-    <p class="note">先点最上面的「切换亮 / 暗」再看这一块 —— <b>左边纹丝不动，右边跟着整页变</b>。这就是"有没有设计系统"的区别。</p>
-    <div class="two">
-      <div>
-        <div class="hardcard">
-          <b>📦 我的项目</b>
-          <div class="hardsub">15 个 · 最近 breakout.html</div>
+    <div class="toolbar">
+      <button class="pui-btn pui-btn--primary" id="toggle">切换亮 / 暗</button>
+      <button class="pui-btn pui-fx-press" id="accent">换个主色</button>
+      <span class="note">点一下看：改的是一个变量，变的是整页所有东西。</span>
+    </div>
+
+    <!-- ══════════ 先看这个 ══════════ -->
+    <section id="why">
+      <h2>为什么要有它</h2>
+      <p>这是我<b>真实犯过的错</b>，不是编的：同一个"卡片"，我在插件里写了 4 遍颜色。
+      每次调色都得挨个改，改漏一个就出现"就这一块颜色不对"。</p>
+      <div class="two">
+        <div>
+          <div class="note" style="margin-bottom:6px">❌ 没有设计系统</div>
+          <div class="hardcard">卡片 A —— 我自己写的颜色</div>
+          <div class="hardpill">卡片 B —— 又是另一套 #xxx</div>
+          <div class="hardsub">切主题时：这两块<b>纹丝不动</b>，一眼就看出是"外来的"。</div>
         </div>
-        <div class="hardpill">★ 学习中心</div>
-        <div class="note bad">这些颜色写死在代码里，切主题也不会变 → 亮色界面上就是白底上几块深蓝砖。</div>
-      </div>
-      <div>
-        <div class="pui-card is-click">
-          <b>📦 我的项目</b>
-          <div class="pui-idea-sub">15 个 · 最近 breakout.html</div>
+        <div>
+          <div class="note" style="margin-bottom:6px">✅ 用设计系统</div>
+          <div class="pui-card">卡片 A —— <code>var(--pui-card)</code></div>
+          <div class="pui-card pui-fx-lift">卡片 B —— 同一套变量</div>
+          <div class="note">切主题时：这两块<b>跟着一起变</b>，因为它们读的是同一处。</div>
         </div>
-        <div class="pui-row" style="max-width:220px">★ 学习中心</div>
-        <div class="note ok">同一块内容，用 token 写的 → 跟着主题一起变，永远跟旁边的东西一套皮。</div>
       </div>
-    </div>
-  </div>
+      <p class="note">上面那两块"反面教材"是故意写死颜色的 —— 点最上面的「切换亮 / 暗」，它们不会动。</p>
+    </section>
 
-  <h2>2. 设计系统长什么样：五层，不许跳层</h2>
-  <div class="layers">
-    <div class="layer"><b>--dsw-*</b><span>dsh 自带的基础变量（工作台里才有）。<b>只读</b>：我们只引用，绝不改它。</span></div>
-    <div class="layer"><b>--pui-*</b><span>我们自己的语义层（<code>web/theme.css</code>）。每个都写成 <code>var(--dsw-..., 平台暗色值)</code> —— 在 dsh 里跟随它的主题，在平台页面上用兜底值。</span></div>
-    <div class="layer"><b>.pui-*</b><span>组件类：行、卡片、按钮、小标题、徽标。它们<b>只消费 --pui-*</b>，里面一个写死的色值都没有。</span></div>
-    <div class="layer"><b>.pui-fx-* / .pui-grad-*</b><span>表演型效果：错峰入场、骨架屏、毛玻璃、光晕，加上渐变五档。<b>要自己加 class</b> 才生效 —— 见第 5 节。</span></div>
-    <div class="layer"><b>交互层（自动）</b><span>hover 提亮、按钮按压、链接过渡。<b>页面什么都不用写</b>，25 个页面自动生效 —— 见第 6 节。</span></div>
-  </div>
-  <p class="note">为什么中间要加一层？因为 dsh 的变量名是它的语义（label-secondary），
-  我们的组件需要的是我们的语义（次要文字）。中间这层就是"翻译"，dsh 改版时只改翻译，不用动几十个组件。</p>
-
-  <h2>3. 现在这套 token 长什么样</h2>
-  <h3>颜色</h3>
-  <div class="swatches" id="swatches"></div>
-  <h3>间距 / 圆角 / 字阶（只有这几档，别随手写 13px）</h3>
-  <div class="panel" style="display:flex;gap:22px;flex-wrap:wrap">
-    <div><b>间距 8px 栅格</b><div class="note">--pui-sp-1 4 · -2 8 · -3 12 · -4 16 · -5 24</div></div>
-    <div><b>圆角四档</b><div class="note">--pui-r-sm 10 · -md 14 · -lg 20 · -pill 980</div></div>
-    <div><b>字阶五档</b><div class="note">caption 11 · sm 12.5 · md 13.5 · lg 15 · xl 18</div></div>
-  </div>
-
-  <h2>4. 组件类：写 UI 时只用这些</h2>
-  <div class="panel">
-    <div class="pui-caption" style="max-width:260px">★ 学习中心 <span style="margin-left:auto">都开在右边 ›</span></div>
-    <div style="max-width:260px">
-      <button class="pui-row"><span>📦</span><span class="pui-row-label">我的项目</span><span class="pui-row-num">15 个</span></button>
-      <button class="pui-row is-on"><span>📊</span><span class="pui-row-label">我的收获</span><span class="pui-row-num">4 次</span></button>
-      <button class="pui-row"><span>🧭</span><span class="pui-row-label">我的习惯</span><span class="pui-row-num">还没</span></button>
-    </div>
-    <div style="display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap">
-      <button class="pui-btn pui-btn--primary">下一步</button>
-      <button class="pui-btn">上一步</button>
-      <button class="pui-btn pui-btn--ghost">跳过</button>
-      <span class="pui-badge">1 / 7</span>
-    </div>
-    <div class="pui-grid" style="margin-top:12px">
-      <button class="pui-card is-click"><b class="pui-idea">🎮 做个小游戏</b><span class="pui-idea-sub">猜数字 / 贪吃蛇</span></button>
-      <button class="pui-card is-click"><b class="pui-idea">🌐 写个网页</b><span class="pui-idea-sub">个人主页 / 小工具</span></button>
-      <button class="pui-card is-click"><b class="pui-idea">🧮 讲一道题</b><span class="pui-idea-sub">把思路讲明白</span></button>
-    </div>
-    <p class="note" style="margin-top:10px">上面这些跟我做进 dsh 工作台里的，是同一批类名。
-    所以工作台和平台页面看起来是一套东西，不是我手调出来的，是<b>结构上就不可能不一致</b>。</p>
-
-    <div class="pui-caption" style="max-width:260px;margin-top:14px">★ 表单控件（2026-10-16 补）</div>
-    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;max-width:420px">
-      <input placeholder="输入点什么…" style="flex:1;min-width:150px">
-      <select><option>下拉选一个</option><option>第二项</option></select>
-    </div>
-    <div style="display:flex;gap:16px;align-items:center;margin-top:12px;flex-wrap:wrap">
-      <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" checked> 勾选框</label>
-      <label style="display:flex;gap:6px;align-items:center"><input type="checkbox"> 未勾选</label>
-      <label style="display:flex;gap:6px;align-items:center"><input type="radio" name="dsr" checked> 单选 A</label>
-      <label style="display:flex;gap:6px;align-items:center"><input type="radio" name="dsr"> 单选 B</label>
-    </div>
-    <p class="note" style="margin-top:10px">输入框/下拉/文本域的样式在 <code>theme.css</code> 里，
-    <b>页面什么都不用写</b>（以前 admin / code / community / model 四个页面各抄一份，尺寸还都不一样）。<br>
-    勾选框和单选走 <code>accent-color</code>，用的是平台主色 —— 不写就是浏览器自带蓝，和按钮不是一个颜色。</p>
-  </div>
-
-  <h2>5. 动效层：Apple 风格的全部家当</h2>
-  <p class="note">Apple 官网看着"酷炫"，其实只有三招：<b>大画面</b> + <b>慢而准的缓动</b> + <b>毛玻璃层次</b>。
-  没有粒子、没有闪烁、没有霓虹。下面这几个就是全部 —— <b>想用就加 class，不用自己写动画</b>。</p>
-  <div class="panel">
-    <div class="fx-show">
-      <button class="pui-card is-click pui-fx-lift pui-fx-press" style="max-width:240px">
-        <b class="pui-idea">悬停我</b><span class="pui-idea-sub">pui-fx-lift · 上浮 3px / 320ms</span>
-      </button>
-      <button class="pui-btn pui-btn--primary pui-fx-press">按我 · pui-fx-press</button>
-      <span class="pui-badge pui-fx-glow" id="glowBadge">完成 · pui-fx-glow</span>
-    </div>
-    <div class="glass-stage">
-      <span class="dot" style="left:-18px;top:-26px;background:var(--pui-accent)"></span>
-      <span class="dot" style="left:118px;top:6px;background:var(--pui-purple)"></span>
-      <span class="dot" style="left:246px;top:-34px;background:var(--pui-ok)"></span>
-      <span class="dot" style="left:372px;top:10px;background:var(--pui-warn)"></span>
-      <div class="pui-fx-glass glass-card">毛玻璃 · pui-fx-glass —— 盖在彩色块上才看得出：背后的颜色被模糊并提了饱和</div>
-    </div>
-    <div class="fx-show" style="margin-top:12px">
-      <div class="pui-fx-shimmer" style="width:240px;height:52px"></div>
-      <span class="note">骨架屏 pui-fx-shimmer —— 加载态用它，比转圈好看，纯 CSS 不用 JS</span>
-    </div>
-
-    <h3 id="gradSection" style="margin-top:20px">渐变：也是 token，不许在页面里自己写</h3>
-    <p class="note">纯色确实"平"。但渐变是最容易毁掉设计系统的东西 —— 所以一样收成 token，全站只有这五档。</p>
-    <div class="fx-show">
-      <div class="pui-card pui-grad-surface" style="min-width:210px">
-        <b class="pui-idea">体积感渐变</b><span class="pui-idea-sub">pui-grad-surface · 还带顶部 1px 高光</span>
+    <section id="layers">
+      <h2>五层，不许跳层</h2>
+      <div class="layers">
+        <div class="layer"><b>--dsw-*</b><span>dsh 自带的基础变量（工作台里才有）。<b>只读</b>：我们只引用，绝不改它。</span></div>
+        <div class="layer"><b>--pui-*</b><span>我们自己的语义层（<code>web/theme.css</code>）。每个都写成 <code>var(--dsw-..., 平台暗色值)</code> —— 在 dsh 里跟随它的主题，在平台页面上用兜底值。</span></div>
+        <div class="layer"><b>.pui-*</b><span>组件类：行、卡片、按钮、小标题、徽标。它们<b>只消费 --pui-*</b>，里面一个写死的色值都没有。</span></div>
+        <div class="layer"><b>.pui-fx-* / .pui-grad-*</b><span>表演型效果：错峰入场、骨架屏、毛玻璃、光晕，加上渐变五档。<b>要自己加 class</b> 才生效 —— 见「表演型效果」。</span></div>
+        <div class="layer"><b>交互层（自动）</b><span>hover 提亮、按钮按压、链接过渡。<b>页面什么都不用写</b>，全站自动生效 —— 见「自动手感」。</span></div>
       </div>
-      <div class="pui-card" style="min-width:210px">
-        <b class="pui-idea">对照：纯色</b><span class="pui-idea-sub">没加渐变，明显更"平"</span>
-      </div>
-    </div>
-    <div class="fx-show" style="margin-top:10px">
-      <button class="pui-btn pui-btn--primary pui-grad-accent pui-fx-press">渐变按钮</button>
-      <span class="pui-badge pui-grad-accent" style="color:var(--pui-on-accent)">渐变徽标</span>
-      <button class="pui-btn pui-grad-ok pui-fx-press" style="color:var(--pui-on-accent);border-color:transparent">成功渐变</button>
-      <span class="pui-grad-text grad-title">渐变标题文字</span>
-    </div>
-    <div class="ambient-demo pui-grad-ambient">氛围光 pui-grad-ambient —— 页面角落的极淡光晕。
-      <b>这一页整页的背景就是它</b>（左上角偏蓝、右上角偏紫），你看整页是不是不发闷了。</div>
-    <p class="note" style="margin-top:12px">⚠️ 分寸：大面积只用「体积感 + 氛围光」这两档；
-      高饱和渐变只给按钮 / 徽标 / 标题 / 进度条 —— 整屏铺高饱和渐变会又廉价又抢内容。
-      还有一条：深色渐变<b>跨度必须小</b>，跨太大会出现一条条「色带」。</p>
-    <div class="fx-show" style="margin-top:14px" id="fxIn">
-      <div class="pui-card pui-fx-in" style="--pui-delay:0ms;min-width:120px">第 1 张</div>
-      <div class="pui-card pui-fx-in" style="--pui-delay:80ms;min-width:120px">第 2 张</div>
-      <div class="pui-card pui-fx-in" style="--pui-delay:160ms;min-width:120px">第 3 张</div>
-      <button class="pui-btn" id="fxReplay">重播入场</button>
-    </div>
-    <p class="note" style="margin-top:12px">错开进场只加一行 <code>style="--pui-delay:80ms"</code>，不用写 JS。
-    系统开了「减弱动态效果」时，<b>上面这些全部自动不动</b>（theme.css 末尾有兜底）。</p>
-  </div>
+      <p class="note">为什么中间要加一层？因为 dsh 的变量名是它的语义（label-secondary），
+      我们的组件需要的是我们的语义（次要文字）。中间这层就是"翻译"，dsh 改版时只改翻译，不用动几十个组件。</p>
+    </section>
 
-  <h2>6. 第 5 层：自动生效的手感（页面什么都不用写）</h2>
-  <div class="pui-card">
-    <p class="note">上面第 5 节那 6 个 <code>.pui-fx-*</code> 要<b>自己加 class</b> 才有效果。
-      这一层反过来 —— <b>页面一行都不用动，全站自己就有</b>。因为它写在 <code>theme.css</code> 里是这个形状：</p>
+    <!-- ══════════ 基础 ══════════ -->
+    <section id="tokens">
+      <h2>颜色 / 间距 / 圆角 / 字阶</h2>
+      <h3>颜色</h3>
+      <div class="swatches" id="swatches"></div>
+      <h3>间距 / 圆角 / 字阶（只有这几档，别随手写 13px）</h3>
+      <div class="panel" style="display:flex;gap:22px;flex-wrap:wrap">
+        <div><b>间距 8px 栅格</b><div class="note">--pui-sp-1 4 · -2 8 · -3 12 · -4 16 · -5 24</div></div>
+        <div><b>圆角四档</b><div class="note">--pui-r-sm 10 · -md 14 · -lg 20 · -pill 980</div></div>
+        <div><b>字阶五档</b><div class="note">caption 11 · sm 12.5 · md 13.5 · lg 15 · xl 18</div></div>
+      </div>
+    </section>
+
+    <!-- ══════════ 组件 ══════════ -->
+    <section id="components">
+      <h2>组件：写 UI 时只用这些</h2>
+      <div class="panel">
+        <div class="pui-caption" style="max-width:260px">★ 学习中心 <span style="margin-left:auto">都开在右边 ›</span></div>
+        <div style="max-width:260px">
+          <button class="pui-row"><span>📦</span><span class="pui-row-label">我的项目</span><span class="pui-row-num">15 个</span></button>
+          <button class="pui-row is-on"><span>📊</span><span class="pui-row-label">我的收获</span><span class="pui-row-num">4 次</span></button>
+          <button class="pui-row"><span>🧭</span><span class="pui-row-label">我的习惯</span><span class="pui-row-num">还没</span></button>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;margin-top:12px;flex-wrap:wrap">
+          <button class="pui-btn pui-btn--primary">下一步</button>
+          <button class="pui-btn">上一步</button>
+          <button class="pui-btn pui-btn--ghost">跳过</button>
+          <span class="pui-badge">1 / 7</span>
+        </div>
+        <div class="pui-grid" style="margin-top:12px">
+          <button class="pui-card is-click"><b class="pui-idea">🎮 做个小游戏</b><span class="pui-idea-sub">猜数字 / 贪吃蛇</span></button>
+          <button class="pui-card is-click"><b class="pui-idea">🌐 写个网页</b><span class="pui-idea-sub">个人主页 / 小工具</span></button>
+          <button class="pui-card is-click"><b class="pui-idea">🧮 讲一道题</b><span class="pui-idea-sub">把思路讲明白</span></button>
+        </div>
+        <p class="note" style="margin-top:10px">上面这些跟我做进 dsh 工作台里的，是同一批类名。
+        所以工作台和平台页面看起来是一套东西，不是我手调出来的，是<b>结构上就不可能不一致</b>。</p>
+      </div>
+    </section>
+
+    <section id="forms">
+      <h2>表单控件</h2>
+      <div class="panel">
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;max-width:420px">
+          <input placeholder="输入点什么…" style="flex:1;min-width:150px">
+          <select><option>下拉选一个</option><option>第二项</option></select>
+        </div>
+        <div style="display:flex;gap:16px;align-items:center;margin-top:12px;flex-wrap:wrap">
+          <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" checked> 勾选框</label>
+          <label style="display:flex;gap:6px;align-items:center"><input type="checkbox"> 未勾选</label>
+          <label style="display:flex;gap:6px;align-items:center"><input type="radio" name="dsr" checked> 单选 A</label>
+          <label style="display:flex;gap:6px;align-items:center"><input type="radio" name="dsr"> 单选 B</label>
+        </div>
+        <p class="note" style="margin-top:10px">输入框 / 下拉 / 文本域的样式在 <code>theme.css</code> 里，
+        <b>页面什么都不用写</b>（以前 admin / code / community / model 四个页面各抄一份，尺寸还都不一样）。<br>
+        勾选框和单选走 <code>accent-color</code> + <code>color-scheme</code>。⚠️ 平台的 accent 本来就是蓝色，
+        和浏览器默认的蓝很接近 —— 所以<b>看起来变化不明显是正常的</b>，不是没生效。</p>
+      </div>
+    </section>
+
+    <!-- ══════════ 动效 ══════════ -->
+    <section id="fx">
+      <h2>表演型效果（要自己加 class）</h2>
+      <p>这一档是"给人看"的：错峰入场、骨架屏、毛玻璃、光晕。六个都能点着看。</p>
+      <div class="panel">
+        <div class="fx-show">
+          <span class="pui-badge pui-fx-glow" id="glowBadge">完成 · pui-fx-glow</span>
+          <button class="pui-btn pui-fx-press">按住我 · pui-fx-press</button>
+          <div class="pui-card pui-fx-lift" style="min-width:140px">悬停浮起 · pui-fx-lift</div>
+        </div>
+
+        <div class="glass-stage">
+          <i class="dot" style="left:12px;top:2px;background:var(--pui-grad-accent)"></i>
+          <i class="dot" style="left:88px;top:2px;background:var(--pui-purple)"></i>
+          <i class="dot" style="left:164px;top:2px;background:var(--pui-ok)"></i>
+          <div class="glass-card pui-fx-glass">pui-fx-glass · 毛玻璃：要盖在有颜色处才看得出</div>
+        </div>
+        <p class="note" style="margin-top:8px">毛玻璃 ⚠️ <code>backdrop-filter</code> 在手机上很贵 —— 只给导航/浮层用，别铺满页面。</p>
+
+        <div style="margin-top:14px">
+          <div class="note" style="margin-bottom:6px">pui-fx-shimmer · 骨架屏（加载态）</div>
+          <div class="pui-card pui-fx-shimmer" style="height:46px"></div>
+        </div>
+
+        <div style="margin-top:14px">
+          <div class="note" style="margin-bottom:6px">pui-fx-in · 入场淡入（配 --pui-delay 错峰）</div>
+          <div class="fx-show" id="fxIn">
+            <div class="pui-card pui-fx-in" style="--pui-delay:0ms;min-width:100px">第 1 张</div>
+            <div class="pui-card pui-fx-in" style="--pui-delay:90ms;min-width:100px">第 2 张</div>
+            <div class="pui-card pui-fx-in" style="--pui-delay:180ms;min-width:100px">第 3 张</div>
+          </div>
+          <button class="pui-btn" id="fxReplay" style="margin-top:8px">重播入场</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="grad">
+      <h2>渐变</h2>
+      <p>渐变<b>也是 token</b>，不许在页面里自己写 <code>linear-gradient(#xx,#yy)</code> —— 那样换主题就漏掉它。</p>
+      <div class="panel">
+        <div class="pui-grad-accent" style="padding:18px;border-radius:var(--pui-r-md);text-align:center">pui-grad-accent · 主色渐变</div>
+        <div class="pui-grad-surface" style="padding:18px;border-radius:var(--pui-r-md);text-align:center;margin-top:8px">pui-grad-surface · 体积感</div>
+        <div class="pui-grad-ok" style="padding:18px;border-radius:var(--pui-r-md);text-align:center;margin-top:8px">pui-grad-ok · 成功态</div>
+        <div class="pui-grad-ambient" style="padding:18px;border-radius:var(--pui-r-md);text-align:center;margin-top:8px;border:1px solid var(--pui-line)">pui-grad-ambient · 氛围光</div>
+        <div style="margin-top:10px"><span class="grad-title pui-grad-text">pui-grad-text · 文字渐变</span></div>
+      </div>
+    </section>
+
+    <section id="handfeel">
+      <h2>自动手感（页面什么都不用写）</h2>
+      <div class="pui-card">
+        <p class="note">上面那 6 个 <code>.pui-fx-*</code> 要<b>自己加 class</b> 才有效果。
+        这一层反过来 —— <b>页面一行都不用动，全站自己就有</b>。因为它写在 <code>theme.css</code> 里是这个形状：</p>
 <pre>body:has(#siteNav) .card { transition: ... }
 body:has(#siteNav) a.card:hover { transform: translateY(-2px) }</pre>
-    <p class="note"><code>#siteNav</code> 是导航栏的标记 —— <b>只有平台页面有，工作台（dsh）没有</b>。
-      拿它当前缀有两个好处：一是不会误伤工作台；二是特异性变成 <code>(1,0,1)</code>，
-      压得过各个页面自己写的 <code>.card:hover</code>。
-      <b>所以 25 个页面一个都没改，却全都变了。</b></p>
-    <div class="fx-show" style="margin-top:14px">
-      <div class="pui-card is-click" style="min-width:160px">这张可点 → 悬停会浮起</div>
-      <div class="pui-card" style="min-width:160px">这张静态 → 只提亮，不动</div>
-      <button class="pui-btn">按住我 → 会缩一下</button>
-    </div>
-    <p class="note" style="margin-top:12px">⚠️ 这一层只负责「<b>让已有的变化变顺滑</b>」，<b>不许发明新外观</b>
-      —— 第一版给输入框加了圈 3px 光环，被判「不要随便加特效」已经删掉。
-      总之：<code>transition</code> 管动，<code>box-shadow</code> 之类的管样子，页面没写过的样子别在这里替它定。</p>
-  </div>
+        <p class="note"><code>#siteNav</code> 是导航栏的标记 —— <b>只有平台页面有，工作台（dsh）没有</b>。
+        拿它当前缀有两个好处：一是不会误伤工作台；二是特异性变成 <code>(1,0,1)</code>，
+        压得过各个页面自己写的 <code>.card:hover</code>。
+        <b>所以 25 个页面一个都没改，却全都变了。</b></p>
+        <div class="fx-show" style="margin-top:14px">
+          <div class="pui-card is-click" style="min-width:160px">这张可点 → 悬停会浮起</div>
+          <div class="pui-card" style="min-width:160px">这张静态 → 只提亮，不动</div>
+          <button class="pui-btn">按住我 → 会缩一下</button>
+        </div>
+        <p class="note" style="margin-top:12px">⚠️ 这一层只负责「<b>让已有的变化变顺滑</b>」，<b>不许发明新外观</b>
+        —— 第一版给输入框加了圈 3px 光环，被判「不要随便加特效」已经删掉。
+        总之：<code>transition</code> 管动，<code>box-shadow</code> 之类的管样子，页面没写过的样子别在这里替它定。</p>
+      </div>
+    </section>
 
-  <h2>7. 怎么用（就三行）</h2>
+    <!-- ══════════ 规矩与用法 ══════════ -->
+    <section id="howto">
+      <h2>怎么用（就三行）</h2>
 <pre>&lt;link rel="stylesheet" href="/theme.css"&gt;
 
 &lt;div class="pui-card is-click"&gt;...&lt;/div&gt;
 &lt;button class="pui-btn pui-btn--primary"&gt;下一步&lt;/button&gt;</pre>
-  <p class="note">要新颜色就先在 <code>theme.css</code> 加一个 token，再在组件里用 —— 不许在组件里直接写 <code>#5b8cff</code>。</p>
+      <p class="note">要新颜色就先在 <code>theme.css</code> 加一个 token，再在组件里用 —— 不许在组件里直接写 <code>#5b8cff</code>。</p>
+    </section>
 
-  <h2>8. 七条规矩</h2>
-  <ol>
-    <li>组件里不许出现写死的颜色（<code>#xxx</code> / <code>rgba(...)</code>）。要新颜色 → 先去 <code>theme.css</code> 加 token。</li>
-    <li>不许跳过 <code>--pui-*</code> 直接用 <code>--dsw-*</code>（只有 <code>theme.css</code> 自己可以）。</li>
-    <li>借来的规则要注明出处（比如 <code>.pui-row</code> 抄的是 dsh 的 <span class="kbd">panelRow</span>），它升级后好对照。</li>
-    <li>尺寸只用那几档：间距 5 档、圆角 3 档、字阶 5 档。</li>
-    <li>改 token = 改全站。<b>改完两边都要看</b>（平台页面 + dsh 工作台），只验一边不算验。</li>
-    <li>动效只能用 <code>.pui-fx-*</code>，且<b>只动 transform / opacity</b>、颜色一律 <code>var(--pui-*)</code>。
-        自己写 <code>@keyframes</code> 之前先问一句：现有这六个是不是已经够了。</li>
-    <li>第 5 层（<code>body:has(#siteNav) ...</code>）<b>只加过渡，不发明外观</b>。
-        往那里加了新选择器，记得同步加到 <code>theme.css</code> 末尾的 <code>prefers-reduced-motion</code> 里。</li>
-  </ol>
+    <section id="rules">
+      <h2>七条规矩</h2>
+      <ol>
+        <li>组件里不许出现写死的颜色（<code>#xxx</code> / <code>rgba(...)</code>）。要新颜色 → 先去 <code>theme.css</code> 加 token。</li>
+        <li>不许跳过 <code>--pui-*</code> 直接用 <code>--dsw-*</code>（只有 <code>theme.css</code> 自己可以）。</li>
+        <li>借来的规则要注明出处（比如 <code>.pui-row</code> 抄的是 dsh 的 <span class="kbd">panelRow</span>），它升级后好对照。</li>
+        <li>尺寸只用那几档：间距 5 档、圆角 3 档、字阶 5 档。</li>
+        <li>改 token = 改全站。<b>改完两边都要看</b>（平台页面 + dsh 工作台），只验一边不算验。</li>
+        <li>动效只能用 <code>.pui-fx-*</code>，且<b>只动 transform / opacity</b>、颜色一律 <code>var(--pui-*)</code>。
+            自己写 <code>@keyframes</code> 之前先问一句：现有这六个是不是已经够了。</li>
+        <li>第 5 层（<code>body:has(#siteNav) ...</code>）<b>只加过渡，不发明外观</b>。
+            往那里加了新选择器，记得同步加到 <code>theme.css</code> 末尾的 <code>prefers-reduced-motion</code> 里。</li>
+      </ol>
+    </section>
 
-  <h2>9. 它顺手解决了什么</h2>
-  <ul>
-    <li><b>不用再"手调一致"</b>：颜色只有一处，改一次全站跟着变。</li>
-    <li><b>换皮不用改组件</b>：亮/暗只是 token 的两套值（点上面那个按钮看）。</li>
-    <li><b>插件和平台壳不再各写一套</b>：同一份 <code>/theme.css</code>，同一个域名下两边都能引。</li>
-    <li><b>评审有话说</b>：以后说"这里颜色不对"，就是在说"这个 token 选错了"，而不是"你再调调看"。</li>
-  </ul>
-
-  <div class="panel" style="margin-top:26px">
-    <b>这一页自己就是证据</b>
-    <p class="note">它引的是 <code>/theme.css</code>，没有一行自己的色值（上面那两块"反面教材"除外 ——
-    它们故意写死了颜色，就是为了让你看到切主题时它们不动）。点最上面那两个按钮试试。</p>
+    <section id="solved">
+      <h2>它顺手解决了什么</h2>
+      <ul>
+        <li><b>不用再"手调一致"</b>：颜色只有一处，改一次全站跟着变。</li>
+        <li><b>换皮不用改组件</b>：亮/暗只是 token 的两套值（点上面那个按钮看）。</li>
+        <li><b>插件和平台壳不再各写一套</b>：同一份 <code>/theme.css</code>，同一个域名下两边都能引。</li>
+        <li><b>评审有话说</b>：以后说"这里颜色不对"，就是在说"这个 token 选错了"，而不是"你再调调看"。</li>
+      </ul>
+      <div class="panel">
+        <b>这一页自己就是证据</b>
+        <p class="note" style="margin-bottom:0">它引的是 <code>/theme.css</code>，除了那两块故意写死的"反面教材"，
+        没有一行自己的色值。点最上面那两个按钮试试。</p>
+      </div>
+    </section>
   </div>
 </div>
 
@@ -278,9 +328,6 @@ var LIGHT = {
   "--pui-ink": "#14161a", "--pui-ink-2": "#5c6270", "--pui-ink-3": "#8b91a0", "--pui-caption": "#9aa0ae",
   "--pui-code": "#f1f2f5"
 };
-var DARK = {};
-Object.keys(LIGHT).forEach(function (k) { DARK[k] = ""; });
-
 var root = document.documentElement, isLight = false;
 document.getElementById("toggle").onclick = function () {
   isLight = !isLight;
@@ -288,48 +335,29 @@ document.getElementById("toggle").onclick = function () {
     if (isLight) root.style.setProperty(k, LIGHT[k]); else root.style.removeProperty(k);
   });
 };
-
-// 换主色：一个变量，按钮/徽标/高亮全跟着变
-var accents = ["#5b8cff", "#4fd1a5", "#ff8f5b", "#c77dff"];
-var ai = 0;
+// 换个主色：只改 --pui-accent 一个变量，看整页跟着变
+var ACCENTS = ["#5b8cff", "#3ddc97", "#ffb545", "#c98bff", "#ff6b6b"], ai = 0;
 document.getElementById("accent").onclick = function () {
-  ai = (ai + 1) % accents.length;
-  root.style.setProperty("--pui-accent-fill", accents[ai]);
-  root.style.setProperty("--pui-accent", accents[ai]);
+  ai = (ai + 1) % ACCENTS.length;
+  root.style.setProperty("--pui-accent", ACCENTS[ai]);
 };
-
-// 跳到渐变演示（渐变在页面中段，手动找容易漏）
-document.getElementById("toGrad").onclick = function () {
-  document.getElementById("gradSection").scrollIntoView({ behavior: "smooth", block: "center" });
-};
-
-// 动效演示：重播入场 + 重播光晕（去掉 class → 强制回流 → 加回来，动画就重播）
+// 色板：从 theme.css 的真实变量里读，不写死
+var SW = [["--pui-bg","页面底"],["--pui-card","卡片"],["--pui-card-on","选中"],["--pui-line","分隔线"],
+          ["--pui-accent","主色"],["--pui-ink","正文"],["--pui-ink-3","次要字"],["--pui-ok","成功"],
+          ["--pui-warn","警告"],["--pui-danger","危险"],["--pui-purple","辅助色"],["--pui-code","代码底"]];
+var cs = getComputedStyle(document.documentElement);
+document.getElementById("swatches").innerHTML = SW.map(function (p) {
+  var v = cs.getPropertyValue(p[0]).trim();
+  return '<div class="sw"><i style="background:' + v + '"></i><div><b>' + p[0] + '</b>' + p[1] + '</div></div>';
+}).join("");
+// 重播入场动画
 document.getElementById("fxReplay").onclick = function () {
-  document.querySelectorAll("#fxIn .pui-fx-in").forEach(function (el) {
-    el.classList.remove("pui-fx-in"); void el.offsetWidth; el.classList.add("pui-fx-in");
-  });
-  var g = document.getElementById("glowBadge");
-  g.classList.remove("pui-fx-glow"); void g.offsetWidth; g.classList.add("pui-fx-glow");
+  var box = document.getElementById("fxIn");
+  var html = box.innerHTML;
+  box.innerHTML = "";
+  void box.offsetWidth;          // 强制重排，否则加回去也不会重放
+  box.innerHTML = html;
 };
-
-// 色板直接从 theme.css 算出来的值渲染，避免"文档写一套、代码另一套"
-var NAMES = [
-  ["--pui-bg", "页面底", "--pui-bg"], ["--pui-card", "卡片", "--pui-card"],
-  ["--pui-line", "描边", "--pui-line"], ["--pui-ink", "正文", "--pui-ink"],
-  ["--pui-ink-2", "次要文字", "--pui-ink-2"], ["--pui-ink-3", "更淡", "--pui-ink-3"],
-  ["--pui-caption", "分区小标题", "--pui-caption"], ["--pui-accent", "品牌蓝", "--pui-accent"],
-  ["--pui-ok", "成功", "--pui-ok"], ["--pui-warn", "警告", "--pui-warn"]
-];
-var box = document.getElementById("swatches");
-NAMES.forEach(function (n) {
-  var cs = getComputedStyle(document.body);
-  var val = cs.getPropertyValue(n[0]).trim();
-  var d = document.createElement("div");
-  d.className = "sw";
-  d.innerHTML = '<i style="background:' + val + '"></i><div><b>' + n[0] + '</b>' + n[1] + '</div>';
-  box.appendChild(d);
-});
 </script>
-<script src="/nav.js"></script>
 </body>
 </html>

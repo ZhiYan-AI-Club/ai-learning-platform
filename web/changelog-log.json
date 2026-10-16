@@ -1,8 +1,13 @@
 {
-  "generatedAt": "2026-10-16T15:03:05.228Z",
-  "total": 321,
+  "generatedAt": "2026-10-16T15:15:40.841Z",
+  "total": 322,
   "note": "由 tools/gen-changelog.mjs 从 git 提交历史自动生成，别手改；关于平台的「技术细节」里显示的就是它。",
   "commits": [
+    {
+      "sha": "4ac5f56",
+      "date": "2026-10-16",
+      "subject": "feat(设计系统): 补上表单控件这一层 —— 勾选框/单选/输入框/下拉统一"
+    },
     {
       "sha": "4e7dd35",
       "date": "2026-10-16",
