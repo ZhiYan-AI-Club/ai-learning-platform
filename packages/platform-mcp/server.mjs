@@ -24,6 +24,10 @@ const argv = process.argv.slice(2);
 const arg = (name, dflt) => { const i = argv.indexOf(name); return i >= 0 ? argv[i + 1] : dflt; };
 const TOKEN_FILE = arg("--token-file", "");
 const API = String(arg("--api", "http://127.0.0.1:9000")).replace(/\/+$/, "");
+// 模型网关（llm-gateway，默认 9002）—— 和平台接口是**两个端口、同一把钥匙**。
+// 为什么要单独一个地址：platform-mcp 最早只调平台业务接口（:9000），
+// 而模型请求走的是网关（:9002）。ask_model 这个工具要的是后者，所以不能复用 API。
+const LLM = String(arg("--llm", "http://127.0.0.1:9002")).replace(/\/+$/, "");
 
 const NO_KEY = "平台钥匙不在（" + (TOKEN_FILE || "未指定") + "）。" +
   "这通常是因为工作台被关过、钥匙被收回了 —— 让平台重新开一次工作台就能拿到新钥匙；" +
@@ -49,6 +53,39 @@ async function api(pathname, { method = "GET", body } = {}) {
   return j ?? {};
 }
 
+/**
+ * 调**模型网关**（:9002）。和 api() 的差别不只是端口：
+ *   · 额度用完时网关回 503，正文里是**给学生看的人话** —— 要原样转达，不能吞成"接口出错"；
+ *   · 成功时响应头带 x-pool-channel / x-pool-fallback，把它读出来告诉学生"这次实际走了哪家"，
+ *     否则学生以为自己在用 DeepSeek，其实被免费通道兜住了（网关的设计就是会静默换家）。
+ * 超时给长一点：模型一跑就是几十秒，MCP 这条链路上面还有 dsh 在等。
+ */
+async function llm(pathname, { method = "GET", body, timeoutMs = 180000, billTo } = {}) {
+  const t = readToken();
+  if (!t) throw new Error(NO_KEY);
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), timeoutMs);
+  try {
+    const headers = { authorization: "Bearer " + t };
+    // 「这次花谁的额度」（2026-10-04 他要求）：缺省 = 调用者自己（学生）；
+    // 传 "platform" = 平台买单（不占学生每日额度）。服务端只认 self / platform，
+    // 传别的会被忽略并记回本人 —— 防止有人把账记到同学头上（见 llm-gateway 的 resolveBillTo）。
+    if (billTo) headers["x-pool-bill-to"] = String(billTo);
+    if (body !== undefined) headers["content-type"] = "application/json";
+    const r = await fetch(LLM + pathname, {
+      method, headers, signal: ac.signal,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const text = await r.text();
+    let j = null; try { j = JSON.parse(text); } catch {}
+    if (!r.ok) {
+      // 网关的人话优先（如"这条「稳定模式」今天的额度用完了…"），拿不到才退回通用说法
+      throw new Error((j && j.error) || ("模型网关返回 " + r.status));
+    }
+    return { json: j ?? {}, headers: r.headers };
+  } finally { clearTimeout(timer); }
+}
+
 const M = (n) => (Number(n) / 1e6).toFixed(2) + "M";
 const when = (ms) => (ms ? new Date(Number(ms)).toLocaleString("zh-CN", { hour12: false }) : "-");
 
@@ -58,11 +95,19 @@ const TOOLS = [
     name: "publish_project",
     description: "把工作区里的一个文件或文件夹发布到平台「项目广场」，让同学能打开看。" +
       "一件作品最好是**一个文件夹**（里面有 index.html 和说明），这样别人点开就能玩。" +
-      "发布成功后返回可分享的网址。同一个作品再发一次是发新版本，不是新建一个。",
+      "发布成功后返回可分享的网址。同一个作品再发一次是发新版本，不是新建一个。" +
+      "【多工作区】他可能有好几个工作区（比如「视频工作流开发」）。" +
+      "path 默认按**主工作区**找；文件在别的工作区里时：① 先不填 ws 试一次，" +
+      "工具若报「主工作区里没有」它会**自动列出他所有工作区**，照着挑一个填进 ws 再发一次。" +
+      "也可以自己先调 /api/workspace/files 看每个文件属于哪个 ws。" +
+      "【项目说明书】建议在项目文件夹里放一份 project.json（title / desc / entry / tags / need），" +
+      "发布时平台会读它：tags 会显示在广场卡片上，need 是你申请的能力清单（如 save:user / memory / ai）。" +
+      "没有它也能发（按最小能力给）。",
     inputSchema: {
       type: "object",
       properties: {
         path: { type: "string", description: "工作区里的相对路径，比如 我的作品/贪吃蛇 或 2048.html（不要用绝对路径）" },
+        ws: { type: "string", description: "哪个工作区（可选）。不填＝主工作区。可以填工作区 id，或它的标题（如「视频工作流开发」）。见 /api/workspace/files 的 workspaces 字段" },
         title: { type: "string", description: "作品名字（不填就用文件名）" },
         desc: { type: "string", description: "一句话说明这是什么、怎么玩" },
         type: { type: "string", enum: ["run", "read", "view"], description: "run=能玩能跑；read=文章/笔记；view=看图" },
@@ -90,6 +135,19 @@ const TOOLS = [
     inputSchema: { type: "object", properties: {} },
   },
   {
+    name: "my_feedback",
+    // 为什么要有它（学生的真实问法）：「我上次提的那个怎么样了？」「管理员回我了吗？」
+    // 没有这个工具时，助教只能猜或者让他自己去翻页面 —— 而他往往连自己提过什么都忘了。
+    // ⚠️ 只看得到**这个学生自己提的**（服务端按登录账号过滤）。
+    //    管理员的钥匙**永远不是管理员**（见 server/token-scope.mjs），所以读不到全班的反馈，
+    //    这是有意的：那是管理页面的事，不该从工作台里漏出去。
+    description: "看**本人**提过的反馈（含管理员的回复）。" +
+      "什么时候用：他问「我上次提的那个怎么样了」「管理员回我了吗」，" +
+      "或者你准备替他提一条新反馈之前，先看看是不是已经提过、有没有回复（别重复提）。" +
+      "注意：只看得到他自己提的，看不到别人的。",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
     name: "browse_plaza",
     description: "看项目广场上有什么（别人发的作品），可以用来参考别人的做法、也能找到自己的作品 id。",
     inputSchema: {
@@ -102,6 +160,64 @@ const TOOLS = [
     },
   },
   {
+    name: "ask_model",
+    // ── 描述里必须**事先注明**扣谁的额度（2026-10-04 他要求："事先要注明一下"）──
+    // 他的口径：「如果它里面的AI能力走的是平台的模型，那么就默认……今天我小明用了这个AI工具，
+    // 那我就扣小明的额度」—— 也就是**谁用扣谁**，不用让调用方去选。
+    // 所以这段文案要做三件事，缺一件都会让学生事后才发现被扣了：
+    //   ① 说清扣谁的（用的人自己）；② 说清还能走免费（慢一点）；③ 说清共用同一份额度。
+    description: "直接问**平台的模型池**一个问题，把模型的回答拿回来。" +
+      "用途：当你想让另一个模型帮忙看看（换个思路、当第二意见、跑一段长推理），" +
+      "或者想验证自己写的程序调用平台接口是否正确时用它。" +
+      "【先说明白】这是**平台的模型**，所以**扣的是你自己的额度** —— " +
+      "和你直接在对话框里聊天共用同一份（每人每天一份，第二天早上 8 点恢复）。" +
+      "谁用扣谁：你用就扣你的，不会扣到同学头上。" +
+      "【怎么选】默认 pool=免费模式：只用免费通道、**绝不会用付费模型**，所以一分钱不花，" +
+      "但**慢**一些，而且免费通道扛不住时会直接报错（不会偷偷换成付费的）。" +
+      "要快、要稳就用 pool-paid=稳定模式（DeepSeek V4.1，扣你的付费额度）；" +
+      "pool-paid-think=稳定模式·开思考（更慢更贵，难题用）；" +
+      "pool-test=🧪 测试模型（会思考，内容可能被上游采用）。" +
+      "【指定通道】想「就用某一家」时，model 写 ch:<通道id>（如 ch:modelscope / ch:zhipu / ch:agnes / ch:deepseek）。" +
+      "免费池里有好几家，速度和能力差很多 —— 按**实测**的结论选：" +
+      "要处理很长的内容（几万到几十万 token）或要看图，用 **ch:agnes**（实测扛 32 万 token、能看图、约 0.5~0.9 秒）；" +
+      "魔搭（质量好、慢）、智谱（快、做不了多步推理）、OpenRouter（每天只有 50 次，垫底）。" +
+      "不点名就按路线默认的顺序挑。" +
+      "【注意】别把它放进循环里刷 —— 那是真的在花额度（每分钟还有次数上限，超了会 429）。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        prompt: { type: "string", description: "要问的内容（也可以传 messages）" },
+        messages: {
+          type: "array",
+          description: "完整的对话消息数组（[{role,content}]），要自己控制多轮上下文时用它；和 prompt 二选一",
+          items: {
+            type: "object",
+            properties: {
+              role: { type: "string", enum: ["system", "user", "assistant"] },
+              content: { type: "string" },
+            },
+            required: ["role", "content"],
+          },
+        },
+        model: { type: "string",
+          // ⚠️ 这里**不能**只写 enum：他要求"模型名字也可以自己指定，免费池子里一个特定的模型"。
+          //    所以改成"枚举 + ch:<通道id>"两种写法，枚举部分仍列在 description 里给模型看。
+          description: "走哪条路线或哪条通道。路线：pool=免费模式（默认，慢但一分钱不花）；" +
+            "pool-free=纯免费；pool-paid=稳定模式 DeepSeek V4.1（快，扣你的额度）；" +
+            "pool-paid-think=稳定+开思考；pool-test=测试模型。" +
+            "也可以点名**具体的通道**：写成 ch:<通道id>，例如 ch:modelscope、ch:zhipu、ch:deepseek —— " +
+            "适合「我就想用魔搭试一次」或某家出问题要单独验证时。可用 id 见 /v1/pool 的 namedChannels。" },
+        maxTokens: { type: "number", description: "最多生成多少 token（默认 2048）" },
+        temperature: { type: "number", description: "0~2，越低越稳（默认不传，由上游决定）" },
+        system: { type: "string", description: "系统提示词（想给模型定个角色时用）" },
+        billTo: { type: "string", enum: ["self", "platform"],
+          description: "这次花谁的额度。self=你自己的每日额度（默认）；" +
+            "platform=平台买单（不占你的额度，适合平台自己的批量任务）。" +
+            "只能填这两个值 —— 填别人的账号会被忽略并记回你自己。" },
+      },
+    },
+  },
+  {
     name: "read_project",
     description: "打开广场上某个作品的详情（标题、作者、说明、版本、入口文件、评论），用来学习别人怎么写的。",
     inputSchema: {
@@ -110,16 +226,67 @@ const TOOLS = [
       required: ["id"],
     },
   },
+  {
+    name: "project_memory",
+    description: "读/写**这个项目在服务器上的长期存储**（跨会话记忆）。" +
+      "把「这个项目是干嘛的、踩过什么坑、下次注意什么」写进去；下次接着做这个项目时先 list + read 一遍，" +
+      "就不用从头摸索。文件放哪、放几个都随你，建议先写一个 memory.md。" +
+      "单个文件 ≤ 256KB；存储额度按账号算（默认 20MB），不够时平台会提示去申请。",
+    inputSchema: {
+      type: "object",
+      properties: {
+        action: { type: "string", enum: ["list", "read", "write", "delete"], description: "要做什么" },
+        id: { type: "string", description: "广场作品 id（p-xxxx）。不知道就填 title" },
+        title: { type: "string", description: "作品标题（在你名下唯一时可用）" },
+        path: { type: "string", description: "存储里的相对路径，如 memory.md 或 notes/plan.md" },
+        content: { type: "string", description: "write 时写什么（纯文本）" },
+      },
+      required: ["action"],
+    },
+  },
 ];
 
 /** 每个工具：跑一下，把结果整理成**给人看的中文**（模型直接转述就够，不用再加工）*/
 async function call(name, a = {}) {
   if (name === "publish_project") {
     if (!a.path) throw new Error("要给我一个工作区里的路径（比如 我的作品/贪吃蛇）");
-    const j = await api("/api/community/publish", {
-      method: "POST",
-      body: { path: String(a.path), title: a.title, desc: a.desc, type: a.type },
-    });
+    const body = { path: String(a.path), title: a.title, desc: a.desc, type: a.type };
+    if (a.ws) body.ws = String(a.ws);
+    let j;
+    try {
+      j = await api("/api/community/publish", { method: "POST", body });
+    } catch (e) {
+      // ── 「文件不存在」时**自己去看一眼**，别把一句干巴巴的报错丢回给 AI（2026-10-06）──
+      // 实据：有同学把作品放在**子工作区**（「视频工作流开发」）里，
+      //   而发布默认只找主工作区 → 反复报"这个文件/文件夹不存在"，
+      //   他连试 4 种写法（文件夹/单文件/ASCII 副本/软链接）全失败，因为他不知道要指定工作区。
+      //   软链接那条尤其冤：safeWorkspacePath 的 realpath 检查**故意**拒绝指向工作区外的链接
+      //   （防的是"软链接偷别人文件"），所以顺着他的思路试多久都没用。
+      // 这里做的是：报错时顺手查一下他有哪些工作区，**把可选项直接列给他**，
+      //   他（或 AI）照着填一次 ws 就能成功，不用自己猜。
+      if (/不存在/.test(String(e.message ?? "")) && !a.ws) {
+        let extra = "";
+        try {
+          const l = await api("/api/workspace/files");
+          const ws = l.workspaces ?? [];
+          if (ws.length > 1) {
+            extra = "\n⚠️ 他有 " + ws.length + " 个工作区 —— 发布默认只找**主工作区**，" +
+              "文件很可能在别的里面。把 ws 填成下面某一个再发一次：\n" +
+              ws.map((w) => "  · ws=\"" + (w.title || w.id) + "\"" + (w.primary ? "（主工作区，=不填）" : "")).join("\n");
+            // 该路径名在哪个工作区里出现过？直接点出来，省得再猜
+            const name = String(a.path).replace(/\/+$/, "").split("/").filter(Boolean).pop();
+            const hit = (l.files ?? []).filter((f) => String(f.name).replace(/\/+$/, "").split("/").filter(Boolean).pop() === name);
+            if (hit.length) {
+              const owners = [...new Set(hit.map((f) => f.wsTitle || f.ws))];
+              extra += "\n✅ 顺带查到：名字叫「" + name + "」的东西在 **" + owners.join(" / ") + "** 里 —— " +
+                "八成就是它，填对应的 ws。";
+            }
+          }
+        } catch { /* 查不到就算了，原来的报错照样抛出去 */ }
+        throw new Error(String(e.message ?? e) + extra);
+      }
+      throw e;
+    }
     const p = j.project ?? {};
     // 同一个作品再发一次 = 走"更新已有作品"（server/community.mjs 里按 作者+标题 判定），
     // 所以这里要把"是更新"说清楚，免得 AI 以为换了个新作品、把旧链接丢掉。
@@ -147,6 +314,34 @@ async function call(name, a = {}) {
       "  输入 " + j.in + " · 输出 " + j.out + " · 聊过 " + j.sessions + " 次\n" +
       "  统计到：" + when(j.asOf);
   }
+  if (name === "my_feedback") {
+    const j = await api("/api/my-feedback");
+    const list = j.items ?? [];
+    if (!list.length) {
+      return "他还没提过反馈。\n" +
+        "  要是他有意见想反映，你可以用 send_feedback 替他提一条（提之前先跟他说一声）。";
+    }
+    // 按"有没有回复"排前面 —— 他最关心的就是"回了没有"
+    const answered = list.filter((x) => x.reply);
+    const waiting = list.filter((x) => !x.reply);
+    const one = (x) => {
+      const head = "· " + String(x.text).slice(0, 60) + (String(x.text).length > 60 ? "…" : "");
+      const meta = "  " + when(x.at) + (x.done ? " · 已处理" : "");
+      if (!x.reply) return head + "\n" + meta + "\n  ⏳ 还没有回复";
+      return head + "\n" + meta + "\n  ✅ 管理员回复（" + when(x.repliedAt) + "）：" + String(x.reply);
+    };
+    const lines = [];
+    lines.push("他提过的反馈：共 " + list.length + " 条（有回复 " + answered.length + " 条）");
+    if (answered.length) lines.push("");
+    if (answered.length) lines.push("【有回复的】");
+    for (const x of answered) lines.push(one(x));
+    if (waiting.length) lines.push("");
+    if (waiting.length) lines.push("【还在等的】");
+    for (const x of waiting) lines.push(one(x));
+    lines.push("");
+    lines.push("（只看得到他自己提的。要提新的就用 send_feedback —— 提之前先跟他说一声。）");
+    return lines.join("\n");
+  }
   if (name === "browse_plaza") {
     const q = new URLSearchParams();
     q.set("sort", a.sort === "hot" ? "hot" : "new");
@@ -173,6 +368,108 @@ async function call(name, a = {}) {
       "版本历史：" + ((p.history ?? []).map((h) => "v" + (h.v ?? h.version ?? "?") + " " + (h.note ?? "")).join("，") || "只有一版") + "\n" +
       "评论（" + (j.comments ?? []).length + "）：" +
       ((j.comments ?? []).map((c) => (c.authorName ?? c.author) + "：" + String(c.text ?? "").slice(0, 60)).join("；") || "还没有");
+  }
+  if (name === "project_memory") {
+    const q = new URLSearchParams();
+    if (a.id) q.set("id", String(a.id));
+    if (a.title) q.set("title", String(a.title));
+    if (!a.id && !a.title) throw new Error("要告诉我是哪个项目：填 id（p-xxxx）或者 title（作品标题）");
+    const action = String(a.action || "read");
+    const MB = (n) => (Number(n) / 1024 / 1024).toFixed(1) + "MB";
+    if (action === "list") {
+      const j = await api("/api/community/memory?" + q.toString());
+      const files = j.files ?? [];
+      const head = "项目存储额度 " + MB(j.quota) + "，已用 " + MB(j.used?.total ?? 0) + "。";
+      return head + "\n" + (files.length
+        ? "里面有这些文件：\n" + files.map((f) => "  · " + f.path + "（" + f.bytes + " 字节）").join("\n")
+        : "还是空的。用 action=write、path=memory.md 写第一条笔记吧。");
+    }
+    if (action === "read") {
+      if (!a.path) throw new Error("read 要给我 path");
+      q.set("path", String(a.path));
+      const j = await api("/api/community/memory?" + q.toString());
+      return "【" + a.path + "】\n" + String(j.content ?? "");
+    }
+    if (action === "write") {
+      if (!a.path) throw new Error("write 要给我 path（比如 memory.md）");
+      const body = { path: String(a.path), content: String(a.content ?? "") };
+      if (a.id) body.id = String(a.id);
+      if (a.title) body.title = String(a.title);
+      const j = await api("/api/community/memory", { method: "POST", body });
+      return "写好了：" + j.path + "（这个账号现在用了 " + MB(j.used) + " / " + MB(j.quota) + "）";
+    }
+    if (action === "delete") {
+      if (!a.path) throw new Error("delete 要给我 path");
+      const body = { path: String(a.path), delete: true };
+      if (a.id) body.id = String(a.id);
+      if (a.title) body.title = String(a.title);
+      await api("/api/community/memory", { method: "POST", body });
+      return "删掉了：" + a.path;
+    }
+    throw new Error("action 只认 list / read / write / delete");
+  }
+  if (name === "ask_model") {
+    // ── 组 messages：prompt / messages 二选一，system 可另挂 ──
+    let msgs;
+    if (Array.isArray(a.messages) && a.messages.length) {
+      msgs = a.messages.map((m) => ({ role: String(m?.role ?? "user"), content: String(m?.content ?? "") }));
+    } else if (a.prompt) {
+      msgs = [{ role: "user", content: String(a.prompt) }];
+    } else {
+      throw new Error("要给我 prompt（一句话）或者 messages（完整对话数组），两个都没有就没法问。");
+    }
+    if (a.system) msgs = [{ role: "system", content: String(a.system) }, ...msgs];
+
+    // 路线白名单：只认网关认识的这四条，别让模型自己编一个名字
+    // （网关对不认识的名字会**悄悄走付费兜底**，那不是学生想要的）
+    // ⚠️ pool-free 也要放进来：它是"纯免费"那条（只含 free、连付费候选都没有）。
+    //    和 pool 的区别：pool 是免费优先但**候选里本来就没有付费**（freeOnlyRoutes 会把付费摘掉），
+    //    两者现在行为一致；留着 pool-free 是为了将来万一放宽 pool 时，"纯免费"这个选项还在。
+    const ROUTES = ["pool", "pool-free", "pool-paid", "pool-paid-think", "pool-test"];
+    // 「点名某一条通道」（2026-10-04 他要求）：model 写 `ch:<通道id>`，例如 ch:modelscope / ch:zhipu。
+    // 为什么放行：免费池里好几家（魔搭/智谱/OpenRouter）质量和速度差很多，
+    //   学生想"就用魔搭试一次"时现在只能靠路由顺序碰运气 —— 点名才可控。
+    // ⚠️ 只放 `ch:` 前缀的 ASCII id（[A-Za-z0-9_-]），别的字符一律不认，
+    //    免得有人往里塞路径/命令；具体存不存在由**网关**校验（它才认识自己有哪些通道）。
+    const NAMED = /^ch:[A-Za-z0-9_-]{1,40}$/;
+    const model = ROUTES.includes(a.model) ? a.model
+      : (NAMED.test(String(a.model ?? "")) ? String(a.model) : "pool");
+    const body = { model, messages: msgs, max_tokens: Number(a.maxTokens) > 0 ? Number(a.maxTokens) : 2048 };
+    if (typeof a.temperature === "number") body.temperature = a.temperature;
+
+    // 花谁的额度：只认 self / platform（别的值服务端会忽略并记回本人）
+    const billTo = a.billTo === "platform" ? "platform" : "self";
+    const { json, headers } = await llm("/v1/chat/completions", { method: "POST", body, billTo });
+    const ch = headers.get("x-pool-channel") ?? "?";
+    const fell = headers.get("x-pool-fallback");
+    const usedModel = json?.model ?? body.model;
+
+    // 正文可能为空（思考型模型把额度烧在思考上很常见）——那**不是成功**，要说清楚
+    const content = String(json?.choices?.[0]?.message?.content ?? "").trim();
+    const reasoning = String(json?.choices?.[0]?.message?.reasoning_content ?? "").trim();
+    if (!content) {
+      throw new Error("模型这次只回了空正文（上游 " + ch + "）。" +
+        (reasoning ? "它把额度烧在思考上了（思考 " + reasoning.length + " 字）—— 把 maxTokens 调大再试。" :
+          "把 maxTokens 调大、或者 model 换成 pool-paid 再试。"));
+    }
+
+    const u = json?.usage ?? {};
+    const lines = [
+      content,
+      "",
+      "──",
+      "路线 " + model + "　实际通道 " + ch + "　模型 " + usedModel,
+      // 花的是谁的额度 —— 学生问"怎么我的额度少了"时，这一行就是答案
+      // ⚠️ 这里比的必须是**网关回的台账账号名**（"__platform__"），不是请求参数名（"platform"）。
+      //    2026-10-04 自测抓到的自己的 bug：比错了值 → 平台买单也显示成"你自己的账号"，
+      //    正好把这一行要回答的问题答反。
+      "额度记在：" + (headers.get("x-pool-billed-to") === "__platform__" ? "平台（没占你的）" : "你自己的账号"),
+    ];
+    if (fell) lines.push("⚠️ 前面几家没成，实际是从 " + fell + " 换过来的");
+    if (u.prompt_tokens !== undefined) {
+      lines.push("本次用量：输入 " + (u.prompt_tokens ?? 0) + " · 输出 " + (u.completion_tokens ?? 0) + " token");
+    }
+    return lines.join("\n");
   }
   throw new Error("没有这个工具：" + name);
 }

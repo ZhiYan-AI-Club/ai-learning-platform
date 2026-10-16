@@ -33,7 +33,7 @@ import { serveGitHttp, handleGitApi } from "./git-host.mjs";
 import { handleNotifyApi, pushNotify, listNotify, markReadByData } from "./notify.mjs";
 import { channelsFor, resolveChannel, messages, send, remove, lastAt } from "./chat.mjs";
 import { loadRepos } from "./git-host.mjs";
-import { issueToken, revokeToken, userFromToken } from "./platform-token.mjs";
+import { issueToken, revokeToken, userFromToken, ensureToken } from "./platform-token.mjs";
 // 工作台 AI 的钥匙永远是"学生本人"，不是管理员 —— 见模块开头
 import { scopeToStudent } from "./token-scope.mjs";
 import { startWsCompress } from "./ws-compress.mjs";
@@ -294,6 +294,47 @@ function poolBaseURL(username) {
 /** 这台实例的平台钥匙（网关用它认人，和 /api 是同一把）*/
 function platformKeyOf(username) {
   try { return fs.readFileSync(path.join(instancePaths(username).dshHome, "platform.token"), "utf8").trim(); } catch { return ""; }
+}
+
+/**
+ * 平台替**广场作品**调一次模型（作品的 `need` 里有 "ai" 时，见 community.mjs 的 projAsk 桥）。
+ *
+ * 两条边界，改之前先读：
+ *   · 身份 = **打开作品的那个人**（服务端从登录态认出来，作品改不了）；
+ *     钥匙只在这一层用，**绝不下发到页面** —— 页面里只有平台注入的空壳 问AI()。
+ *   · 账记到**平台**头上（`X-Pool-Bill-To: platform`）—— 这才是"用平台额度、学生不用自己的 key"。
+ *     网关只认 self / platform 两个值（见 llm-gateway.mjs 的 resolveBillTo），伪造账号名会被记回自己。
+ * 走**本机**网关口（127.0.0.1）：容器里那个 host.docker.internal 是给容器里的 AI 用的。
+ */
+async function askPlatformAi(me, p = {}) {
+  const key = (() => { try { const f = ensureToken(ROOT, me.username, instancePaths(me.username).dshHome);
+    return f ? fs.readFileSync(f, "utf8").trim() : ""; } catch { return ""; } })();
+  if (!key) throw new Error("平台模型钥匙还没准备好，稍后再试");
+  const clip = (s, n) => String(s == null ? "" : s).slice(0, n);
+  const msgs = Array.isArray(p.messages)
+    ? p.messages.filter((m) => m && m.content != null).slice(0, 40)
+        .map((m) => ({ role: ["system", "assistant", "user"].includes(m.role) ? m.role : "user", content: clip(m.content, 20000) }))
+    : (p.prompt != null ? [{ role: "user", content: clip(p.prompt, 20000) }] : []);
+  if (p.system) msgs.unshift({ role: "system", content: clip(p.system, 8000) });
+  if (!msgs.length) throw new Error("要给我 prompt 或者 messages");
+  const body = { model: p.model ? clip(p.model, 60) : "pool", messages: msgs,
+    max_tokens: Number(p.maxTokens) > 0 ? Math.min(Number(p.maxTokens), 8192) : 2048 };
+  if (typeof p.temperature === "number") body.temperature = p.temperature;
+  const r = await fetch("http://127.0.0.1:" + LLM_PORT + "/v1/chat/completions", {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: "Bearer " + key, "x-pool-bill-to": "platform" },
+    body: JSON.stringify(body),
+  });
+  const t = await r.text();
+  let j = {}; try { j = JSON.parse(t); } catch {}
+  if (!r.ok) {
+    const msg = typeof j?.error === "string" ? j.error : (j?.error?.message || ("模型接口返回 " + r.status));
+    throw new Error(msg);
+  }
+  const m = (j.choices && j.choices[0] && j.choices[0].message) || {};
+  const u = j.usage || {};
+  return { 文字: String(m.content || ""), 模型: j.model || body.model,
+    通道: "平台额度", 用量: { 输入: u.prompt_tokens || 0, 输出: u.completion_tokens || 0 } };
 }
 // 公网 IP：dsh 的 /api 信任栅栏需要（旧模式 IP:端口 仍要能访问）
 const PUBLIC_IP = process.env.PLATFORM_PUBLIC_IP ?? "";
@@ -792,6 +833,7 @@ const community = createCommunity({
   workspaceDirOf,
   injectStorageShim,
   safeWorkspacePath,
+  askAi: askPlatformAi,          // 作品调平台 AI（need:["ai"]，走平台额度）
 });
 
 const server = http.createServer(async (req, res) => {

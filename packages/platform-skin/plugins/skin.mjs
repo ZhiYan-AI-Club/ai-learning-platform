@@ -29,11 +29,228 @@ const SCRIPT =
   '})();' +
   '</' + 'script>';
 
+/* ── 手机端（≤720px）：「顶栏 ☰ + 内容满宽 + 左抽屉」（豆包/元宝式，2026-10-05 重做）──
+   为什么重做：上一版只是把「展开的侧栏」变浮层，但 56px 图标栏仍常驻 ——
+   390px 的手机上内容只剩 334px，而且那条裸图标竖条跟平台其它页面（顶栏 ☰）不是一个形态。
+   现在的形态（对标豆包/元宝的手机端）：
+     · 内容满宽（390px），图标栏整个收掉；
+     · 顶部一条磨砂顶栏：左 ☰ 开抽屉，右 ＋ 新建会话（都是借 dsh 原生按钮的 onClick，
+       **不碰它的状态机**——点遮罩关抽屉也还是去点它自己的「收起侧边栏」）；
+     · 点 ☰ 后侧栏以浮层抽屉滑出 + 遮罩压暗。
+   关键实测数据（本机 wbtest 实例，390×844）：
+     · dsh 浮层 _overlayLayer 的 z-index 只有 20 → 顶栏取 z=10：盖得住正文，
+       又**不会挡住 dsh 自己的下拉/弹层**（它们都渲染在 overlayLayer 里）；
+     · frame 的 grid 行高是写死的 844px，动它有风险 → 顶栏的位置用
+       **centerCol 的 padding-top** 让出来（centerCol 是 flex+overflow:hidden，
+       border-box 下 padding 直接压缩内容区，输入框仍然贴底）；
+     · 图标栏收成 0 宽但**保留 DOM**（overflow:hidden，不是 display:none）——
+       程序化 .click() 照样能触发里面的原生按钮。
+   选择器：dsh 的类名是 CSS Modules 哈希（pI_x6G_sidebarCol），前缀随版本变，
+   所以只认 localName 后缀 `_sidebarCol` / `_centerCol` / `_frame`，选到后由 JS
+   打上自己的 data-pui-* 属性，CSS 一律只用自己打的属性。
+   ⚠️ 用 `$=`（结尾）而不是 `*=`：实测 `[class*="frame"]`、`[class*="centerCol"]`
+      都可能撞上别的元素，`$=` 各自只命中 1 个。 */
+const MOBILE_CSS = [
+  /* 顶栏本体：磨砂、贴顶；桌面 display:none，只有手机上显示 */
+  "[data-pui-topbar]{",
+  "  position: fixed; top: 0; left: 0; right: 0; z-index: 10;",
+  "  height: var(--pui-wb-topbar-h, 50px);",
+  "  display: none; align-items: center; gap: 2px; padding: 0 8px;",
+  "  background: rgba(11, 15, 23, .82);",
+  "  -webkit-backdrop-filter: blur(18px) saturate(1.4); backdrop-filter: blur(18px) saturate(1.4);",
+  "  border-bottom: 1px solid var(--dsw-alias-border-l1, rgba(255,255,255,.07));",
+  "  color: var(--dsw-alias-label-primary, #e6edf7);",
+  "}",
+  "[data-pui-topbar] button{appearance:none;border:0;background:transparent;color:inherit;",
+  "  width:44px;height:44px;margin:0;padding:0;border-radius:10px;cursor:pointer;",
+  "  display:flex;align-items:center;justify-content:center;font-family:inherit;}",
+  "[data-pui-topbar] button:active{background:var(--dsw-alias-bg-mask-1, rgba(255,255,255,.08));}",
+  "[data-pui-topbar] svg{width:22px;height:22px;display:block;}",
+  "[data-pui-topbar] .pui-tb-spacer{flex:1 1 auto;}",
+
+  "@media (max-width: 720px) {",
+  "  :root { --pui-wb-topbar-h: calc(50px + env(safe-area-inset-top, 0px)); }",
+  /* ① 图标栏收掉：三列变 0/满/0，内容列吃满整行 */
+  "  html[data-pui-m] [data-pui-frame] { grid-template-columns: 0px minmax(0px, 1fr) 0px !important; }",
+  "  html[data-pui-m] [data-pui-center] { grid-column: 2 / 4 !important; box-sizing: border-box !important;",
+  "    padding-top: var(--pui-wb-topbar-h, 50px) !important; }",
+  /* ② 图标栏藏起来（保留 DOM，顶栏按钮借它的 onClick） */
+  "  html[data-pui-m] [data-pui-sidebar] { width: 0 !important; min-width: 0 !important;",
+  "    overflow: hidden !important; opacity: 0 !important; pointer-events: none !important; }",
+  /* ③ 展开时 = 左抽屉（浮层 + 遮罩） */
+  "  html[data-pui-m][data-pui-sb] [data-pui-sidebar] {",
+  "    position: fixed !important; top: 0; right: auto; bottom: 0; left: 0;",
+  "    width: min(85vw, 330px) !important; max-width: 330px; min-width: 0 !important;",
+  "    opacity: 1 !important; pointer-events: auto !important;",
+  "    z-index: 2147483001;",
+  "    border-right: 1px solid var(--dsw-alias-border-l2, rgba(140, 140, 140, .28));",
+  "    box-shadow: 0 18px 48px rgba(0, 0, 0, .45);",
+  "    animation: puiSbIn .18s cubic-bezier(.22, .61, .36, 1);",
+  "  }",
+  "  [data-pui-scrim] {",
+  "    position: fixed; top: 0; right: 0; bottom: 0; left: 0;",
+  "    z-index: 2147483000; background: var(--dsw-alias-bg-mask-2, rgba(8, 12, 20, .5));",
+  "    opacity: 0; pointer-events: none; transition: opacity .18s ease;",
+  "  }",
+  "  html[data-pui-m][data-pui-sb] [data-pui-scrim] { opacity: 1; pointer-events: auto; }",
+  /* ④ 顶栏显示 */
+  "  html[data-pui-m] [data-pui-topbar] { display: flex; }",
+  "  @keyframes puiSbIn { from { transform: translateX(-100%); } to { transform: none; } }",
+  "  @media (prefers-reduced-motion: reduce) {",
+  "    html[data-pui-sb] [data-pui-sidebar] { animation: none; }",
+  "    [data-pui-scrim] { transition: none; }",
+  "  }",
+  "}",
+].join("\n");
+
+/* ── 「别在一个会话里乱切模型」提示（2026-10-04 加）──────────────────────
+   为什么要有它：切模型会让上游的前缀缓存**部分作废**，而学生看不到这个代价。
+   实测（线上 again 的真实会话，切过模型的那两个）：
+     切换那一步的未缓存输入 = 136,200 / 150,014 / 212,962 token（一个会话里三次切换）
+     而同一会话的「正常步」只有 ~230 token —— 差了三个数量级。
+   代价不在「切一次」，而在**每次切都要把当前上下文重新算一遍**：
+   上下文越长越贵，而学生正处在「想让 AI 更聪明所以切到深度思考」的心态里 ——
+   偏偏那时候上下文最长。
+   ⚠️ 它不是「切了会坏」的恐吓：实测切完下一轮就恢复正常命中。所以文案只讲**代价**，
+      不讲「禁止」，也不拦截操作（拦了就成了我们替学生做决定）。
+   位置：贴在工作台底部居中，8 秒后自己淡出；只提示一次（localStorage 记），
+   免得变成一个每次切都跳的骚扰。 */
+const MODEL_SWITCH_CSS = [
+  "[data-pui-switchtip]{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);z-index:2147483002;",
+  "  max-width:min(92vw,520px);padding:11px 15px;border-radius:12px;",
+  "  background:var(--dsw-alias-bg-overlay,rgba(11,15,23,.9));",
+  "  border:1px solid var(--dsw-alias-border-l3,#2e3b52);",
+  "  color:var(--dsw-alias-label-primary,#e6edf7);font-size:13px;line-height:1.5;",
+  "  box-shadow:0 14px 40px rgba(0,0,0,.45);opacity:0;transition:opacity .22s ease;pointer-events:none;}",
+  "[data-pui-switchtip][data-on]{opacity:1;}",
+  "[data-pui-switchtip] b{color:var(--dsw-alias-brand-primary,#4d8dff);font-weight:600;}",
+  "@media (prefers-reduced-motion:reduce){[data-pui-switchtip]{transition:none;}}",
+].join("\n");
+
+// 开合状态由 dsh 管（它改 frame 上的 data-sidebar-collapsed）。这里只做三件事：
+// ① 给自己的节点打标记；② 把「手机」翻成 html[data-pui-m]、「它展开了」翻成
+//    html[data-pui-sb] 给 CSS 用；③ 造顶栏（☰ / ＋），点击时去点 dsh 原生的
+//    「打开侧边栏」「新建会话」按钮 —— 只借它的 onClick，不碰它的状态机。
+const MOBILE_SCRIPT =
+  '<script data-platform-mobile-nav>' +
+  '(function(){' +
+  'var D=document,H=D.documentElement;' +
+  'var MQ=window.matchMedia?window.matchMedia("(max-width: 720px)"):null;' +
+  'var SVG_MENU=\'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>\';' +
+  'var SVG_PLUS=\'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>\';' +
+  'function pick(a,b){var n=D.querySelector(a);return n||(b?D.querySelector(b):null);}' +
+  'function frame(){return pick("[class$=_frame]","[class*=frame]");}' +
+  'function col(){return pick("[class$=_sidebarCol]","[class*=sidebarCol]");}' +
+  'function center(){return pick("[class$=_centerCol]","[class*=centerCol]");}' +
+  'var scrim=null,bar=null;' +
+  'function ensureScrim(){' +
+  'if(scrim&&scrim.isConnected)return scrim;' +
+  'scrim=D.createElement("div");scrim.setAttribute("data-pui-scrim","");' +
+  'scrim.addEventListener("click",collapse);' +
+  'D.body.appendChild(scrim);return scrim;}' +
+  'function railBtn(re){' +
+  'var c=col();if(!c)return null;var bs=c.querySelectorAll("button"),i,a;' +
+  'for(i=0;i<bs.length;i++){a=bs[i].getAttribute("aria-label")||"";' +
+  'if(re.test(a))return bs[i];}return null;}' +
+  'function collapseBtn(){return railBtn(/collapse|close|\\u6536\\u8d77|\\u5173\\u95ed/i);}' +
+  'function collapse(){var b=collapseBtn();if(b)b.click();}' +
+  'function ensureBar(){' +
+  'if(bar&&bar.isConnected)return bar;' +
+  'bar=D.createElement("div");bar.setAttribute("data-pui-topbar","");' +
+  'bar.innerHTML=\'<button type="button" aria-label="打开侧边栏菜单">\'+' +
+  'SVG_MENU+\'</button><span class="pui-tb-spacer"></span>\'+' +
+  '\'<button type="button" aria-label="新建会话">\'+' +
+  'SVG_PLUS+\'</button>\';' +
+  'bar.children[0].addEventListener("click",function(){' +
+  'var b=railBtn(/open sidebar|\\u6253\\u5f00\\u4fa7\\u8fb9\\u680f/i);if(b)b.click();});' +
+  'bar.children[2].addEventListener("click",function(){' +
+  'var b=railBtn(/new session|\\u65b0\\u5efa\\u4f1a\\u8bdd/i);if(b)b.click();});' +
+  'D.body.appendChild(bar);return bar;}' +
+  'function sync(){' +
+  'var f=frame(),c=col();if(!f||!c)return;' +
+  'if(!f.hasAttribute("data-pui-frame"))f.setAttribute("data-pui-frame","");' +
+  'if(!c.hasAttribute("data-pui-sidebar"))c.setAttribute("data-pui-sidebar","");' +
+  'var ce=center();if(ce&&!ce.hasAttribute("data-pui-center"))ce.setAttribute("data-pui-center","");' +
+  'var mobile=(!MQ||MQ.matches);' +
+  'if(mobile){H.setAttribute("data-pui-m","");ensureBar();}' +
+  'else H.removeAttribute("data-pui-m");' +
+  'if(mobile&&!f.hasAttribute("data-sidebar-collapsed")){' +
+  'H.setAttribute("data-pui-sb","");ensureScrim();}' +
+  'else H.removeAttribute("data-pui-sb");}' +
+  'var raf=0;function schedule(){if(raf)return;raf=requestAnimationFrame(function(){raf=0;sync();});}' +
+  'try{new MutationObserver(schedule).observe(D.documentElement,' +
+  '{childList:true,subtree:true,attributes:true,attributeFilter:["style","data-sidebar-collapsed"]});}catch(e){}' +
+  'if(MQ&&MQ.addEventListener)MQ.addEventListener("change",schedule);' +
+  'if(D.readyState!=="loading")sync();else D.addEventListener("DOMContentLoaded",sync);' +
+  '})();' +
+  '</' + 'script>';
+
+
+/* 「切模型要重算缓存」提示的 JS。
+   怎么知道学生切了模型：dsh 的模型菜单是它自己的组件，我们不碰它的状态机，
+   只**观察**它写出来的结果 —— 切换成功后会弹一句（或菜单关闭）。
+   更稳的判据：盯着「触发按钮上的模型名」有没有变。
+   ⚠️ 只在**已经聊过**的会话里提示（有历史才有缓存可丢）；新会话不打扰。 */
+const MODEL_SWITCH_SCRIPT =
+  '<script data-platform-switchtip>' +
+  '(function(){' +
+  'var D=document;' +
+  'var KEY="pui-model-switch-tip";' +
+  'function seen(){try{return localStorage.getItem(KEY)==="1";}catch(e){return false;}}' +
+  'function mark(){try{localStorage.setItem(KEY,"1");}catch(e){}}' +
+  /* 会话里有没有内容：有历史才谈得上"缓存会被重算" */
+  'function hasHistory(){' +
+  'try{' +
+  'var m=D.querySelectorAll("[class$=_message],[class$=_bubble],article");' +
+  'return m.length>3;' +
+  '}catch(e){return false;}}' +
+  'var tip=null,timer=0;' +
+  'function show(){' +
+  'if(seen()||!hasHistory())return;' +
+  'if(!tip){tip=D.createElement("div");tip.setAttribute("data-pui-switchtip","");' +
+  'tip.innerHTML="换模型会让这次对话的<b>上下文重新计算一遍</b>（缓存作废）。" +' +
+  '"对话越长，这一步越费时间、越耗额度。想比较模型，建议<b>开一个新对话</b>再试。";' +
+  'D.body.appendChild(tip);}' +
+  'requestAnimationFrame(function(){tip.setAttribute("data-on","");});' +
+  'mark();' +
+  'clearTimeout(timer);' +
+  'timer=setTimeout(function(){if(tip)tip.removeAttribute("data-on");},8000);}' +
+  /* 怎么认出「学生切了模型」：不碰 dsh 的状态机，只读它**已经渲染出来**的结果。
+     三个候选信号，从稳到弱（dsh 的类名是 CSS Modules 哈希，前缀随版本变，
+     所以一律只认 localName 后缀 —— 和本文件手机端那段同一个规矩）：
+       ① [class$=_trigger] 的 title 属性 —— dsh 把当前模型名写在这里（client.js:593 title=triggerLabel）
+       ② 同上元素的 aria-label（中文是「选择模型，当前 xxx」）—— 改语言就会变，只作补充
+       ③ [class$=_triggerLabel] 的文本
+     ⚠️ 不要用 [aria-label*=模型] 这种：换语言/换文案就失效，而失效是**静默**的
+        （提示再也不出现，没人会发现）。 */
+  'var last=null;' +
+  'function modelName(){' +
+  'var n=D.querySelector("[class$=_trigger]");' +
+  'if(!n){n=D.querySelector("[class$=_triggerLabel]");}' +
+  'if(!n)return null;' +
+  'var t=n.getAttribute("title")||"";' +
+  'var a=n.getAttribute("aria-label")||"";' +
+  'var x=(n.textContent||"").slice(0,60);' +
+  'var s=t+"|"+a+"|"+x;' +
+  'return s.replace(/\\s+/g," ").trim()||null;}' +
+  'function check(){' +
+  'var cur=modelName();' +
+  'if(cur===null)return;' +
+  'if(last!==null&&cur!==last)show();' +
+  'last=cur;}' +
+  'setInterval(check,700);' +
+  '})();' +
+  '</' + 'script>';
+
 export function apply(ctx) {
   ctx.logger?.info?.("platform-skin: loaded (AI 学习平台皮肤)");
   ctx.effect(() => ctx.webServer.tapIndex((html) => {
     if (html.includes("data-platform-skin")) return html;   // 幂等，避免重复注入
     if (!html.includes("</head>")) return html;
-    return html.replace("</head>", STYLE_OPEN + CSS + "</style>" + SCRIPT + "</head>");
-  }), "platform-skin: inject alias tokens");
+    return html.replace("</head>",
+      STYLE_OPEN + CSS + "</style>" +
+      '<style data-platform-mobile-nav>' + MOBILE_CSS + "</style>" +
+      '<style data-platform-switchtip-css>' + MODEL_SWITCH_CSS + "</style>" +
+      SCRIPT + MOBILE_SCRIPT + MODEL_SWITCH_SCRIPT + "</head>");
+  }), "platform-skin: inject alias tokens + mobile drawer + switch tip");
 }

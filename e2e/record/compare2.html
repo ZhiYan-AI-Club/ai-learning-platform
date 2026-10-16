@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>音频样片对比 · 零噪声版</title>
+<style>
+  :root{ --bg:#0a0c11; --card:#151b26; --ink:#e8edf6; --sub:#9bb0cc; --acc:#5b8cff; }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.6 system-ui,"PingFang SC",sans-serif;padding:28px 20px 60px}
+  h1{font-size:20px;margin:0 0 6px}
+  p.lede{color:var(--sub);margin:0 0 22px;max-width:680px}
+  .row{background:var(--card);border:1px solid rgba(255,255,255,.06);border-radius:14px;padding:16px 18px;margin:0 0 14px;max-width:680px}
+  .row b{color:var(--ink)}
+  .tag{display:inline-block;font-size:12px;padding:2px 8px;border-radius:999px;margin-left:8px;vertical-align:middle}
+  .t-noise{background:rgba(255,90,90,.15);color:#ff9a9a}
+  .t-clean{background:rgba(91,140,255,.18);color:#9db8ff}
+  .t-ref{background:rgba(120,220,160,.15);color:#8ee6b0}
+  audio{width:100%;margin-top:10px;display:block}
+  .desc{color:var(--sub);font-size:13px;margin-top:8px}
+</style>
+</head>
+<body>
+  <h1>背景音乐样片对比</h1>
+  <p class="lede">核心问题：「为什么一定要有噪声？」——答案是<strong>不需要</strong>。下面三版对比：参考版（Opus 引擎真跑出来的）、我的第一版（含噪声，你听到的「重噪声+死板」）、零噪声版（这一版新写的）。</p>
+
+  <div class="row">
+    <b>① 参考版 · Opus 5.5 引擎真跑出的样音</b><span class="tag t-ref">无持续噪声·有瞬时鼓点</span>
+    <audio controls src="opus-sample-kinetic.wav"></audio>
+    <div class="desc">opus-video-skills 仓库 kinetic-reel 样例。鼓里的噪声是 20~250ms 瞬时爆发，不铺底，所以听感是「鼓点」而非「嘶声」。</div>
+  </div>
+
+  <div class="row">
+    <b>② 我的第一版 · 含噪声</b><span class="tag t-noise">重噪声·死板</span>
+    <audio controls src="sample-24s.wav"></audio>
+    <div class="desc">用白噪声造军鼓/踩镲 + 混响抹开 → 变成连续嘶声；段落能量线性爬升 → 死板。就是你之前听到的那个。</div>
+  </div>
+
+  <div class="row">
+    <b>③ 零噪声版 · 这一版新写</b><span class="tag t-clean">零噪声·纯音高</span>
+    <audio controls src="sample-24s-nonoise.wav"></audio>
+    <div class="desc">彻底不用噪声：底鼓=正弦掉音高（808 式纯音）、贝斯=锯齿过低通、pad=失谐锯齿、lead=三角拨弦。节奏全由音高乐器建立，混响只喂音高总线，所以不会带出嘶声。</div>
+  </div>
+
+  <p class="lede" style="margin-top:24px">结论：噪声只是我「用代码造鼓」时偷懒的手段，不是音乐必需。去掉后，干净、不嘶、更适合做讲解类背景音乐。下一步可在这一版基础上接侧链压缩（kick 一响音乐让位）和段落能量设计，进一步接近 Opus 的「灵性」。</p>
+</body>
+</html>

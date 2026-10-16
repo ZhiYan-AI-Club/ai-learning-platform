@@ -4,7 +4,7 @@
  * 设计见 doc/社群功能-方案.md。这一层只干服务端的事：
  *   · 发布 = 把工作区里的一个项目（文件夹或单个文件）**复制一份快照**到 data/community/projects/<id>/v<N>/
  *   · 更新**由作者决定**：每推一版留一份，保留最近 MAX_VERSIONS 版；回滚 = 又推一版（历史不丢）
- *   · 点赞 / 留言 / 浏览按项目 id 存；存档按 <id>/<账号>.json（≤64KB）与 shared.json
+ *   · 点赞 / 留言 / 浏览按项目 id 存；存档按 <id>/<账号>.json（≤1MB）与 shared.json
  *   · /p/<id> 是"壳"（沙箱 iframe + 存档桥）；/p/<id>/<文件> 是快照文件（挡穿越 + CSP 双保险）
  *
  * 为什么快照而不是引用工作区：工作区是作者的草稿，随时在改；广场上给人看的那份必须冻住。
@@ -12,15 +12,60 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+// 有人给作品留言 → 通知作者（2026-10-10 加）。
+// 为什么：广场早就有留言和点赞了，但**作者不知道** —— 别人留言了，作者不主动回来就永远看不到。
+// 这是"平台留不住人"最直接的一条：互动发生了却不通知，等于没有互动。
+import { pushNotify } from "./notify.mjs";
+import { loadUsers } from "./auth.mjs";
 
-export const MAX_FILE_BYTES = 2 * 1024 * 1024;      // 单个文件 ≤ 2MB
-export const MAX_TOTAL_BYTES = 4 * 1024 * 1024;     // 一个项目快照 ≤ 4MB
+export const MAX_FILE_BYTES = 20 * 1024 * 1024;     // 单个文件 ≤ 20MB
+export const MAX_TOTAL_BYTES = 20 * 1024 * 1024;    // 一个静态项目快照 ≤ 20MB（代码体量上限，2026-10-11 从 4MB 提到 20MB）
 export const MAX_FILES = 150;                        // 文件数上限
 export const MAX_VERSIONS = 10;                      // 保留最近 10 版
-export const MAX_SAVE_BYTES = 64 * 1024;             // 单份存档 ≤ 64KB
+export const MAX_SAVE_BYTES = 1024 * 1024;           // 单份存档 ≤ 1MB（2026-10-12 从 64KB 提；不设 512MB：请求体全量读进内存 + 每次读都 JSON.parse，会 OOM，大容量走 v2 项目存储）
 export const MAX_NOTE_BYTES = 200 * 1024;            // 笔记正文上限
 export const MAX_BODY_BYTES = 512 * 1024;            // 请求体上限
 export const MAX_TITLE = 40, MAX_DESC = 90, MAX_COMMENT = 500;
+
+// ── 项目存储（v2，2026-10-11）───────────────────────────────────────────────
+// 为什么单开一段：广场项目以前只能"发一份快照 + 存一份小存档（1MB）"。
+// v2 让项目能长期攒东西（AI 的跨会话记忆、上传的素材、服务型项目的 SQLite），
+// 这些都落在**服务器磁盘**上，所以必须一开始就有账本和配额。
+// 口径（2026-10-11 定，用户拍的）：**按账号算总账**（同一个人的所有项目合起来），
+// 申请要**提交管理员审核**，批的是"这个账号的总额度"；配额内 AI 自由读写，不逐次批。
+// 平台硬上限 2026-10-12 从 200MB 提到 512MB（应「存档/存储 512MB」诉求）。
+export const DEFAULT_STORAGE_BYTES = 20 * 1024 * 1024;   // 每个账号白送 20MB
+export const MAX_STORAGE_BYTES = 512 * 1024 * 1024;      // 单人硬上限 512MB（快照 + 存档 + 存储）
+export const MAX_MEMORY_FILE_BYTES = 256 * 1024;         // 单个存储文件 ≤ 256KB（文本/小素材）
+export const MAX_STORAGE_REQ_BYTES = 512 * 1024 * 1024;  // 单条申请不能超过硬上限
+export const MAX_MEMORY_MB = 1024;                       // 动态项目运行内存硬上限：单人 1GB
+// ── 访客上传（v2，2026-10-11）────────────────────────────────────────────
+// 项目在 project.json 的 need 里写 "upload" 才能收文件；传上来的东西算**作者**的磁盘额度。
+export const MAX_UPLOAD_BYTES = 4 * 1024 * 1024;         // 单次上传 ≤ 4MB
+export const MAX_UPLOADS = 50;                           // 一个项目最多收 50 个文件
+/** 只收这些扩展名 —— **故意不收 html/svg**（同源发出去等于给学生一个 XSS 入口）*/
+export const UPLOAD_EXT = new Set(["png", "jpg", "jpeg", "gif", "webp", "avif", "bmp", "ico",
+  "mp4", "webm", "mov", "mp3", "wav", "ogg", "pdf", "txt", "md", "csv", "json", "zip"]);
+
+// ── 作品读「打开它的人」的工作区（v2，2026-10-11）──────────────────────────
+// 访客自己决定把工作区里的哪个**文件夹**开放给这个作品；平台在中间代理读。
+// **只在内存里、不落盘**：作品开着时靠心跳续期，关掉后很快作废 —— 即"每次用完都要重新授权"。
+export const MAX_WF_BYTES = 4 * 1024 * 1024;             // 单次读一个文件 ≤ 4MB
+export const GRANT_TTL_MS = 90 * 1000;                   // 90 秒没心跳就作废（关掉作品后自然过期）
+
+// ── 项目「说明书」project.json（方案 §4.7）────────────────────────────────
+// 项目要什么能力，只有写它的 AI / 作者知道 —— 让他们在项目文件夹里写一份 project.json，
+// 发布时平台读它。**它是申请，不是授权**：这里只做白名单过滤 + 文件存在性校验，
+// 给不给、给多少还要按配额和审批来（`ai` / `upload` / `service` 这些重能力尤其）。
+export const NEED_WHITELIST = new Set(["save:user", "save:shared", "memory", "upload", "ai", "service",
+  "camera", "mic", "geo", "notify", "fullscreen", "clipboard", "realtime", "device"]);
+export const MAX_TAGS = 6, MAX_TAG_LEN = 12;
+
+// ── 「AI 能力」试点开关（2026-10-11）──────────────────────────────────────
+// 广场作品的 `问AI()` 走**平台额度**（平台买单），所以先只对**管理员账号**开：
+// 花费、并发、被滥用三条都得先盯一轮，确认了再放开。
+// 放开时：把这个判断收掉（或改成"所有账号"），其余代码一个字不用动。
+export const AI_PILOT_ADMINS_ONLY = true;
 
 const IMAGE_EXT = new Set(["png", "jpg", "jpeg", "gif", "webp", "svg", "avif", "bmp", "ico"]);
 const VIDEO_EXT = new Set(["mp4", "webm", "mov", "m4v"]);
@@ -50,7 +95,36 @@ function readBody(req, limit = MAX_BODY_BYTES) {
   });
 }
 
+/** 读**二进制**请求体（访客上传用；readBody 会把字节当 utf8 解坏）*/
+function readRawBody(req, limit) {
+  return new Promise((resolve) => {
+    let size = 0; const chunks = [];
+    req.on("data", (c) => {
+      size += c.length;
+      if (size > limit) { resolve({ tooBig: true, buf: Buffer.alloc(0) }); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on("end", () => resolve({ tooBig: false, buf: Buffer.concat(chunks) }));
+    req.on("error", () => resolve({ tooBig: false, buf: Buffer.alloc(0) }));
+  });
+}
+
+/**
+ * 上传文件名：只留一个安全的基名 + 认白名单里的扩展名。
+ * **不收 html/svg** —— 上传的文件是同源发出去的，允许它们等于给平台开 XSS 口子。
+ */
+function safeUploadName(name) {
+  const base = path.basename(String(name ?? "file")).replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_").replace(/^\.+/, "").slice(0, 80);
+  const ext = path.extname(base).slice(1).toLowerCase();
+  if (!UPLOAD_EXT.has(ext)) return null;
+  return base || null;
+}
+
 const clampText = (s, n) => String(s ?? "").replace(/[\u0000-\u0008\u000b-\u001f]/g, "").trim().slice(0, n);
+
+/** 给人看的字节数（只用在小提示里，不参与计算）*/
+const fmtBytes = (n) => n >= 1024 * 1024 ? (n / 1024 / 1024).toFixed(1) + "MB"
+  : n >= 1024 ? Math.round(n / 1024) + "KB" : n + "B";
 
 /** 路径钉在一个根目录里：越界、隐藏文件、软链接外逃一律拒绝 */
 function pinInside(base, rel) {
@@ -98,21 +172,26 @@ export function pickCover(names) {
   return null;
 }
 
-export function createCommunity({ root, workspaceDirOf, injectStorageShim, safeWorkspacePath }) {
+export function createCommunity({ root, workspaceDirOf, injectStorageShim, safeWorkspacePath, askAi }) {
   // 数据目录：默认 data/community，可用环境变量指到别处（测试要隔离，运维也可能要搬盘）
   const DATA = process.env.AI_PLATFORM_COMMUNITY_DIR || path.join(root, "data", "community");
   const PROJECTS = path.join(DATA, "projects");
   const SAVES = path.join(DATA, "saves");
+  const STORAGE = path.join(DATA, "storage");            // v2：项目长期存储（每个项目一个目录）
+  const UPLOADS = path.join(DATA, "uploads");            // v2：访客上传（每个项目一个目录）
   const DB_FILE = path.join(DATA, "db.json");
-  for (const d of [DATA, PROJECTS, SAVES]) fs.mkdirSync(d, { recursive: true });
+  for (const d of [DATA, PROJECTS, SAVES, STORAGE, UPLOADS]) fs.mkdirSync(d, { recursive: true });
 
   // ── 数据 ────────────────────────────────────────────────────────────────
   function loadDb() {
     try {
       const db = JSON.parse(fs.readFileSync(DB_FILE, "utf8"));
       return { seq: db.seq ?? 0, projects: Array.isArray(db.projects) ? db.projects : [],
-               comments: Array.isArray(db.comments) ? db.comments : [] };
-    } catch { return { seq: 0, projects: [], comments: [] }; }
+               comments: Array.isArray(db.comments) ? db.comments : [],
+               // v2 存储：管理员批过的额度（绝对值，按账号）+ 申请单
+               storageGrants: db.storageGrants && typeof db.storageGrants === "object" ? db.storageGrants : {},
+               storageReqs: Array.isArray(db.storageReqs) ? db.storageReqs : [] };
+    } catch { return { seq: 0, projects: [], comments: [], storageGrants: {}, storageReqs: [] }; }
   }
   let db = loadDb();
   function saveDb() {
@@ -123,6 +202,8 @@ export function createCommunity({ root, workspaceDirOf, injectStorageShim, safeW
   const versionDir = (id, v) => path.join(PROJECTS, id, "v" + v);
   const projectOf = (id) => db.projects.find((p) => p.id === id) ?? null;
   const isAdmin = (me) => me?.role === "admin";
+  // 能不能看到这个项目：公开的都行；下架的 / 私人的只有作者和管理员能看（两处都走它，别再各写一遍）
+  const canSee = (me, p) => (!p.hidden && !p.private) || isAdmin(me) || p.author === me?.username;
 
   // ── 快照 ────────────────────────────────────────────────────────────────
   /** 把 src（文件或文件夹）复制成 dest；返回 {files, bytes, entry, type, cover} */
@@ -143,17 +224,17 @@ export function createCommunity({ root, workspaceDirOf, injectStorageShim, safeW
           continue;
         }
         if (!st.isFile()) continue;
-        if (st.size > MAX_FILE_BYTES) throw new Error("`" + name + "` 太大了（单个文件上限 2MB）");
+        if (st.size > MAX_FILE_BYTES) throw new Error("`" + name + "` 太大了（单个文件上限 20MB）");
         if (++count > MAX_FILES) throw new Error("文件太多了（上限 " + MAX_FILES + " 个）");
         bytes += st.size;
-        if (bytes > MAX_TOTAL_BYTES) throw new Error("整个项目太大了（上限 4MB）");
+        if (bytes > MAX_TOTAL_BYTES) throw new Error("整个项目太大了（静态项目上限 20MB）");
         fs.copyFileSync(full, path.join(to, name));
         if (depth === 0) top.push(name);
       }
     };
     const st = fs.statSync(src);
     if (st.isFile()) {
-      if (st.size > MAX_FILE_BYTES) throw new Error("文件太大了（单个文件上限 2MB）");
+      if (st.size > MAX_FILE_BYTES) throw new Error("文件太大了（单个文件上限 20MB）");
       const base = path.basename(src);
       fs.copyFileSync(src, path.join(dest, base));
       bytes = st.size; count = 1; top.push(base);
@@ -162,7 +243,8 @@ export function createCommunity({ root, workspaceDirOf, injectStorageShim, safeW
     }
     if (!count) throw new Error("这个项目里没有能发布的内容");
     const entry = pickEntry(top);
-    return { files: count, bytes, entry, type: typeOfEntry(entry), cover: pickCover(top), uses: scanUses(dest) };
+    return { files: count, bytes, entry, type: typeOfEntry(entry), cover: pickCover(top), uses: scanUses(dest),
+      manifest: readManifest(dest) };
   }
 
   /** 复制"一组散文件"（工作区里同名开头的项目）：保留相对路径，一起进快照 */
@@ -174,10 +256,10 @@ export function createCommunity({ root, workspaceDirOf, injectStorageShim, safeW
       const { full, rel } = item;
       let st; try { st = fs.statSync(full); } catch { continue; }
       if (!st.isFile()) continue;
-      if (st.size > MAX_FILE_BYTES) throw new Error("`" + path.basename(full) + "` 太大了（单个文件上限 2MB）");
+      if (st.size > MAX_FILE_BYTES) throw new Error("`" + path.basename(full) + "` 太大了（单个文件上限 20MB）");
       if (++count > MAX_FILES) throw new Error("文件太多了（上限 " + MAX_FILES + " 个）");
       bytes += st.size;
-      if (bytes > MAX_TOTAL_BYTES) throw new Error("整个项目太大了（上限 4MB）");
+      if (bytes > MAX_TOTAL_BYTES) throw new Error("整个项目太大了（静态项目上限 20MB）");
       const out = path.join(dest, rel);
       fs.mkdirSync(path.dirname(out), { recursive: true });
       fs.copyFileSync(full, out);
@@ -186,7 +268,8 @@ export function createCommunity({ root, workspaceDirOf, injectStorageShim, safeW
     if (!count) throw new Error("这些文件都不在");
     const names = [...top];
     const entry = names.find((n) => /(^|\/)index\.html?$/i.test(n)) ?? pickEntry(names);
-    return { files: count, bytes, entry, type: typeOfEntry(entry), cover: pickCover(names), uses: scanUses(dest) };
+    return { files: count, bytes, entry, type: typeOfEntry(entry), cover: pickCover(names), uses: scanUses(dest),
+      manifest: readManifest(dest) };
   }
 
   /**
@@ -215,6 +298,29 @@ export function createCommunity({ root, workspaceDirOf, injectStorageShim, safeW
     return uses;
   }
 
+  /**
+   * 读项目里的说明书 project.json（方案 §4.7）。
+   * 只认白名单里的能力；`need` 乱填**不报错、直接丢掉** —— 说明书是申请，不是授权。
+   * 解析不了就返回 null：**没有说明书 = 按最小能力给**，不是发布失败（它是加分项，不是门槛）。
+   */
+  function readManifest(dir) {
+    let j; try { j = JSON.parse(fs.readFileSync(path.join(dir, "project.json"), "utf8")); } catch { return null; }
+    if (!j || typeof j !== "object" || Array.isArray(j)) return null;
+    const need = Array.isArray(j.need)
+      ? [...new Set(j.need.map((x) => String(x)).filter((x) => NEED_WHITELIST.has(x)))] : [];
+    const mode = String(j.mode ?? "");                 // 简写：展示 / 记录 / 存档
+    if (mode === "记录" && !need.includes("save:shared")) need.push("save:shared");
+    if (mode === "存档" && !need.includes("save:user")) need.push("save:user");
+    const tags = Array.isArray(j.tags)
+      ? [...new Set(j.tags.map((x) => clampText(x, MAX_TAG_LEN)).filter(Boolean))].slice(0, MAX_TAGS) : [];
+    return {
+      title: clampText(j.title, MAX_TITLE), desc: clampText(j.desc, MAX_DESC),
+      entry: clampText(j.entry, 160), cover: clampText(j.cover, 160),
+      type: ["run", "read", "view"].includes(j.type) ? j.type : undefined,
+      need, tags, notes: clampText(j.notes, 300),
+    };
+  }
+
   /** 落一版：v<N> 目录 + db 里的 history；超上限就删最老的 */
   function pushVersion(p, meta, note, by) {
     const v = p.version + 1;
@@ -230,6 +336,19 @@ export function createCommunity({ root, workspaceDirOf, injectStorageShim, safeW
     p.version = v;
     p.entry = info.entry; p.type = meta.type || info.type; p.cover = info.cover; p.uses = info.uses;
     p.files = info.files; p.bytes = info.bytes;
+    // ── 说明书（§4.7）：有就以它为准，但**文件必须真的在**（写了不存在的入口 = 把项目发坏）──
+    const man = info.manifest;
+    if (man) {
+      const vdir = versionDir(p.id, v);
+      if (man.entry && fs.existsSync(path.join(vdir, man.entry))) {
+        p.entry = man.entry;
+        p.type = meta.type || man.type || typeOfEntry(man.entry);
+      } else if (!meta.type && man.type) p.type = man.type;
+      if (man.cover && fs.existsSync(path.join(vdir, man.cover))) p.cover = man.cover;
+      p.need = man.need; p.tags = man.tags; p.notes = man.notes || p.notes || "";
+    } else {
+      p.need = p.need ?? []; p.tags = p.tags ?? [];
+    }
     p.updatedAt = Date.now();
     p.history = [{ v, at: p.updatedAt, files: info.files, bytes: info.bytes, note: clampText(note, 60) || "更新", by }, ...(p.history ?? [])];
     // 清掉超出上限的老版本（磁盘不会自动回收，得看得见、管得住）
@@ -247,7 +366,7 @@ export function createCommunity({ root, workspaceDirOf, injectStorageShim, safeW
   }
   function writeSave(id, who, data) {
     const text = JSON.stringify(data ?? {});
-    if (Buffer.byteLength(text) > MAX_SAVE_BYTES) throw new Error("存档太大了（上限 64KB）");
+    if (Buffer.byteLength(text) > MAX_SAVE_BYTES) throw new Error("存档太大了（上限 " + fmtBytes(MAX_SAVE_BYTES) + "）");
     const f = saveFile(id, who);
     fs.mkdirSync(path.dirname(f), { recursive: true });
     fs.writeFileSync(f, text);
@@ -263,6 +382,118 @@ export function createCommunity({ root, workspaceDirOf, injectStorageShim, safeW
       total += n; each.push({ id, bytes: n });
     }
     return { total, each };
+  }
+
+  /** 管理员账号（申请单要通知他们，不然没人知道有活干了）*/
+  const USERS_FILE = path.join(root, "data", "platform", "users.json");
+  function adminNames() {
+    try { return loadUsers(USERS_FILE).users.filter((u) => u.role === "admin").map((u) => u.username); }
+    catch { return []; }
+  }
+
+  // ── 项目存储（v2）：账本 ────────────────────────────────────────────────
+  const storageDir = (id) => path.join(STORAGE, id);
+  const uploadsDir = (id) => path.join(UPLOADS, id);
+
+  /** 一个目录的字节数（递归；读不到的当 0，不让一次权限问题把账算崩）*/
+  function dirBytes(dir) {
+    let n = 0;
+    const walk = (d) => {
+      for (const name of fs.existsSync(d) ? fs.readdirSync(d) : []) {
+        const f = path.join(d, name);
+        let st; try { st = fs.statSync(f); } catch { continue; }
+        if (st.isDirectory()) walk(f); else n += st.size;
+      }
+    };
+    walk(dir);
+    return n;
+  }
+
+  /**
+   * 一个账号的占用：**自己所有项目**的 全部版本快照 + 存档 + 项目存储 + 访客上传。
+   * 口径和文档 §2 的「每人总占用 ≤ 200MB（含版本历史）」是同一条 —— 四样合起来算一笔账。
+   * 注意是"按账号总账"（用户 2026-10-11 拍的），不是按项目分。
+   */
+  function usageOf(username) {
+    const out = { snapshot: 0, saves: 0, storage: 0, uploads: 0 };
+    for (const p of db.projects) {
+      if (p.author !== username) continue;
+      out.snapshot += dirBytes(path.join(PROJECTS, p.id));
+      out.saves += dirBytes(path.join(SAVES, p.id));
+      out.storage += dirBytes(storageDir(p.id));
+      out.uploads += dirBytes(uploadsDir(p.id));
+    }
+    out.total = out.snapshot + out.saves + out.storage + out.uploads;
+    return out;
+  }
+
+  /**
+   * 管理员批过的额度。两种形态都要认（老数据是数字 = 磁盘字节；新数据是
+   * `{ bytes, memoryMB }`）—— **静态项目给 20MB 代码体量、动态项目申请运行内存**，
+   * 磁盘和内存是两笔账（见 §4.12）。
+   */
+  function grantOf(username) {
+    const g = db.storageGrants?.[username];
+    if (typeof g === "number" && g > 0) return { bytes: g, memoryMB: 0 };
+    if (g && typeof g === "object") return { bytes: Number(g.bytes) || 0, memoryMB: Number(g.memoryMB) || 0 };
+    return { bytes: 0, memoryMB: 0 };
+  }
+
+  /** 当前生效的**磁盘**额度：管理员批过的绝对值优先；没批过 = 白送的默认值 */
+  function quotaOf(username) {
+    const b = grantOf(username).bytes;
+    return b > 0 ? Math.min(b, MAX_STORAGE_BYTES) : DEFAULT_STORAGE_BYTES;
+  }
+
+  /** 当前生效的**运行内存**额度（MB）：没批过 = 0（静态项目不需要它） */
+  function memQuotaOf(username) {
+    return Math.min(grantOf(username).memoryMB, MAX_MEMORY_MB);
+  }
+
+  /**
+   * 按 id 或标题找项目 —— 工作台里的 AI 常常只知道标题，不知道 p-xxxx。
+   * 标题只在**同一个账号内唯一**时才认（重名不猜，免得把记忆写到别人的项目里）。
+   */
+  function projectForStorage({ id, title }, me) {
+    if (id) return projectOf(String(id));
+    const t = clampText(title, MAX_TITLE);
+    if (!t) return null;
+    const hits = db.projects.filter((p) => p.author === me.username && p.title === t && !p.hidden);
+    return hits.length === 1 ? hits[0] : null;
+  }
+
+  /** 列项目存储里的文件（相对路径 + 字节 + 修改时间），给 AI 和管理页看 */  function listStorage(id) {
+    const base = storageDir(id);
+    const out = [];
+    const walk = (dir, prefix) => {
+      for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+        const f = path.join(dir, name);
+        let st; try { st = fs.statSync(f); } catch { continue; }
+        if (st.isDirectory()) { walk(f, prefix + name + "/"); continue; }
+        out.push({ path: prefix + name, bytes: st.size, at: st.mtimeMs });
+      }
+    };
+    walk(base, "");
+    return out.sort((a, b) => a.path.localeCompare(b.path));
+  }
+
+  // ── 访客授权：作品读「打开它的人」自己的工作区（v2，2026-10-11）──────────
+  // 谁能读什么，**由访客当场决定**：他选一个文件夹开放给这个作品，平台才代理读那几个文件。
+  // 作品本身碰不到任何人的工作区；服务端只放行「这个人 + 这个作品 + 这个文件夹、只在授权期内」。
+  // **只存内存、绝不落盘**：这是"一次一授权"，不是长期共享。关掉作品 → 心跳停 → 很快过期。
+  const grants = new Map();                     // key: 账号|作品id → { ws, path, dir, at }
+  const grantKey = (user, id) => user + "|" + id;
+  function wsGrantOf(user, id) {
+    const g = grants.get(grantKey(user, id));
+    if (!g) return null;
+    if (Date.now() - g.at > GRANT_TTL_MS) { grants.delete(grantKey(user, id)); return null; }
+    return g;
+  }
+  /** 心跳续期（作品开着时由壳页面定时打）—— 返回还在不在 */
+  function touchGrant(user, id) {
+    const g = wsGrantOf(user, id);
+    if (g) g.at = Date.now();
+    return g;
   }
 
 
@@ -353,14 +584,15 @@ export function createCommunity({ root, workspaceDirOf, injectStorageShim, safeW
   const coverUrl = (p) => (p.cover ? "/p/" + p.id + "/" + encodeURI(p.cover) : null);
   function cardOf(p) {
     return { id: p.id, title: p.title, desc: p.desc, type: p.type, author: p.author, uses: p.uses ?? null,
+             need: p.need ?? [], tags: p.tags ?? [], notes: p.notes ?? "",
              authorName: p.authorName ?? p.author, cover: coverUrl(p), version: p.version,
              publishedAt: p.publishedAt, updatedAt: p.updatedAt, views: p.views, likes: p.likes.length,
              comments: db.comments.filter((c) => c.project === p.id && !c.hidden).length,
              imports: (p.imports ?? []).length,          // 被带走几次（次数公开）
-             files: p.files, bytes: p.bytes, hidden: !!p.hidden };
+             files: p.files, bytes: p.bytes, hidden: !!p.hidden, private: !!p.private };
   }
   function visible(me) {
-    return db.projects.filter((p) => !p.hidden || isAdmin(me) || p.author === me?.username);
+    return db.projects.filter((p) => canSee(me, p));
   }
 
   // ── 壳页面：/p/<id> ─────────────────────────────────────────────────────
@@ -370,6 +602,7 @@ export function createCommunity({ root, workspaceDirOf, injectStorageShim, safeW
     const entryUrl = fileUrl(p.entry);
     const save = readSave(p.id, me.username);
     const isAuthor = p.author === me.username;
+    const wsOn = (p.need ?? []).includes("workspace");   // 作品申请了「读访客工作区」才开这套桥
     let stage;
     if (p.type === "read" && MD_EXT.has(path.extname(p.entry).slice(1).toLowerCase())) {
       stage = '<div class="reader" id="reader">正在排版…</div>' +
@@ -423,6 +656,16 @@ ${embed ? "" : `<div class="bar">
   <a href="/community.html">← 回广场</a>
 </div>`}
 ${stage}
+<div id="wsPick" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9;align-items:center;justify-content:center">
+  <div style="background:var(--pui-card);color:var(--pui-ink);border-radius:12px;padding:16px;max-width:440px;max-height:72vh;overflow:auto;width:86vw">
+    <div style="font-weight:600;margin-bottom:6px">把这个作品开放到你的哪个文件夹？</div>
+    <div class="cap" id="wsTip" style="margin-bottom:8px"></div>
+    <div id="wsList"></div>
+    <div style="margin-top:12px;text-align:right">
+      <button id="wsCancel" style="font:inherit;padding:6px 12px;border-radius:9px;border:1px solid var(--pui-line-strong);background:transparent;color:inherit;cursor:pointer">取消</button>
+    </div>
+  </div>
+</div>
 <script>
 // ── 存档桥：沙箱里的项目 postMessage 给这层，由平台替它存（见方案 §4.5）──
 window.__SAVE__ = ${JSON.stringify(save)};
@@ -433,6 +676,41 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
     var f = document.getElementById("frame");
     if (!f || e.source !== f.contentWindow) return;      // 只认自己那个 iframe
     var m = e.data || {};
+    // ── 访客上传：项目把文件字节 postMessage 上来，由**这层**（同源、带登录态）替它传 ──
+    if (m.t === "projUpload") {
+      fetch("/api/community/upload?id=" + encodeURIComponent(${JSON.stringify(p.id)}) +
+        "&name=" + encodeURIComponent(String(m.name || "file")), {
+        method: "POST", headers: { "content-type": "application/octet-stream" }, body: m.buf
+      }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+        .then(function (x) {
+          f.contentWindow.postMessage({ t: "projUploadResult", rid: m.rid, ok: x.ok,
+            url: x.j && x.j.url, bytes: x.j && x.j.bytes, error: x.j && x.j.error }, "*");
+        })
+        .catch(function (err) {
+          f.contentWindow.postMessage({ t: "projUploadResult", rid: m.rid, ok: false,
+            error: String((err && err.message) || err) }, "*");
+        });
+      return;
+    }
+    // ── 问AI：作品要平台模型时，由**这层**（同源、带登录态）替它调 ──
+    // 参数（prompt/messages/system/model/maxTokens/temperature）原样转给服务端；
+    // 身份和"记账给谁"都由服务端决定，作品改不了。
+    if (m.t === "projAsk") {
+      fetch("/api/community/ai", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id: ${JSON.stringify(p.id)}, prompt: m.prompt, messages: m.messages,
+          system: m.system, model: m.model, maxTokens: m.maxTokens, temperature: m.temperature })
+      }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+        .then(function (x) {
+          f.contentWindow.postMessage({ t: "projAskResult", rid: m.rid, ok: x.ok,
+            value: x.j && x.j.result, error: x.j && x.j.error }, "*");
+        })
+        .catch(function (err) {
+          f.contentWindow.postMessage({ t: "projAskResult", rid: m.rid, ok: false,
+            error: String((err && err.message) || err) }, "*");
+        });
+      return;
+    }
     if (m.t !== "projSave" || typeof m.k !== "string") return;
     var shared = m.scope === "shared";
     var box = shared ? window.__SHARED__ : window.__SAVE__;
@@ -467,6 +745,67 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
     } catch (e) { alert("没搬成：" + e.message); b.disabled = false; b.textContent = "复制到我的平台"; }
   };
 })();
+// ── 工作区桥：作品要读「打开它的人」的工作区文件时，由这层（同源、带登录态）替它去读 ──
+// 授权由**打开作品的人当场决定**（选一个文件夹）；只存服务端内存，关掉作品后 90 秒作废。
+// 所以作品自己碰不到任何人的工作区 —— 它只能请求，能读到什么由访问者点的那一下决定。
+(function () {
+  var pid = ${JSON.stringify(p.id)}, WSON = ${wsOn ? "true" : "false"};
+  if (!WSON) return;
+  function reply(rid, ok, value, error) {
+    var f = document.getElementById("frame");
+    if (f && f.contentWindow) f.contentWindow.postMessage({ t: "projWsResult", rid: rid, ok: ok, value: value, error: error }, "*");
+  }
+  function closePick() { document.getElementById("wsPick").style.display = "none"; }
+  function pick(rid, tip) {
+    var box = document.getElementById("wsPick"), list = document.getElementById("wsList");
+    document.getElementById("wsTip").textContent = tip || "开放后这个作品就能读你选的那个文件夹（关掉作品就失效，随时可收回）";
+    list.innerHTML = '<div class="cap">读取你的工作区…</div>';
+    box.style.display = "flex";
+    document.getElementById("wsCancel").onclick = function () { closePick(); reply(rid, false, null, "取消了"); };
+    fetch("/api/workspace/files").then(function (r) { return r.json(); }).then(function (j) {
+      var dirs = (j.files || []).filter(function (x) { return x.dir; });
+      if (!dirs.length) { list.innerHTML = '<div class="cap">你的工作区里还没有文件夹。</div>'; return; }
+      list.innerHTML = dirs.map(function (d, i) {
+        return '<button data-i="' + i + '" style="display:block;width:100%;text-align:left;margin:4px 0;font:inherit;padding:8px 10px;border-radius:9px;border:1px solid var(--pui-line-strong);background:transparent;color:inherit;cursor:pointer">' +
+          d.name + (d.wsTitle ? ' <span class="cap">（' + d.wsTitle + "）</span>" : "") + "</button>";
+      }).join("");
+      list.querySelectorAll("button[data-i]").forEach(function (b) {
+        b.onclick = function () {
+          var d = dirs[Number(b.dataset.i)];
+          fetch("/api/community/grant", { method: "POST", headers: { "content-type": "application/json" },
+            body: JSON.stringify({ id: pid, path: d.name, ws: d.ws }) })
+            .then(function (r) { return r.json().then(function (x) { return { ok: r.ok, x: x }; }); })
+            .then(function (o) { closePick(); o.ok ? reply(rid, true, o.x.granted) : reply(rid, false, null, o.x.error); })
+            .catch(function (e) { closePick(); reply(rid, false, null, String(e.message || e)); });
+        };
+      });
+    }).catch(function (e) { list.innerHTML = '<div class="cap">读取失败：' + e.message + "</div>"; });
+  }
+  window.addEventListener("message", function (e) {
+    var f = document.getElementById("frame");
+    if (!f || e.source !== f.contentWindow) return;
+    var m = e.data || {};
+    if (m.t === "projWsPick") return pick(m.rid, m.tip);
+    if (m.t === "projWsState") {
+      return fetch("/api/community/grant?id=" + encodeURIComponent(pid)).then(function (r) { return r.json(); })
+        .then(function (j) { reply(m.rid, true, j.granted); })
+        .catch(function (e2) { reply(m.rid, false, null, String(e2.message || e2)); });
+    }
+    if (m.t === "projWsRevoke") {
+      return fetch("/api/community/grant/revoke", { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id: pid }) }).then(function () { reply(m.rid, true, null); })
+        .catch(function (e2) { reply(m.rid, false, null, String(e2.message || e2)); });
+    }
+    if (m.t === "projWsRead") {
+      return fetch("/api/community/wf?id=" + encodeURIComponent(pid) + "&path=" + encodeURIComponent(String(m.path || "")))
+        .then(function (r) { return r.json().then(function (x) { return { ok: r.ok, x: x }; }); })
+        .then(function (o) { o.ok ? reply(m.rid, true, o.x) : reply(m.rid, false, null, o.x.error); })
+        .catch(function (e2) { reply(m.rid, false, null, String(e2.message || e2)); });
+    }
+  });
+  // 心跳：作品开着就每 30 秒续一次；关掉后没人续，90 秒自动作废（不是"离开页面"立刻失效）
+  setInterval(function () { fetch("/api/community/grant?id=" + encodeURIComponent(pid)).catch(function () {}); }, 30000);
+})();
 <\/script>
 </body></html>`;
   }
@@ -491,7 +830,6 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
       webp: "image/webp", avif: "image/avif", ico: "image/x-icon", bmp: "image/bmp",
       mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime", txt: "text/plain; charset=utf-8",
       woff: "font/woff", woff2: "font/woff2", ttf: "font/ttf", otf: "font/otf" };
-    let body = fs.readFileSync(full);
     // ── 缓存（2026-09-26 夜加，性能优化）──
     // 原来一律 no-store：每次打开作品，图片/字体/JS/CSS 全部重下一遍
     //（学生那个作品有 300KB 的 index.html + 几 MB 立绘，来回改一次就重下一遍）。
@@ -512,48 +850,151 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
       ...(isHtml ? {} : { etag, "last-modified": new Date(st.mtimeMs).toUTCString() }),
       "x-content-type-options": "nosniff",
     };
-    if (ext === "html" || ext === "htm") {
-      // 学生代码常常直接写 localStorage；沙箱里没有，给个内存垫片，并把存档喂进去
-      let html = body.toString("utf8");
-      if (typeof injectStorageShim === "function") html = injectStorageShim(html);
-      html = injectSaveApi(html, p, me);
-      body = Buffer.from(html, "utf8");
-    }
-    if (ext === "html" || ext === "htm" || ext === "svg") {
+    if (isHtml || ext === "svg") {
       head["content-security-policy"] = "sandbox allow-scripts";   // 直接被打开也进不了平台上下文
     }
-    head["content-length"] = body.length;
+    // ── HTML：要按人注入存档/身份，只能整段读进来改写 ──
+    if (isHtml) {
+      // 学生代码常常直接写 localStorage；沙箱里没有，给个内存垫片，并把存档喂进去
+      let html = fs.readFileSync(full).toString("utf8");
+      if (typeof injectStorageShim === "function") html = injectStorageShim(html);
+      html = injectSaveApi(html, p, me);
+      const body = Buffer.from(html, "utf8");
+      head["content-length"] = body.length;
+      res.writeHead(200, head);
+      res.end(body);
+      return true;
+    }
+    // ── 其余文件（图片 / 视频 / 字体 / css / js）：**流式发**，别整个读进 Node 内存 ──
+    // 2026-10-11：静态项目上限提到 20MB 后，一个视频就可能 10MB+；readFileSync × 同时打开的人
+    // 会把 Node 内存顶爆（方案 §4.6 本来就写"大文件别经过 Node 内存"）。
+    head["content-length"] = st.size;
     res.writeHead(200, head);
-    res.end(body);
+    fs.createReadStream(full).on("error", () => { try { res.destroy(); } catch {} }).pipe(res);
+    return true;
+  }
+
+  /**
+   * 发一个访客上传的文件：`/p/<id>/u/<name>`。
+   * 和快照文件分开存（`data/community/uploads/<id>/`）—— 更新版本/回滚**不动**用户传上来的东西。
+   */
+  function serveUpload(req, res, p, rel) {
+    const MIME = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif",
+      webp: "image/webp", avif: "image/avif", bmp: "image/bmp", ico: "image/x-icon",
+      mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime",
+      mp3: "audio/mpeg", wav: "audio/wav", ogg: "audio/ogg",
+      pdf: "application/pdf", txt: "text/plain; charset=utf-8", md: "text/plain; charset=utf-8",
+      csv: "text/csv; charset=utf-8", json: "application/json; charset=utf-8", zip: "application/zip" };
+    const full = pinInside(uploadsDir(p.id), rel);
+    if (!full) return json(res, 400, { error: "路径不合法" });
+    let st; try { st = fs.statSync(full); } catch { return json(res, 404, { error: "文件不存在" }); }
+    if (st.isDirectory()) return json(res, 404, { error: "没有这个文件" });
+    const ext = path.extname(full).slice(1).toLowerCase();
+    res.writeHead(200, {
+      "content-type": MIME[ext] ?? "application/octet-stream",
+      "cache-control": "public, max-age=3600",
+      "x-content-type-options": "nosniff",
+      "content-length": st.size,
+    });
+    fs.createReadStream(full).on("error", () => { try { res.destroy(); } catch {} }).pipe(res);
+    return true;
   }
 
   /** 往学生 HTML 里塞：window.__SAVE__ / __SHARED__ + 三行能用的「存档」 */
   function injectSaveApi(html, p, me) {
     const bag = { save: readSave(p.id, me.username), shared: readSave(p.id, "shared"), id: p.id };
+    // ── 「现在是谁在玩」+「让项目能问平台模型」（2026-10-05 他拍板）────────────
+    // 他原话：「本来项目就应该知道现在在用的人是谁吧？我就说为啥 2048 排行榜没用」。
+    // 说得对：服务端一直知道是谁（下面 readSave 就按 me.username 取），
+    // 只是**从来没告诉过项目** —— 于是 2048 只能把分数存进"自己的一份存档"，
+    // 看得见自己的、看不见别人的，排行榜就做不成。
+    //
+    // ⚠️ 安全模型（这是这套东西的**全部要点**，改动前先读）：
+    //   身份**只由平台注入**，项目**拿不到、也改不了**。它对外是**只读**的：
+    //     · 用 Object.defineProperty 定义成不可写、不可配置、也不可枚举；
+    //     · 想换个人？改 window.当前用户 只会抛错/静默失败，改不动。
+    //   项目**无法**指定"这次记谁的账" —— 它只能"请求平台帮它问一次模型"，
+    //   而**父页面用自己的登录态认人**（见 shell 里那段 message 处理 + /api/community/ai）。
+    //   所以不存在"学生传个别人的名字把账记到同学头上"这条路 —— 比"防参数被改"更彻底：
+    //   身份**根本没到过项目手里**。
+    //
+    // 为什么叫 当前用户 而不是 用户/me：dsh 那边没这个概念，这个名字在学生的项目里不会撞。
+    const who = JSON.stringify({ 名字: me.username, 昵称: me.displayName || me.username });
+    // ── 访客上传：项目在 project.json 的 need 里写了 "upload" 才给这个 API ──
+    // 为什么门控：没申请就给 = "有函数但一用就报错"的半成品，比没有更糟（§4.10 的规矩）。
+    const upTag = (p.need ?? []).includes("upload")
+      ? "(function(){var pend={};window.addEventListener('message',function(e){var m=e.data||{};" +
+        "if(m.t!=='projUploadResult')return;var q=pend[m.rid];if(!q)return;delete pend[m.rid];" +
+        "if(m.ok)q.res({ok:true,网址:m.url,字节:m.bytes});else q.rej(new Error(m.error||'上传失败'));});" +
+        "function 送(file){return new Promise(function(res,rej){if(!file)return rej(new Error('没有文件'));" +
+        "var rid='u'+Date.now()+Math.random().toString(36).slice(2);pend[rid]={res:res,rej:rej};" +
+        "var fr=new FileReader();fr.onload=function(){parent.postMessage({t:'projUpload',rid:rid,name:file.name||'file',buf:fr.result},'*',[fr.result]);};" +
+        "fr.onerror=function(){delete pend[rid];rej(new Error('读不了这个文件'));};fr.readAsArrayBuffer(file);});}" +
+        "function 选(){return new Promise(function(res,rej){var i=document.createElement('input');i.type='file';" +
+        "i.onchange=function(){var f2=i.files&&i.files[0];if(!f2)return rej(new Error('没选文件'));送(f2).then(res,rej);};i.click();});}" +
+        "window.上传={送:送,选:选};})();"
+      : "";
+    // ── 读访客工作区：作品在 project.json 的 need 里写了 "workspace" 才给这个 API ──
+    const wsTag = (p.need ?? []).includes("workspace")
+      ? "(function(){var pend={},seq=0;window.addEventListener('message',function(e){var m=e.data||{};" +
+        "if(m.t!=='projWsResult')return;var q=pend[m.rid];if(!q)return;delete pend[m.rid];" +
+        "if(m.ok)q.res(m.value);else q.rej(new Error(m.error||'失败'));});" +
+        "function ask(t,p){return new Promise(function(res,rej){var rid='w'+(++seq);pend[rid]={res:res,rej:rej};" +
+        "var m={t:t,rid:rid};for(var k in (p||{}))m[k]=p[k];parent.postMessage(m,'*');});}" +
+        "window.工作区={选:function(tip){return ask('projWsPick',{tip:String(tip||'')});}," +
+        "读:function(path){return ask('projWsRead',{path:String(path||'')});}," +
+        "状态:function(){return ask('projWsState',{});}," +
+        "收回:function(){return ask('projWsRevoke',{});}};})();"
+      : "";
+    // ── 调平台 AI：作品在 project.json 的 need 里写了 "ai" 才给这个函数 ──
+    // 作品自己**拿不到、也不需要钥匙**（沙箱里没有登录态）—— 它只把业务参数 postMessage
+    // 给壳页面，由壳页面（同源、带登录态）去调 /api/community/ai；账记在平台头上。
+    // 试点期只对管理员注入，避免"给了函数、一用就 403"的半成品（方案 §4.10）。
+    const aiOn = (p.need ?? []).includes("ai") && (!AI_PILOT_ADMINS_ONLY || isAdmin(me));
+    const aiTag = aiOn
+      ? "(function(){var pend={},seq=0;window.addEventListener('message',function(e){var m=e.data||{};" +
+        "if(m.t!=='projAskResult')return;var q=pend[m.rid];if(!q)return;delete pend[m.rid];" +
+        "if(m.ok)q.res(m.value);else q.rej(new Error(m.error||'AI 调用失败'));});" +
+        "window.问AI=function(参数){return new Promise(function(res,rej){var rid='a'+(++seq);pend[rid]={res:res,rej:rej};" +
+        "var m={t:'projAsk',rid:rid};参数=参数||{};" +
+        "if(参数.prompt!=null)m.prompt=String(参数.prompt);" +
+        "if(参数.messages!=null)m.messages=参数.messages;" +
+        "if(参数.system!=null)m.system=String(参数.system);" +
+        "if(参数.model!=null)m.model=String(参数.model);" +
+        "if(参数.maxTokens!=null)m.maxTokens=Number(参数.maxTokens);" +
+        "if(typeof 参数.temperature==='number')m.temperature=参数.temperature;" +
+        "parent.postMessage(m,'*');});};})();"
+      : "";
     const tag = "<scr" + "ipt>window.__SAVE__=" + JSON.stringify(bag.save) +
       ";window.__SHARED__=" + JSON.stringify(bag.shared) + ";" +
       "window.存档={读:function(k,d){var v=(window.__SAVE__||{})[k];return v===undefined?d:v;}," +
       "写:function(k,v){(window.__SAVE__=window.__SAVE__||{})[k]=v;parent.postMessage({t:'projSave',k:k,v:v},'*');}};" +
       "window.公共={读:function(k,d){var v=(window.__SHARED__||{})[k];return v===undefined?d:v;}," +
       "写:function(k,v){(window.__SHARED__=window.__SHARED__||{})[k]=v;parent.postMessage({t:'projSave',scope:'shared',k:k,v:v},'*');}};" +
+      "(function(){var who=" + who + ";" +
+      "try{Object.defineProperty(window,'当前用户',{value:Object.freeze(who),writable:false,configurable:false,enumerable:true});}" +
+      "catch(e){window.当前用户=who;}" +   // 老浏览器兜底（defineProperty 极少失败，但不留白屏）
+      "})();" + upTag + wsTag + aiTag +
       "<\/scr" + "ipt>";
     if (/<head[^>]*>/i.test(html)) return html.replace(/<head[^>]*>/i, (m) => m + tag);
     return tag + html;
   }
 
-  /** 发布/更新时的来源：要么一个文件夹/文件（path），要么一组散文件（paths） */
+  /** 发布/更新时的来源：要么一个文件夹/文件（path），要么一组散文件（paths）
+   *  2026-10-03：带上 `ws` —— 工作区可以有好几个，发布的对象也得能在别的那个里
+   *  （不给 = 默认工作区，老请求行为不变）。 */
   function pickSources(me, body) {
     if (Array.isArray(body.paths) && body.paths.length) {
       if (body.paths.length > 60) return { error: "文件太多了（上限 60 个）", code: 400 };
       const list = [];
       for (const rel of body.paths) {
-        const full = safeWorkspacePath(me, rel);
+        const full = safeWorkspacePath(me, rel, body.ws);
         if (!full) return { error: "路径不合法：" + rel, code: 400 };
         list.push({ full, rel: String(rel).replace(/\\/g, "/") });
       }
       return { list, src: null };
     }
-    const src = safeWorkspacePath(me, body.path);
+    const src = safeWorkspacePath(me, body.path, body.ws);
     return src ? { src, list: null } : { error: "路径不合法", code: 400 };
   }
 
@@ -568,8 +1009,9 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
       const id = rest.shift();
       const p = id ? projectOf(id) : null;
       if (!p) { res.writeHead(404, { "content-type": "text/html; charset=utf-8" }); res.end("<meta charset=utf-8><p>这个项目不在了。"); return true; }
-      if (p.hidden && !(isAdmin(me) || p.author === me.username)) {
-        res.writeHead(404, { "content-type": "text/html; charset=utf-8" }); res.end("<meta charset=utf-8><p>这个项目被下架了。"); return true;
+      if (!canSee(me, p)) {
+        const why = p.private ? "这是个私人项目，只有作者自己看得到。" : "这个项目被下架了。";
+        res.writeHead(404, { "content-type": "text/html; charset=utf-8" }); res.end("<meta charset=utf-8><p>" + why); return true;
       }
       if (!rest.length) {
         p.views = (p.views ?? 0) + 1; saveDb();               // 打开一次算一次（不做防刷）
@@ -578,6 +1020,7 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
         res.end(shellHtml(req, me, p, embed));
         return true;
       }
+      if (rest[0] === "u") { serveUpload(req, res, p, rest.slice(1).join("/")); return true; }
       serveSnapshotFile(req, res, me, p, rest.join("/"));
       return true;
     }
@@ -592,18 +1035,24 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
     if (action === "list" && req.method === "GET") {
       const sort = url.searchParams.get("sort") === "hot" ? "hot" : "new";
       const type = url.searchParams.get("type") ?? "all";
+      const tag = clampText(url.searchParams.get("tag"), MAX_TAG_LEN);
       let list = visible(me);
       if (["run", "read", "view"].includes(type)) list = list.filter((p) => p.type === type);
+      // 标签云从"可见的全部"里数（不然一筛标签，别的标签就消失了）
+      const tagCount = new Map();
+      for (const p of visible(me)) for (const t of (p.tags ?? [])) tagCount.set(t, (tagCount.get(t) ?? 0) + 1);
+      if (tag) list = list.filter((p) => (p.tags ?? []).includes(tag));
       list = list.slice().sort((a, b) => sort === "hot"
         ? (b.likes.length * 3 + b.views) - (a.likes.length * 3 + a.views)
         : b.updatedAt - a.updatedAt);
-      return done(200, { projects: list.map(cardOf), sort, type, me: me.username, admin: isAdmin(me) });
+      return done(200, { projects: list.map(cardOf), sort, type, tag: tag || "", me: me.username, admin: isAdmin(me),
+        tags: [...tagCount].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count).slice(0, 20) });
     }
 
     // ── 详情 ──
     if (action === "item" && req.method === "GET") {
       const p = projectOf(url.searchParams.get("id") ?? "");
-      if (!p || (p.hidden && !(isAdmin(me) || p.author === me.username))) return done(404, { error: "没有这个项目" });
+      if (!p || !canSee(me, p)) return done(404, { error: "没有这个项目" });
       return done(200, {
         project: { ...cardOf(p), entry: p.entry, history: p.history ?? [], url: "/p/" + p.id },
         likes: p.likes.length, likedByMe: p.likes.includes(me.username),
@@ -648,9 +1097,13 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
       const p = { id, author: me.username, authorName: me.displayName ?? me.username,
         title, desc: clampText(body.desc, MAX_DESC), type: type ?? "run", cover: null, entry: "index.html",
         version: 0, history: [], publishedAt: Date.now(), updatedAt: Date.now(),
-        views: 0, likes: [], hidden: false, kind: "static", files: 0, bytes: 0 };
+        views: 0, likes: [], hidden: false, private: body.private === true, kind: "static", files: 0, bytes: 0 };
       try { pushVersion(p, list ? { sourcePaths: list, type } : { sourcePath: src, type }, "第一版", me.username); }
       catch (e) { fs.rmSync(path.join(PROJECTS, id), { recursive: true, force: true }); return done(400, { error: String(e.message ?? e) }); }
+      // 说明书的 title/desc：**只在人没填时兜底**（人以界面/工具里填的为准）
+      const man = readManifest(versionDir(p.id, p.version));
+      if (!clampText(body.title, MAX_TITLE) && man?.title) p.title = man.title;
+      if (!clampText(body.desc, MAX_DESC) && man?.desc) p.desc = man.desc;
       db.projects.unshift(p); saveDb();
       return done(200, { ok: true, project: { ...cardOf(p), url: "/p/" + p.id } });
     }
@@ -706,6 +1159,8 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
       saveDb();
       fs.rmSync(path.join(PROJECTS, p.id), { recursive: true, force: true });
       fs.rmSync(path.join(SAVES, p.id), { recursive: true, force: true });
+      fs.rmSync(storageDir(p.id), { recursive: true, force: true });   // v2：项目存储跟着一起删
+      fs.rmSync(uploadsDir(p.id), { recursive: true, force: true });   // v2：访客上传也跟着删
       return done(200, { ok: true, removed: p.id });
     }
 
@@ -744,6 +1199,18 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
       const c = { id: "c-" + crypto.randomBytes(4).toString("hex"), project: p.id, author: me.username,
         name: me.displayName ?? me.username, text, at: Date.now(), hidden: false };
       db.comments.push(c); saveDb();
+      // 通知作品作者（**不通知自己** —— 作者在自己作品下留言不该收到自己的通知）。
+      // href 带 #c-<id>，点通知能直接滚到那条留言（community.html 里认这个锚点）。
+      if (p.author && p.author !== me.username) {
+        try {
+          pushNotify(root, p.author, {
+            type: "project-comment",
+            title: (me.displayName ?? me.username) + " 给你的《" + p.title + "》留言了",
+            body: text.slice(0, 120),
+            data: { projectId: p.id, commentId: c.id, href: "/community.html?p=" + encodeURIComponent(p.id) + "#c-" + c.id },
+          });
+        } catch { /* 通知失败不能影响留言本身 */ }
+      }
       return done(200, { ok: true, comment: { ...c, mine: true } });
     }
     if (action === "comment" && req.method === "DELETE") {
@@ -759,8 +1226,8 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
 
     // ── 存档（沙箱里的项目通过壳页面写过来）──
     if (action === "save" && req.method === "POST") {
-      const parsed = await readBody(req);
-      if (parsed.tooBig) return done(413, { error: "存档太大了（上限 64KB）" });
+      const parsed = await readBody(req, MAX_SAVE_BYTES + 64 * 1024);
+      if (parsed.tooBig) return done(413, { error: "存档太大了（上限 " + fmtBytes(MAX_SAVE_BYTES) + "）" });
       let body = {}; try { body = JSON.parse(parsed.text || "{}"); } catch { return done(400, { error: "格式不对" }); }
       const p = projectOf(body.id);
       if (!p) return done(404, { error: "没有这个项目" });
@@ -773,6 +1240,242 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
       try { writeSave(p.id, body.shared ? "shared" : me.username, body.data); }
       catch (e) { return done(413, { error: String(e.message ?? e) }); }
       return done(200, { ok: true });
+    }
+
+    // ── 项目资源申请（v2，2026-10-11）────────────────────────────────────────
+    // 规范见 §4.12：**静态项目自动给 20MB 代码体量**（不用申请）；
+    // **动态项目**（要跑进程）走这张申请单，写清要多少**运行内存**（memoryMB）+ 可选磁盘（bytes）。
+    // 批准 = 管理员批，批的是"这个账号的额度"；配额内不再逐次确认。**私人的项目一样走这里**。
+    if (action === "quota" && req.method === "GET") {
+      const used = usageOf(me.username);
+      const mine = (db.storageReqs ?? []).filter((r) => r.user === me.username);
+      return done(200, {
+        used, quota: quotaOf(me.username), default: DEFAULT_STORAGE_BYTES, max: MAX_STORAGE_BYTES,
+        memoryMB: memQuotaOf(me.username), memoryMax: MAX_MEMORY_MB,
+        staticLimit: MAX_TOTAL_BYTES,
+        pending: mine.filter((r) => r.state === "pending"),
+        history: mine.slice(-10).reverse(),
+      });
+    }
+
+    if (action === "quota/request" && req.method === "POST") {
+      const parsed = await readBody(req, 8 * 1024);
+      if (parsed.tooBig) return done(413, { error: "请求体太大了" });
+      let body = {}; try { body = JSON.parse(parsed.text || "{}"); } catch { return done(400, { error: "格式不对" }); }
+      if ((db.storageReqs ?? []).some((r) => r.user === me.username && r.state === "pending"))
+        return done(409, { error: "你有一条还在审核中，等管理员回了再提" });
+      const memoryMB = Math.max(0, Math.round(Number(body.memoryMB) || 0));
+      const want = Math.max(0, Math.round(Number(body.bytes) || 0));
+      const curMem = memQuotaOf(me.username), curBytes = quotaOf(me.username);
+      if (!memoryMB && !want) return done(400, { error: "写清楚要多少运行内存（memoryMB），或者要多少磁盘（bytes）" });
+      if (memoryMB > MAX_MEMORY_MB) return done(400, { error: "运行内存最多申请到 " + MAX_MEMORY_MB + "MB" });
+      if (want > MAX_STORAGE_REQ_BYTES) return done(400, { error: "磁盘最多申请到 " + fmtBytes(MAX_STORAGE_REQ_BYTES) });
+      if (memoryMB <= curMem && want <= curBytes)
+        return done(400, { error: "申请的要比现在大（内存 " + curMem + "MB / 磁盘 " + fmtBytes(curBytes) + "）" });
+      const r = { id: "q-" + crypto.randomBytes(4).toString("hex"), user: me.username,
+        name: me.displayName ?? me.username, memoryMB, want, at: Date.now(), state: "pending",
+        reason: clampText(body.reason, 200), project: clampText(body.project, 60),
+        decidedBy: null, decidedAt: null, note: "" };
+      db.storageReqs = [...(db.storageReqs ?? []), r].slice(-1000);
+      saveDb();
+      // 通知管理员（他们不常开管理页；失败不影响申请本身）
+      for (const u of adminNames()) {
+        try { pushNotify(root, u, { type: "resource-request", title: (me.displayName ?? me.username) + " 申请项目资源",
+          body: (memoryMB ? "内存 " + memoryMB + "MB" : "") + (want ? (memoryMB ? " · " : "") + "磁盘 " + fmtBytes(want) : "") +
+            (r.reason ? "：" + r.reason : ""), data: { href: "/admin.html#plaza" } }); } catch {}
+      }
+      return done(200, { ok: true, request: r });
+    }
+
+    if (action === "quota/queue" && req.method === "GET") {
+      if (!isAdmin(me)) return done(403, { error: "只有管理员" });
+      const all = db.storageReqs ?? [];
+      return done(200, {
+        pending: all.filter((r) => r.state === "pending")
+          .map((r) => ({ ...r, used: usageOf(r.user), quota: quotaOf(r.user), memoryNow: memQuotaOf(r.user) })),
+        recent: all.filter((r) => r.state !== "pending").slice(-20).reverse(),
+      });
+    }
+
+    if (action === "quota/decide" && req.method === "POST") {
+      if (!isAdmin(me)) return done(403, { error: "只有管理员" });
+      const parsed = await readBody(req, 8 * 1024);
+      if (parsed.tooBig) return done(413, { error: "请求体太大了" });
+      let body = {}; try { body = JSON.parse(parsed.text || "{}"); } catch { return done(400, { error: "格式不对" }); }
+      const r = (db.storageReqs ?? []).find((x) => x.id === body.id && x.state === "pending");
+      if (!r) return done(404, { error: "没有这条待审的申请" });
+      const approve = body.approve !== false;
+      r.state = approve ? "approved" : "denied";
+      r.decidedBy = me.username; r.decidedAt = Date.now(); r.note = clampText(body.note, 200);
+      if (approve) {
+        // 批准 = 把该账号的额度抬到「他申请的」和「现有」里大的那个，但不越过平台硬上限
+        db.storageGrants = db.storageGrants ?? {};
+        db.storageGrants[r.user] = {
+          bytes: Math.min(Math.max(r.want || 0, quotaOf(r.user)), MAX_STORAGE_BYTES),
+          memoryMB: Math.min(Math.max(r.memoryMB || 0, memQuotaOf(r.user)), MAX_MEMORY_MB),
+          at: Date.now(),
+        };
+      }
+      saveDb();
+      try { pushNotify(root, r.user, { type: "resource-decided",
+        title: approve ? "项目资源批了" : "项目资源没批",
+        body: approve ? ("现在可以用 内存 " + memQuotaOf(r.user) + "MB · 磁盘 " + fmtBytes(quotaOf(r.user)))
+                      : (r.note || "可以问问管理员为什么"),
+        data: { href: "/community.html" } }); } catch {}
+      return done(200, { ok: true, state: r.state, quota: quotaOf(r.user), memoryMB: memQuotaOf(r.user) });
+    }
+
+    // 项目存储读写（"代理读文件"）：AI 拿平台钥匙走这里，不直接碰服务器目录。
+    // 没有 path = 列目录；有 path = 读那个文件。**只有作者和管理员**。
+    if (action === "memory" && req.method === "GET") {
+      const p = projectForStorage({ id: url.searchParams.get("id"), title: url.searchParams.get("title") }, me);
+      if (!p) return done(404, { error: "没有这个项目（id 不对，或者标题在你名下不唯一）" });
+      if (p.author !== me.username && !isAdmin(me)) return done(403, { error: "只有作者能看这个项目的存储" });
+      const rel = url.searchParams.get("path");
+      if (!rel) return done(200, { files: listStorage(p.id), used: usageOf(p.author), quota: quotaOf(p.author) });
+      const full = pinInside(storageDir(p.id), rel);
+      if (!full) return done(400, { error: "路径不合法" });
+      try { return done(200, { path: rel, content: fs.readFileSync(full, "utf8") }); }
+      catch { return done(404, { error: "没有这个文件" }); }
+    }
+
+    if (action === "memory" && req.method === "POST") {
+      const parsed = await readBody(req);
+      if (parsed.tooBig) return done(413, { error: "太大了（一次最多 512KB）" });
+      let body = {}; try { body = JSON.parse(parsed.text || "{}"); } catch { return done(400, { error: "格式不对" }); }
+      const p = projectForStorage(body, me);
+      if (!p) return done(404, { error: "没有这个项目（id 不对，或者标题在你名下不唯一）" });
+      if (p.author !== me.username && !isAdmin(me)) return done(403, { error: "只有作者能写这个项目的存储" });
+      const full = pinInside(storageDir(p.id), body.path);
+      if (!full) return done(400, { error: "路径不合法" });
+      if (body.delete) {
+        fs.rmSync(full, { force: true });
+        return done(200, { ok: true, deleted: true, used: usageOf(p.author).total, quota: quotaOf(p.author) });
+      }
+      const text = String(body.content ?? "");
+      const bytes = Buffer.byteLength(text);
+      if (bytes > MAX_MEMORY_FILE_BYTES) return done(413, { error: "单个文件太大（上限 " + fmtBytes(MAX_MEMORY_FILE_BYTES) + "）" });
+      // 配额算在**项目作者**头上（管理员替人写也一样）
+      const used = usageOf(p.author), quota = quotaOf(p.author);
+      let old = 0; try { old = fs.statSync(full).size; } catch {}
+      if (used.total - old + bytes > quota)
+        return done(413, { error: "存储额度不够了（已用 " + fmtBytes(used.total) + " / " + fmtBytes(quota) +
+          "）。让作者提交一条额度申请，等管理员批。", used: used.total, quota });
+      fs.mkdirSync(path.dirname(full), { recursive: true });
+      fs.writeFileSync(full, text);
+      return done(200, { ok: true, path: body.path, bytes, used: used.total - old + bytes, quota });
+    }
+
+    // ── 访客上传（v2，2026-10-11）──────────────────────────────────────────
+    // 项目在 project.json 的 need 里写 "upload" 才能收；**任何登录的人都传得进来**（访客传），
+    // 但占的是**作者**的磁盘额度、只收白名单扩展名（不收 html/svg）。见 §4.12 / §4.10。
+    if (action === "upload" && req.method === "POST") {
+      const p = projectOf(url.searchParams.get("id") ?? "");
+      if (!p) return done(404, { error: "没有这个项目" });
+      if (p.hidden && !(isAdmin(me) || p.author === me.username)) return done(404, { error: "这个项目被下架了" });
+      if (!(p.need ?? []).includes("upload"))
+        return done(403, { error: "这个项目没有申请「上传」能力 —— 在 project.json 的 need 里写 upload 再发一版" });
+      const name = safeUploadName(url.searchParams.get("name"));
+      if (!name) return done(400, { error: "这个文件类型不能传（收图片/音视频/文本/PDF/压缩包）" });
+      const dir = uploadsDir(p.id);
+      const existing = fs.existsSync(dir) ? fs.readdirSync(dir) : [];
+      if (existing.length >= MAX_UPLOADS) return done(400, { error: "这个项目收的文件太多了（上限 " + MAX_UPLOADS + " 个）" });
+      const parsed = await readRawBody(req, MAX_UPLOAD_BYTES);
+      if (parsed.tooBig) return done(413, { error: "文件太大（单次上限 " + fmtBytes(MAX_UPLOAD_BYTES) + "）" });
+      if (!parsed.buf.length) return done(400, { error: "没收到文件内容" });
+      const used = usageOf(p.author), quota = quotaOf(p.author);
+      if (used.total + parsed.buf.length > quota)
+        return done(413, { error: "作者的存储额度不够了（已用 " + fmtBytes(used.total) + " / " + fmtBytes(quota) +
+          "）。等作者申请、管理员批了再传。", used: used.total, quota });
+      const file = crypto.randomBytes(3).toString("hex") + "-" + name;
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(dir, file), parsed.buf);
+      return done(200, { ok: true, name: file, bytes: parsed.buf.length,
+        url: "/p/" + p.id + "/u/" + encodeURIComponent(file), used: used.total + parsed.buf.length, quota });
+    }
+
+    // ── 作品调平台 AI（v2，方案 §4.10）───────────────────────────────────────
+    // 作品（沙箱 iframe）够不到登录态，所以由壳页面把业务参数转上来：
+    //   身份 = **打开作品的那个人**（me，服务端从登录态认，作品改不了）；
+    //   账 = 记到**平台**头上（app.mjs 的 askAi 里带 X-Pool-Bill-To: platform）。
+    // 试点先只对管理员开（平台买单，先看住花费 —— 见 AI_PILOT_ADMINS_ONLY）。
+    if (action === "ai" && req.method === "POST") {
+      if (AI_PILOT_ADMINS_ONLY && !isAdmin(me)) return done(403, { error: "AI 能力还在管理员试点阶段" });
+      const parsed = await readBody(req);
+      if (parsed.tooBig) return done(413, { error: "请求太大了" });
+      let b = {}; try { b = JSON.parse(parsed.text || "{}"); } catch { return done(400, { error: "格式不对" }); }
+      const p = projectOf(String(b.id || ""));
+      if (!p) return done(404, { error: "没有这个项目" });
+      if (!(p.need ?? []).includes("ai"))
+        return done(403, { error: '这个项目没有申请 AI 能力 —— 在 project.json 的 need 里写 "ai" 再发一版' });
+      if (typeof askAi !== "function") return done(503, { error: "平台 AI 没接上" });
+      try {
+        const result = await askAi(me, { prompt: b.prompt, messages: b.messages, system: b.system,
+          model: b.model, maxTokens: b.maxTokens, temperature: b.temperature });
+        return done(200, { result });
+      } catch (e) { return done(502, { error: String(e?.message ?? e) }); }
+    }
+
+    // ── 作品读访客的工作区（v2，2026-10-11）────────────────────────────────
+    // 设计见文件顶部 / §4.13：**访客自己选一个文件夹开放给这个作品**，平台代理读；
+    // 只在内存里、有 90s 心跳期，所以"关掉就作废、每次用都要重新授权"。
+    if (action === "grant" && req.method === "GET") {
+      const p = projectOf(url.searchParams.get("id") ?? "");
+      if (!p) return done(404, { error: "没有这个项目" });
+      touchGrant(me.username, p.id);              // GET 兼当心跳（壳页面定时打它续期）
+      const g = wsGrantOf(me.username, p.id);
+      return done(200, { granted: g ? { path: g.path, ws: g.ws } : null,
+        need: (p.need ?? []).includes("workspace") });
+    }
+
+    if (action === "grant" && req.method === "POST") {
+      const parsed = await readBody(req, 8 * 1024);
+      if (parsed.tooBig) return done(413, { error: "请求体太大了" });
+      let body = {}; try { body = JSON.parse(parsed.text || "{}"); } catch { return done(400, { error: "格式不对" }); }
+      const p = projectOf(body.id);
+      if (!p) return done(404, { error: "没有这个项目" });
+      if (!(p.need ?? []).includes("workspace"))
+        return done(403, { error: "这个作品没有申请「读工作区」能力（在 project.json 的 need 里写 workspace 再发一版）" });
+      const dir = safeWorkspacePath(me, body.path, body.ws);
+      if (!dir) return done(400, { error: "这个文件夹不在你的工作区里" });
+      let st; try { st = fs.statSync(dir); } catch { return done(404, { error: "没有这个文件夹" }); }
+      if (!st.isDirectory()) return done(400, { error: "要选一个文件夹，不是单个文件" });
+      const rel = String(body.path ?? "").replace(/\\/g, "/").replace(/\/+$/, "");
+      grants.set(grantKey(me.username, p.id), { ws: body.ws ?? null, path: rel, dir, at: Date.now() });
+      return done(200, { ok: true, granted: { path: rel, ws: body.ws ?? null } });
+    }
+
+    if (action === "grant/revoke" && req.method === "POST") {
+      const parsed = await readBody(req, 8 * 1024);
+      let body = {}; try { body = JSON.parse(parsed.text || "{}"); } catch {}
+      if (body.id) grants.delete(grantKey(me.username, String(body.id)));
+      return done(200, { ok: true, revoked: true });
+    }
+
+    // 代理读一个文件：只认**当前这个人**已经开放给**这个作品**的那个文件夹里的文件
+    if (action === "wf" && req.method === "GET") {
+      const p = projectOf(url.searchParams.get("id") ?? "");
+      if (!p) return done(404, { error: "没有这个项目" });
+      if (!(p.need ?? []).includes("workspace")) return done(403, { error: "这个作品没有申请「读工作区」能力" });
+      const g = touchGrant(me.username, p.id);
+      if (!g) return done(403, { error: "你还没把工作区文件夹开放给这个作品（在作品里点『选文件夹』）" });
+      const rel = String(url.searchParams.get("path") ?? "");
+      const full = pinInside(g.dir, rel);
+      if (!full) return done(400, { error: "路径不合法" });
+      let st; try { st = fs.statSync(full); } catch { return done(404, { error: "没有这个文件" }); }
+      if (st.isDirectory()) return done(400, { error: "那是个文件夹" });
+      if (st.size > MAX_WF_BYTES) return done(413, { error: "文件太大（一次最多读 " + fmtBytes(MAX_WF_BYTES) + "）" });
+      const ext = path.extname(full).slice(1).toLowerCase();
+      const TEXT_EXT = new Set(["txt", "md", "markdown", "json", "csv", "js", "mjs", "css", "html", "htm",
+        "svg", "xml", "log", "py", "c", "cpp", "h", "java", "ts", "yml", "yaml", "ini", "sh"]);
+      const buf = fs.readFileSync(full);
+      if (TEXT_EXT.has(ext)) return done(200, { path: rel, bytes: st.size, 文字: buf.toString("utf8") });
+      const MIME = { png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", gif: "image/gif",
+        webp: "image/webp", avif: "image/avif", bmp: "image/bmp", ico: "image/x-icon",
+        mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime", mp3: "audio/mpeg",
+        wav: "audio/wav", ogg: "audio/ogg", pdf: "application/pdf" };
+      return done(200, { path: rel, bytes: st.size,
+        数据网址: "data:" + (MIME[ext] ?? "application/octet-stream") + ";base64," + buf.toString("base64") });
     }
 
     // ── 治理 ──
@@ -793,8 +1496,16 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
         const f = path.join(d, n); const st = fs.statSync(f);
         if (st.isDirectory()) walk(f); else snapshotBytes += st.size; } };
       walk(PROJECTS);
+      // v2：项目存储的总占用 + 用量最大的几个账号（管理页要"看得见"，见 §4.5 第 2 条）
+      const storageBytes = dirBytes(STORAGE);
+      const uploadBytes = dirBytes(UPLOADS);
+      const byUser = new Map();
+      for (const u of new Set(db.projects.map((p) => p.author))) byUser.set(u, usageOf(u).total);
+      const topUsers = [...byUser].map(([user, bytes]) => ({ user, bytes, quota: quotaOf(user) }))
+        .sort((a, b) => b.bytes - a.bytes).slice(0, 10);
       return done(200, { projects: db.projects.length, hidden: db.projects.filter((p) => p.hidden).length,
-        comments: db.comments.length, snapshotBytes, saves: usage });
+        comments: db.comments.length, snapshotBytes, saves: usage, storageBytes, uploadBytes,
+        pendingQuota: (db.storageReqs ?? []).filter((r) => r.state === "pending").length, topUsers });
     }
 
     return done(404, { error: "未知的社群接口 " + action });
@@ -819,5 +1530,6 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
   // shellHtml 也放进 _test：它是**服务端生成的页面**，静态检查扫不到它（2026-09-27 的
   // 模板字符串转义 bug 就是从这儿溜过去、一路通过 preflight 的）——上线前要能单独渲一遍检查。
   return { handle, DATA_DIR: DATA, _test: { shellHtml, pinInside, typeOfEntry, pickEntry, pickCover, loadDb, scanUses,
-    projectOf, versionDir, copySnapshot, readSave, writeSave, savesUsageBytes, injectSaveApi } };
+    projectOf, versionDir, copySnapshot, readSave, writeSave, savesUsageBytes, injectSaveApi,
+    usageOf, quotaOf, memQuotaOf, grantOf, grants, storageDir, uploadsDir, listStorage, safeUploadName, db: () => db } };
 }

@@ -41,6 +41,10 @@
   .empty{color:var(--pui-caption);padding:24px 4px}
   .err{color:var(--pui-danger,#ff6b6b);padding:16px 4px}
   .foot{color:var(--pui-caption);font-size:12px;margin-top:22px}
+  /* 多工作区时，每个工作区一段（只有一个工作区时这段标题不出现，页面跟以前一模一样）*/
+  .wsbox{margin-top:24px}
+  .wshead{font-size:12px;letter-spacing:.12em;color:var(--pui-caption);margin:0 0 10px}
+  .wshead b{color:var(--pui-ink);font-weight:500;letter-spacing:0;font-size:13px}
 </style>
 <link rel="stylesheet" href="/nav.css">
 </head>
@@ -62,6 +66,7 @@
     ① 想改东西、或者让 AI 帮你干活，去<a href="/">工作台</a>里说一句就行 —— 不用在这里操作。<br>
     ② <b>程序文件（.exe / .zip / 安装包）AI 读不了</b>：它只能看文本和图片。要它帮你排查问题，传<b>日志文本</b>或<b>截图</b>比传程序本身有用得多，也快得多。<br>
     ③ 想<b>把东西带走</b>（拿回家、交作业、发给同学）：点右上角「全部打包带走」，或者某个文件夹那行的「打包下载」—— 会给你一个 zip，解开就是原来的文件夹结构。
+    <span id="wsNote"></span>
   </div>
 
   <div id="tree"></div>
@@ -74,22 +79,75 @@ const fmtSize = (b) => { b = Number(b || 0); const u = ["B", "KB", "MB", "GB"]; 
 const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const BIG = 1024 * 1024;
 
-/** 把一个相对路径编成 /w/ 链接（每段单独编码，保留 / 结构） */
-function wUrl(rel) { return "/w/" + String(rel).split("/").map(encodeURIComponent).join("/"); }
+/**
+ * 把一个相对路径编成 /w/ 链接（每段单独编码，保留 / 结构）。
+ * ⚠️ 多工作区（2026-10-03）：工作区要写在**路径**里（`/w/@<id>/…`），不能放查询串 ——
+ * 网页里的相对引用（`<link href="style.css">`）解析时会把查询串丢掉，
+ * 那样别的叫 CSS 就会跑回默认工作区去找、404、页面又只剩白底黑字。
+ */
+function wUrl(rel, ws) {
+  return "/w/" + (ws ? "@" + encodeURIComponent(ws) + "/" : "") + String(rel).split("/").map(encodeURIComponent).join("/");
+}
+/** 打包下载链接同理，但这个接口吃查询串（不是网页，没有相对引用的问题）*/
+function dlUrl(rel, ws) {
+  const q = [];
+  if (rel) q.push("path=" + encodeURIComponent(rel));
+  if (ws) q.push("ws=" + encodeURIComponent(ws));
+  return "/api/workspace/download" + (q.length ? "?" + q.join("&") : "");
+}
 
 fetch("/api/workspace/files", { credentials: "include", cache: "no-store" })
   .then((r) => { if (r.status === 401) { location.href = "/"; throw new Error("未登录"); } return r.json(); })
-  .then((j) => render(j.files || []))
+  .then((j) => render(j.files || [], j.workspaces || []))
   .catch((e) => { $("#tree").innerHTML = '<div class="err">拿不到文件列表：' + esc(e.message) + '</div>'; });
 
-function render(files) {
-  const real = files.filter((f) => !f.dir);
-  const big = real.filter((f) => f.size > BIG);
-  $("#nFiles").textContent = real.length + " 个";
-  $("#nBytes").textContent = fmtSize(real.reduce((s, f) => s + (f.size || 0), 0));
-  $("#nBig").textContent = big.length + " 个";
+/** 这块是"一个文件夹"的折叠面板（原来的全部内容，原样搬进来，只是多带一个 ws）*/
+function folderBox(top, items, ws) {
+  const box = document.createElement("div");
+  box.className = "folder";
+  const files_ = items.filter((f) => !f.dir);
+  const bytes = files_.reduce((s, f) => s + (f.size || 0), 0);
+  const head = document.createElement("div");
+  head.className = "fhead";
+  head.innerHTML = '<span>📁</span><span class="name">' + esc(top === "" ? "（根目录）" : top) + '</span>' +
+    '<span class="meta">' + files_.length + ' 个文件 · ' + fmtSize(bytes) + '</span>';
+  // 整个文件夹一次打包（根目录那组就是"整个工作区"，后端不带 path 时也是这个意思）
+  const dlDir = document.createElement("a");
+  dlDir.className = "btn"; dlDir.textContent = "打包下载"; dlDir.setAttribute("download", "");
+  dlDir.href = dlUrl(top, ws);
+  dlDir.title = "把这个文件夹里的东西打成一个 zip";
+  dlDir.onclick = (e) => e.stopPropagation();     // 别顺手把文件夹折叠/展开了
+  head.appendChild(dlDir);
+  head.onclick = () => box.classList.toggle("open");
+  box.appendChild(head);
 
-  // 按第一层文件夹分组；散在根目录的文件归到「（根目录）」
+  const list = document.createElement("div");
+  list.className = "flist";
+  for (const f of items.sort((a, b) => (a.dir === b.dir ? a.leaf.localeCompare(b.leaf, "zh") : (a.dir ? -1 : 1)))) {
+    const row = document.createElement("div");
+    row.className = "file";
+    if (f.dir) {
+      row.innerHTML = '<span>📂</span><span class="nm">' + esc(f.leaf) + '</span>';
+    } else {
+      const isBig = f.size > BIG;
+      row.innerHTML = '<span>📄</span><span class="nm">' + esc(f.leaf) + '</span>' +
+        (isBig ? '<span class="big" title="程序/压缩包这类文件 AI 读不了；点开才下载">大文件 · 点开才下载</span>' : '') +
+        '<span class="sz">' + fmtSize(f.size) + '</span>';
+      const open = document.createElement("a");
+      open.className = "btn"; open.textContent = "打开"; open.target = "_blank"; open.rel = "noopener";
+      open.href = wUrl(f.name, ws);
+      const dl = document.createElement("a");
+      dl.className = "btn"; dl.textContent = "下载"; dl.href = wUrl(f.name, ws); dl.setAttribute("download", "");
+      row.appendChild(open); row.appendChild(dl);
+    }
+    list.appendChild(row);
+  }
+  box.appendChild(list);
+  return box;
+}
+
+/** 一组文件按"第一层文件夹"分组；散在根目录的归到「（根目录）」 */
+function groupByTop(files) {
   const groups = new Map();
   for (const f of files) {
     const parts = String(f.name).split("/").filter(Boolean);
@@ -99,58 +157,62 @@ function render(files) {
     if (!groups.has(top)) groups.set(top, []);
     groups.get(top).push({ ...f, leaf: leaf + (f.dir ? "/" : "") });
   }
-  if (!groups.size) { $("#tree").innerHTML = '<div class="empty">还是空的 —— 在工作台里让 AI 做点什么，这里就会出现。</div>'; return; }
+  return groups;
+}
 
+function render(files, workspaces) {
+  const real = files.filter((f) => !f.dir);
+  const big = real.filter((f) => f.size > BIG);
+  $("#nFiles").textContent = real.length + " 个";
+  $("#nBytes").textContent = fmtSize(real.reduce((s, f) => s + (f.size || 0), 0));
+  $("#nBig").textContent = big.length + " 个";
+
+  if (!real.length && !files.some((f) => f.dir)) { $("#tree").innerHTML = '<div class="empty">还是空的 —— 在工作台里让 AI 做点什么，这里就会出现。</div>'; return; }
+
+  // ── 按工作区切开（2026-10-03）──────────────────────────────────────
+  // 一个账号可以有好几个工作区，文件列表现在横跨它们 —— 所以先按工作区分段，
+  // 段内再按文件夹分。**只有一个工作区时完全不显示这层**，页面跟以前长得一模一样。
+  const byWs = new Map();
+  for (const f of files) {
+    const k = f.ws || "";
+    if (!byWs.has(k)) byWs.set(k, []);
+    byWs.get(k).push(f);
+  }
+  const order = workspaces.length ? workspaces.map((w) => w.id).filter((id) => byWs.has(id)) : [...byWs.keys()];
+  for (const k of byWs.keys()) if (!order.includes(k)) order.push(k);   // 兜底：后端没给工作区清单
+
+  const multi = order.length > 1;
+  if (multi) {
+    $("#wsNote").innerHTML = '<br>④ 你这里<b>' + order.length + ' 个工作区</b>，下面按工作区分段列 —— 都在同一台工作台的侧栏里，切一下就能看到。';
+  }
+  const tree = $("#tree");
+  tree.innerHTML = "";
+  for (const k of order) {
+    const list = byWs.get(k) || [];
+    if (!multi) { tree.appendChild(buildGroups(list, k)); continue; }
+    const wrap = document.createElement("div");
+    wrap.className = "wsbox";
+    const w = workspaces.find((x) => x.id === k) || {};
+    const head = document.createElement("div");
+    head.className = "wshead";
+    head.innerHTML = "工作区 · <b>" + esc(w.title || "（默认）") + "</b>";
+    wrap.appendChild(head);
+    wrap.appendChild(buildGroups(list, k));
+    tree.appendChild(wrap);
+  }
+  $("#foot").textContent = "文件保存在你自己的服务器目录里；这里只列目录，内容点了才取。";
+}
+
+function buildGroups(files, ws) {
+  const groups = groupByTop(files);
   const wrap = document.createElement("div");
   // 根目录的散文件排最前
   const order = [...groups.keys()].sort((a, b) => (a === "" ? -1 : b === "" ? 1 : a.localeCompare(b, "zh")));
   for (const top of order) {
     const items = groups.get(top).filter((f) => f.leaf !== "" && f.leaf !== top + "/");
-    const box = document.createElement("div");
-    box.className = "folder";
-    const files_ = items.filter((f) => !f.dir);
-    const bytes = files_.reduce((s, f) => s + (f.size || 0), 0);
-    const head = document.createElement("div");
-    head.className = "fhead";
-    head.innerHTML = '<span>📁</span><span class="name">' + esc(top === "" ? "（根目录）" : top) + '</span>' +
-      '<span class="meta">' + files_.length + ' 个文件 · ' + fmtSize(bytes) + '</span>';
-    // 整个文件夹一次打包（根目录那组就是"整个工作区"，后端不带 path 时也是这个意思）
-    const dlDir = document.createElement("a");
-    dlDir.className = "btn"; dlDir.textContent = "打包下载"; dlDir.setAttribute("download", "");
-    dlDir.href = "/api/workspace/download" + (top ? "?path=" + encodeURIComponent(top) : "");
-    dlDir.title = "把这个文件夹里的东西打成一个 zip";
-    dlDir.onclick = (e) => e.stopPropagation();     // 别顺手把文件夹折叠/展开了
-    head.appendChild(dlDir);
-    head.onclick = () => box.classList.toggle("open");
-    box.appendChild(head);
-
-    const list = document.createElement("div");
-    list.className = "flist";
-    for (const f of items.sort((a, b) => (a.dir === b.dir ? a.leaf.localeCompare(b.leaf, "zh") : (a.dir ? -1 : 1)))) {
-      const row = document.createElement("div");
-      row.className = "file";
-      if (f.dir) {
-        row.innerHTML = '<span>📂</span><span class="nm">' + esc(f.leaf) + '</span>';
-      } else {
-        const isBig = f.size > BIG;
-        row.innerHTML = '<span>📄</span><span class="nm">' + esc(f.leaf) + '</span>' +
-          (isBig ? '<span class="big" title="程序/压缩包这类文件 AI 读不了；点开才下载">大文件 · 点开才下载</span>' : '') +
-          '<span class="sz">' + fmtSize(f.size) + '</span>';
-        const open = document.createElement("a");
-        open.className = "btn"; open.textContent = "打开"; open.target = "_blank"; open.rel = "noopener";
-        open.href = wUrl(f.name);
-        const dl = document.createElement("a");
-        dl.className = "btn"; dl.textContent = "下载"; dl.href = wUrl(f.name); dl.setAttribute("download", "");
-        row.appendChild(open); row.appendChild(dl);
-      }
-      list.appendChild(row);
-    }
-    box.appendChild(list);
-    wrap.appendChild(box);
+    wrap.appendChild(folderBox(top, items, ws));
   }
-  $("#tree").innerHTML = "";
-  $("#tree").appendChild(wrap);
-  $("#foot").textContent = "文件保存在你自己的服务器目录里；这里只列目录，内容点了才取。";
+  return wrap;
 }
 </script>
 <script src="/nav.js"></script>

@@ -125,12 +125,29 @@ export function workspacesFor({ dshHome, username, instancesRoot, primaryDir }) 
 
 /**
  * 按 `ws` 参数挑一个工作区。**不给就默认那个** —— 所有老链接（不带 ws 的）行为完全不变。
- * @returns 找到的那个，或者 null（参数是伪造的/已经删掉的）
+ *
+ * `ws` 接受三种写法（按顺序匹配）：
+ *   ① 工作区 id（稳定，界面给的就是它）
+ *   ② 别名（老链接里用过的那种）
+ *   ③ **标题**（人看得懂的那个，如「视频工作流开发」）
+ *
+ * 为什么加 ③（2026-10-06）：MCP 的 publish_project 让学生填 ws 时，
+ *   他手里只有「视频工作流开发」这种**标题**，id 是一串 uuid、他根本看不到。
+ *   只认 id 的话，工具说明里写"填标题"就是骗人 —— 实测填标题回 "路径不合法"。
+ *   标题在**同一个账号内**可能重名（他给两个工作区起同名是允许的），
+ *   所以重名时**不猜**：返回 null，让调用方看到"不合法"而不是悄悄发错工作区。
+ *   （宁可报错，也不能把作品发到另一个工作区去 —— 那是不可见的数据错乱。）
+ *
+ * @returns 找到的那个，或者 null（参数是伪造的/已经删掉的/标题有歧义）
  */
 export function pickWorkspace(list, wsId) {
   const want = String(wsId ?? "").trim();
   if (!want) return list.find((w) => w.primary) ?? list[0] ?? null;
-  return list.find((w) => w.id === want || w.aliases.includes(want)) ?? null;
+  const byId = list.find((w) => w.id === want || w.aliases.includes(want));
+  if (byId) return byId;
+  // 标题匹配：**只有唯一命中才算数**，重名直接判不合法（见上面的注释）
+  const byTitle = list.filter((w) => String(w.title ?? "").trim() === want);
+  return byTitle.length === 1 ? byTitle[0] : null;
 }
 
 /** 给界面看的一层（不含磁盘细节）*/

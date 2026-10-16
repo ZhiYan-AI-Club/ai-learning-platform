@@ -27,7 +27,10 @@
   .card{background:var(--pui-card);border:1px solid var(--pui-line);border-radius:16px;padding:18px 20px;margin:22px 0}
   .card h3{margin:0 0 10px;font-size:16.5px}
   .card ol{margin:0;padding-left:22px}
+  .card ul{margin:8px 0 0;padding-left:22px}
   .card li{margin:9px 0;font-size:15px;color:var(--pui-ink-2)}
+  .card li b{color:var(--pui-ink)}
+  .card p{font-size:14.5px;color:var(--pui-ink-2);margin:8px 0}
   .card li b{color:var(--pui-ink)}
   .tip{font-size:13.5px;color:var(--pui-caption);margin-top:10px}
   .foot{margin-top:34px;padding-top:16px;border-top:1px solid var(--pui-line);color:var(--pui-caption);font-size:13px;text-align:center}
@@ -37,14 +40,24 @@
 <link rel="stylesheet" href="/nav.css">
 </head>
 <body>
-<div id="siteNav" class="navwrap"></div>
 <div class="wrap">
+<div id="siteNav"></div>
   <h1>怎么让你的想法变成真的</h1>
   <p class="sub">不用会写代码，不用背命令。<b>你只要会说人话。</b></p>
 
   <div class="big">
     把它当成一个<b>特别听话、什么都会做的搭子</b>：<br>
     你说清楚想要什么，它就动手做出来；做得不对，你说一声，它接着改。
+  </div>
+
+  <div class="card" id="wherefirst">
+    <h3>📍 先说清楚：哪件事在这儿做，哪件事回自己电脑做</h3>
+    <p>这里的 AI 用的是一台<b>服务器上的电脑</b>，它看不见你自己电脑里的东西（你的相册、聊天记录、桌面上的表格、游戏存档、浏览器收藏夹，它一个都读不到）。所以：</p>
+    <ul>
+      <li><b>在这儿做（最顺）</b>：做网站/小游戏/小工具，写代码、跑数据、做出来的东西能发到广场给别人玩 —— 不碰你电脑里的私人文件。</li>
+      <li><b>回自己电脑做（别在这儿折腾）</b>：要分析你本机的数据、翻你的私人文件、按你自己电脑的配置做插件或脚本。那种东西在这儿做会变成"平台做好 → 下载下来 → 发现不对 → 再回去改 → 再下载"的来回搬运，比自己装一个 AI 工具在本地直接做慢得多。</li>
+    </ul>
+    <div class="tip">一句话：<b>做出来是给别人用的，在这儿做；只给你自己电脑/你自己数据用的，在自己电脑上做。</b>拿不准就问工作台里的 AI 一句"这个是不是得在我本地做"。</div>
   </div>
 
   <div class="step"><div class="n">1</div><div>
@@ -94,6 +107,7 @@
       <li><b>做坏了怎么办？</b> → 不会坏。这是你自己的空间，随便试，影响到不别人。</li>
       <li><b>想不出来做什么？</b> → 点卡片，或者先说"我想做点好玩的"。</li>
       <li><b>要装什么软件吗？</b> → 不用。打开网页就能用，教室的电脑、手机都行。</li>
+      <li><b>能让它看看我电脑里的文件吗？</b> → 不能，它读不到你电脑里的任何东西（只看得见平台这边的工作区）。要分析你本机的数据，就在自己电脑上做。</li>
     </ol>
   </div>
 

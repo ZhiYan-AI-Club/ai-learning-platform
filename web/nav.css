@@ -7,22 +7,36 @@
    "加入口"要改 22 个文件 —— 那正是这次要消掉的问题。渲染出来的是普通链接，
    没有 JS 时下面的 .nav-noscript 兜底（至少能回首页）。 */
 
-/* ⚠️ 导航必须**通栏**，不能被正文容器（940/1200）卡住（2026-10-02 他截图的"挤成一团"）。
-   做法：不管父容器多宽，导航自己撑到版心宽度 ——
-   用 width:100vw + 居中位移，父容器再窄也不受影响。
-   （为什么不用 position:fixed：那会脱离文档流，每个页面都要补 padding，改动面太大。） */
-.nav-narrow-parent .nav, .navwrap .nav { width: auto; }
+/* ⚠️ 导航：**边框通栏（铺满屏幕），内容跟正文左右对齐**。两件事都要，别只做一半。
+
+   历史（2026-10-02 他截图的"布局很奇怪"）：
+   第一版想"通栏 + 对齐"，用的是
+     width:100vw; margin-left:calc(50% - 50vw);
+     padding-left:max(--pui-pad, calc(50vw - --pui-w-full/2));
+   两个毛病叠在一起：
+     ① 内边距**根本没生效** —— 下面的 `.nav{padding:12px 0}` 是简写、又排在后头，
+        同权重后来者胜，把 padding-left/right 压成 0 → 导航内容直接贴屏幕最左边；
+     ② 就算生效也**对不齐** —— 它按 1560 版心算，1364 的窗口上算得 32px，
+        而正文（1200 版心）在 100px，差 68px。所以是"导航贴边、正文缩在里面"。
+
+   正确做法（数学上精确，任何版心都成立）：
+   导航是正文容器的**子元素**，CSS 里 `50%` 的内边距 = 容器**内容宽的一半**。
+   于是 `calc(50vw - 50%)` 恰好 = "视口左边缘 → 容器内容左边缘"的距离。
+   把它当内边距，导航内容就**精确落在正文左边缘**；940 / 1200 / 1560 全自动成立，
+   不用再关心用了哪一档版心。窄屏时 max() 兜底成 --pui-pad。
+   宽度仍留 100vw，是为了让底部那条线铺满屏幕（通栏）。
+
+   ⚠️ 别再给 `.nav` 写 `padding:.. 0` 这种简写 —— 会把这里的内边距又压掉。 */
 .nav-bleed{
   width: 100vw;
   margin-left: calc(50% - 50vw);
-  padding-left: max(var(--pui-pad), calc(50vw - var(--pui-w-full) / 2));
-  padding-right: max(var(--pui-pad), calc(50vw - var(--pui-w-full) / 2));
+  padding-inline: max(var(--pui-pad), calc(50vw - 50%));
   box-sizing: border-box;
 }
-.navwrap{max-width:760px;margin:0 auto;padding:0 20px}
 
 .nav{display:flex;align-items:center;gap:4px;flex-wrap:wrap;
-  padding:12px 0;border-bottom:1px solid var(--pui-line);margin-bottom:22px}
+  /* ⚠️ 只用 padding-block（左右交给上面的 .nav-bleed）；写成 `12px 0` 会覆盖它对不齐 */
+  padding-block:12px;border-bottom:1px solid var(--pui-line);margin-bottom:22px}
 /* ⚠️ 三件小事，少一件窗口一窄就会出问题（2026-10-02 他截了图：导航被挤成竖排文字）：
    ① nowrap —— 不然「学习中心」被折成「学习中 / 心」；
    ② align-items:center + 定高 —— 折行时按钮高度不齐会跳；
@@ -38,6 +52,15 @@
 .nav .brand{font-size:13px;letter-spacing:.08em;color:var(--pui-ink-3);margin-right:8px}
 .nav .brand b{color:var(--pui-ink);font-weight:500}
 .nav .sp{flex:1}
+
+/* 页面自己的入口（通知 / 用户名 / 退出）在**桌面**要落到最右边：
+   .nav-extras 是 display:contents —— 里面的按钮就是 .nav 的 flex item，
+   用 order 把它们挪到 .sp 之后、返回链接之前。没有 extras 的页面完全不受影响
+   （order 只是给默认的 0/0/0 之外多排了序，视觉一字不差）。 */
+.nav .sp{order:20}
+.nav .nav-extras{display:contents}
+.nav .nav-extras>*{order:21}
+.nav .back{order:22}
 
 /* 带下拉的项（学习中心 / 文档）：hover 或点开都能用 */
 .nav .dp{position:relative}
@@ -59,8 +82,84 @@
 .nav .dp .menu a.todo{opacity:.55;cursor:default}
 .nav .dp .menu a.todo:hover{background:none;color:var(--pui-ink-3)}
 
+/* ══ 手机：汉堡 → 左侧抽屉（2026-10-02 定）══════════════════════════════
+   原来手机上是 13 个入口直接换行堆叠，有的还被折成竖排文字，很挤。
+   现在手机上顶栏只留「☰ + 平台名 + 工作台」，其余全部进左侧抽屉。
+
+   ⚠️ 桌面**一字不改**：所有导航项都包在 .nav-items 里，桌面给它
+   `display:contents` —— 这个 div 等于不存在，子项照旧是 .nav 的 flex item。
+   所以"给全站加一套手机导航"是零页面改动、零桌面风险的。 */
+
+.nav-items{display:contents}   /* 桌面：透明容器（不产生盒子） */
+/* ⚠️ 必须写全 `.nav .xxx`：`.nav a,.nav button{display:inline-flex}` 的特异性是
+   (0,1,1)，写成 `.nav-burger`(0,1,0) 会被它压过去 —— 桌面就会冒出一个 ☰。 */
+.nav .nav-who{display:none}         /* 抽屉头，只手机显示 */
+.nav .nav-burger{display:none}      /* ☰，只手机显示 */
+.nav .back .b-short{display:none}   /* 桌面只显示长文案「← 我的工作台」 */
+
+/* 遮罩：盖在页面之上、抽屉之下。只在手机上、且抽屉打开时出现。 */
+.nav-scrim{position:fixed;inset:0;z-index:900;background:rgba(4,7,12,.62);
+  opacity:0;visibility:hidden;pointer-events:none;
+  transition:opacity var(--pui-t) var(--pui-ease),
+             visibility 0s linear var(--pui-t)}
+body.nav-locked .nav-scrim{opacity:1;visibility:visible;pointer-events:auto;
+  transition-delay:0s}
+
 @media (max-width:720px){
-  .nav{gap:2px}
-  .nav a,.nav button{padding:6px 8px;font-size:13px}
-  .nav .brand{display:none}
+  /* ── 顶栏：一行放下，不换行 ── */
+  .nav{gap:0;row-gap:0;padding-block:0;min-height:56px;flex-wrap:nowrap}
+  .nav .nav-burger{display:inline-flex;align-items:center;justify-content:center;
+    width:42px;height:42px;flex:0 0 42px;margin-right:2px;
+    background:none;border:0;border-radius:10px;color:var(--pui-ink);cursor:pointer;
+    transition:background-color var(--pui-t-fast) var(--pui-ease)}
+  .nav-burger:active{background:var(--pui-bg-raised)}
+  .nav-burger svg{display:block}
+  .nav .brand{display:block;font-size:12.5px;letter-spacing:.03em;margin-right:8px;
+    overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .nav .sp{display:none}
+  .nav .back{margin-left:auto;flex:0 0 auto;padding:8px 11px;font-size:13px}
+  .nav .back .b-long{display:none}
+  .nav .back .b-short{display:inline}
+  body.nav-locked{overflow:hidden}
+
+  /* ── 抽屉本体：从左侧滑出 ── */
+  .nav-items{display:block;position:fixed;left:0;top:0;bottom:0;z-index:950;
+    width:min(80vw,300px);padding:6px 10px 24px;overflow-y:auto;
+    -webkit-overflow-scrolling:touch;
+    background:var(--pui-card);border-right:1px solid var(--pui-line-strong);
+    box-shadow:14px 0 44px rgba(0,0,0,.55);
+    transform:translateX(-102%);
+    transition:transform var(--pui-t) var(--pui-ease-out)}
+  .nav.nav-open .nav-items{transform:none}
+
+  .nav .nav-who{display:block;padding:12px 12px 14px;margin-bottom:8px;
+    border-bottom:1px solid var(--pui-line)}
+  .nav .nav-who b{display:block;font-size:14px;font-weight:500;color:var(--pui-ink)}
+  .nav .nav-who span{display:block;font-size:12px;color:var(--pui-caption);margin-top:3px}
+
+  /* ── 抽屉里的项：一行一个、够大好点（≥46px 高 = 手指点得到）── */
+  .nav-items a,.nav-items button{display:block;width:100%;text-align:left;
+    padding:13px 12px;border-radius:10px;font-size:15px;color:var(--pui-ink);
+    min-height:46px;box-sizing:border-box}
+  .nav-items a:active,.nav-items button:active{background:var(--pui-bg-raised)}
+  .nav-items a small{display:block;font-size:12px;color:var(--pui-caption);
+    margin-top:3px;line-height:1.45;white-space:normal}
+  .nav-items a.on{background:var(--pui-bg-raised)}
+  .nav-items a.todo{opacity:.62}
+
+  /* ── 分组（学习中心 / 文档）：手机上不做浮层，直接平铺展开 ──
+     浮层是桌面的 hover 玩法；手机上"点开再点一次"太累，索性全展开。 */
+  .nav-items .dp{position:static;display:block}
+  .nav-items .dp>button{pointer-events:none;color:var(--pui-caption);
+    font-size:12px;letter-spacing:.06em;padding:16px 12px 7px;min-height:0}
+  .nav-items .dp>button:after{display:none}
+  .nav-items .dp .menu{position:static;display:block;opacity:1;visibility:visible;
+    transform:none;pointer-events:auto;background:none;border:0;box-shadow:none;
+    padding:0;margin:0;min-width:0;transition:none}
+  .nav-items .dp .menu a{padding:12px 12px 12px 22px;font-size:14.5px;min-height:44px}
+
+  /* ── 页面自己的入口（通知/管理/用户名/退出）：抽屉里单独一组 ──
+     分隔线只加在**手机上**的第一项上 —— 桌面它们是顶栏的普通按钮，不能突然多一条线。 */
+  .nav-items .nav-extras>*:first-child{border-top:1px solid var(--pui-line);margin-top:10px}
+  .nav-items .nav-extras{display:block}
 }

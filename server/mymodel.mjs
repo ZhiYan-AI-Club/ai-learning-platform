@@ -337,6 +337,13 @@ export const POOL_KEY_ENV = "PLATFORM_POOL_KEY";
  */
 export const POOL_CONTEXT_WINDOW = Number(process.env.PLATFORM_AGENT_CONTEXT_WINDOW ?? 300000);
 
+/**
+ * 池子那几条路线该声明成什么「输入模态」—— `applyPoolModel` 和每分钟的巡检**共用这一个常量**。
+ * 为什么要共用：这两处要是各写一份，改了一处忘了另一处，症状就是
+ * "新开的看得了图、老工作台看不了"（而且没人会觉得这是配置不一致，只会说功能没做）。
+ */
+export const POOL_MODEL_INPUT = "[text, image]";
+
 /** 把模型池写进这台工作台；网关的钥匙就复用这台实例的平台钥匙（同一身份体系，关台即失效）
  * @param opts.setDefault - 只有明确要"把默认模型也换成模型池"时才给 true；默认**不碰**用户的默认模型。 */
 export function applyPoolModel(dshHome, { baseURL, apiKey, model = "pool", setDefault = false }) {
@@ -355,14 +362,22 @@ export function applyPoolModel(dshHome, { baseURL, apiKey, model = "pool", setDe
     "  - id: pool",
     // 学生看到的两条路之一。2026-09-27 他定的「只给学生两条路」。
     //
-    // ⚠️ 名字 2026-10-02 改过（原「免费模式（优先不花钱，实在扛不住才用付费）」→「混合模式」）：
-    //    他当天拍板"稳定通道只留 DeepSeek 一个模型"，于是**免费通道全部降级成"兜底"**——
-    //    默认路只借它来兜住超大提示词。名字必须跟着改，否则是骗人：
-    //      · 线上实测（2026-09-27，两个人 21 次请求）：走默认路的 token 里 **96% 其实跑在免费通道上**；
-    //      · 叫「免费模式」会让同学以为"我这条不花钱"，而他真正在用的是免费模型（质量参差）；
-    //      · 叫「混合模式」才说得清："免费垫底、撑不住自动升到稳定模型"。
-    //    这是**只改名字**：路线 id（pool）、链路（free → paid）、额度口径一个字没动。
-    '    name: "混合模式（免费垫底 · 撑不住自动升到稳定模型）"',
+    // ── 名字第三次改（2026-10-04）：因为**行为又变了**，名字必须跟着走 ──
+    // 沿革（三次都写在这里，免得下次又不知道为什么叫这个）：
+    //   ① 最初叫「免费模式（优先不花钱，实在扛不住才用付费）」—— 那时链路是 free → paid；
+    //   ② 2026-10-02 改成「混合模式（免费垫底 · 撑不住自动升到稳定模型）」——
+    //      他拍板"稳定通道只留 DeepSeek 一个"，免费降级成兜底，名字要说得清"会升到付费"；
+    //   ③ 2026-10-04 改成现在这个 —— 他要求「免费通道不用加上下文限制了，反正是免费的」，
+    //      并且**免费路线不许落到付费**（freeOnlyRoutes）。于是：
+    //        · 不再有"撑不住自动升到稳定模型"这回事了 —— **那个承诺已经作废**；
+    //        · 免费通道会一直试到成功或全部失败，失败就报错（**不花钱**）。
+    //      ⚠️ 留着"混合模式/自动升到稳定模型"这几个字就是**骗人**：学生以为会兜底，
+    //        实际会直接失败 —— 而被骗的代价是他排查半天"为什么用不了了"。
+    // 叫「免费模式」的依据（和 ② 的顾虑不冲突）：② 当时担心"叫免费会让人以为不花钱、
+    // 实际跑在免费模型上"——可那个担忧的前提是"可能自动升到付费"。现在**不会了**：
+    // 这条路线物理上够不着付费通道（见 llm-gateway 的 freeOnlyRoutes），
+    // 所以"免费"这个名字**终于是真的**了。
+    '    name: "免费模式（只用免费通道 · 不会用付费模型）"',
     // ⚠️ 这里**不要**写 reasoning: true —— dsh 的模型条目根本没有这个字段（2026-09-26 踩过）。
     //    能写进模板块的只有 id/name/contextWindow/maxTokens/input/reasoningEfforts/compat
     //    （见 dsh-llm-pi-ai/lib/index.js 的 modelFields）。写了也不报错、也不生效 ——
@@ -395,7 +410,23 @@ export function applyPoolModel(dshHome, { baseURL, apiKey, model = "pool", setDe
     // 2026-09-26 定：30 万（水位线 24 万），省一半以上，代价只是"很早的细节变摘要"。
     "    contextWindow: " + POOL_CONTEXT_WINDOW,   // 见 POOL_CONTEXT_WINDOW 的注释
     "    maxTokens: 384000",          // 网关那边会自动换到付费通道，不用学生操心
-    "    input: [text]",
+    // ── 看图（2026-10-03 加）──────────────────────────────────────────
+    // 这一行不写（或写 [text]），dsh 会在**图片贴上去之前就拒绝**，并指名模型 ——
+    // 学生看到的就是「当前模型不支持图片，请切换支持图片的模型」。为什么 dsh 这么严：
+    // 它的注释把两种错摆得很清楚（dsh-llm-pi-ai/lib/index.js 的 DEFAULT_INPUT）——
+    //   · 少声明（under-claim）→ 图直接被拒，学生莫名其妙；
+    //   · 多声明（over-claim）→ 图贴上去了、上游当场拒，**消息已落盘，会话会反复重试一个不可能成功的请求**。
+    // 所以声明出去就**必须兑现**，这不是一句装饰：兑现的那一半在 server/llm-gateway.mjs 的
+    // `vision` 标记 + `pickChain`（带图的请求只发给实测能看图的通道：modelscope / deepseek）。
+    // 两个文件是一对，改一个必须看另一个。
+    //
+    // 四条路线**都能声明 image**，因为四条路的候选链里都至少有一条能看图的通道：
+    //   pool（混合）          = 免费 modelscope ✅ → 付费 deepseek ✅   （zhipu/openrouter 会被网关剔掉）
+    //   pool-paid / -think    = 付费 deepseek ✅（它就是学生说的「稳定通道」）
+    //   pool-test             = space-bunny ✅
+    // ⚠️ 将来换掉 deepseek 或 modelscope 里的任何一条，**先跑 tools/vision-probe.mjs 实测**，
+    //    再决定这里的 input 要不要退回 [text] —— 上游会变（openrouter 那条 :free 就这么死过一次）。
+    "    input: " + POOL_MODEL_INPUT,
     "  - id: pool-paid",
     // 另一条：**稳定**。走全付费、更快更稳，但**有每日额度**（网关按账号记账，
     // 用完自动降到免费通道，不会把活掐断 —— 见 llm-gateway 的 strong-quota）。
@@ -404,7 +435,7 @@ export function applyPoolModel(dshHome, { baseURL, apiKey, model = "pool", setDe
     '    name: "稳定模式（DeepSeek V4.1 · 每天有额度）"',
     "    contextWindow: " + POOL_CONTEXT_WINDOW,
     "    maxTokens: 384000",
-    "    input: [text]",
+    "    input: " + POOL_MODEL_INPUT,      // 稳定通道 = DeepSeek V4.1，实测能看图（见上面「看图」那段）
     "    reasoningEfforts: false",   // 同上：不声明就会被 dsh 判"不支持该档位"而整轮报错
     "  - id: pool-paid-think",
     // 第四条（2026-09-30 他定的"三档"）：**稳定模式 · 深度思考**。
@@ -416,7 +447,7 @@ export function applyPoolModel(dshHome, { baseURL, apiKey, model = "pool", setDe
     '    name: "稳定模式 · 深度思考（更慢更贵 · 更会想）"',
     "    contextWindow: " + POOL_CONTEXT_WINDOW,
     "    maxTokens: 384000",
-    "    input: [text]",
+    "    input: " + POOL_MODEL_INPUT,      // 同 pool-paid（同一条上游，只是开思考）
     // 同样必须写 false：dsh 的档位校验只认"模板块声明的档位"，
     // 开/关思考完全由网关按路线决定（见上面的注释与 llm-gateway 的 routeThinking）。
     "    reasoningEfforts: false",
@@ -428,7 +459,7 @@ export function applyPoolModel(dshHome, { baseURL, apiKey, model = "pool", setDe
     '    name: "🧪 新模型测试（会思考 · 内容可能被上游采用）"',
     "    contextWindow: " + POOL_CONTEXT_WINDOW,
     "    maxTokens: 384000",
-    "    input: [text]",
+    "    input: " + POOL_MODEL_INPUT,      // space-bunny 实测也能看图（⚠️ 测它要把 max_tokens 给足，见 tools/vision-probe.mjs）
     // ⚠️ 这条实际**关不掉思考**（上游 400 "Reasoning is mandatory"，见上面的注释），
     //    但**仍然要写 false**：写 false 只是"不再校验档位"，不代表我们能关上游的思考；
     //    不写的话，选中它 + reasoningEffort 有值 → 同样抛 UNSUPPORTED_REASONING_EFFORT。
@@ -461,11 +492,16 @@ export function applyPoolModel(dshHome, { baseURL, apiKey, model = "pool", setDe
     //    （"加通道 ≠ 换默认模型"那条老规矩在 setDefault=false 那条路上仍然成立。）
     settings = stripForeignProviders(settings, [POOL_ROUTE]);
     settings = removeTopLevelBlock(settings, "agent-default-model");
-    // reasoningEffort: off —— **默认不开思考**（2026-09-27 他拍板，全部学生）。
-    //    依据：他实测把 DeepSeek-V4.1-Flash 的思考关掉之后"又快、做的也还可以、效果没低多少"。
-    //    机制：dsh 的 pi-ai 里 `clampedReasoning === "off" ? undefined` —— off 会被夹成"不请求思考"，
-    //    所以不会给上游多发参数（不是"发个 off 让上游自己理解"），走网关那几家不会因此 400。
-    settings = settings.replace(/\n*$/, "\n") + "agent-default-model:\n  provider: " + POOL_ROUTE + "\n  model: " + model + "\n  reasoningEffort: off\n";
+    // ⚠️⚠️ 2026-10-04：这里**不再写 `reasoningEffort: off`**（原来写了，是 bug）。
+    //    线上报错：provider "pool" model "pool" does not support reasoning effort "off"
+    //    原因见 ensureReasoningEffort() 上方那段长注释：四条路线的模板块声明的是
+    //    `reasoningEfforts: false`，而 dsh 的 reasoningInfo() 把 false 当成"没有 reasoning 信息"
+    //    （`if (!model.reasoning) return {}`）→ info.reasoning=undefined，
+    //    再撞上"我们指定了 off" → 直接抛 UNSUPPORTED_REASONING_EFFORT。
+    //    **"不提供档位"和"指定一个档位"不能同时存在**，所以这里只写 provider/model 两行。
+    //    关思考仍然有效：网关那层硬发 `thinking:{type:"disabled"}`（见 llm-gateway.mjs 的池子级开关），
+    //    与 dsh 这个档位字段无关 —— 2026-09-27 那个"思考被打开"的问题由网关兜住，不靠这一行。
+    settings = settings.replace(/\n*$/, "\n") + "agent-default-model:\n  provider: " + POOL_ROUTE + "\n  model: " + model + "\n";
   }
   fs.writeFileSync(settingsPath, settings);
 
@@ -523,12 +559,97 @@ export function ensureReasoningEffort(dshHome, effort = "off") {
   if (!m) return { changed: false, model: null, from: null };
   const [, head, provLine, provider, modelLine, model, effLine, cur] = m;
   if (provider !== POOL_ROUTE) return { changed: false, model, from: cur ?? null };
-  if (cur === effort) return { changed: false, model, from: cur };   // 已经是 off，不白写文件
-  const next = head + provLine + modelLine + "  reasoningEffort: " + effort + "\n";
+  // ⚠️⚠️ 2026-10-04 改：这一行**必须不存在**，不能写 "off"。
+  //   线上报错：provider "pool" model "pool" does not support reasoning effort "off"
+  //   完整链条（每一环都在 dsh 源码里核对过）：
+  //     ① 我们写 `agent-default-model.reasoningEffort: off`；
+  //     ② 而四条路线的模板块声明的是 `reasoningEfforts: false`（"不由我提供档位选择"）；
+  //     ③ dsh 内部 resolveModelReasoning：`efforts === false → { reasoning: false }`；
+  //     ④ 但 reasoningInfo() 的写法是 `if (!model.reasoning) return {}` ——
+  //        **false 被当成"没有 reasoning 信息"**，于是 info.reasoning 成了 undefined；
+  //     ⑤ resolveCallWithInfo：`reasoning === undefined && requested(=off) !== undefined`
+  //        → **直接抛 UNSUPPORTED_REASONING_EFFORT**。
+  //   也就是说：**"不提供档位"和"指定一个档位"是自相矛盾的**，两行放在一起必炸。
+  //   删掉这一行之后 `requested === undefined` → 第 ⑤ 步的第一个条件不成立 → 不报错；
+  //   而"真正关思考"本来就不靠它 —— 网关那层硬发 `thinking:{type:"disabled"}`（见 llm-gateway.mjs）。
+  //
+  //   为什么不再写 off（原来那个思路错在哪）：
+  //     原注释说"off 会被 pi-ai 夹成 undefined → 上游收不到多余参数"—— 那是**在没有这个 bug 的前提下**
+  //     成立；实际上它正是把这个请求送进 ⑤ 的那一脚。既然网关已经硬关思考，这里就不该再表态。
+  //
+  //   为什么仍然要"每次巡检都跑"（而不是删完就撤）：
+  //     界面切模式时 dsh 的 saveSelection() 会把界面当前的档位**写回来**（实现是
+  //     `...next.reasoningEffort === undefined ? {} : { reasoningEffort }`），
+  //     学生一点"深度思考"之类的档位，这行就又出现了 → 又炸。所以巡检改的是**方向**：
+  //     以前"确保它是 off"，现在"确保它不存在"。
+  if (!effLine) return { changed: false, model, from: cur ?? null };   // 已经没有这一行，正是我们要的
+  // 删掉整行（连同它前面的缩进/换行一起吃掉，别留下空行让 YAML 解析出问题）
+  const next = head + provLine + modelLine;
   fs.writeFileSync(settingsPath, t.replace(m[0], next));
   return { changed: true, model, from: cur ?? null };
 }
 
+
+/** 池子写进 settings.yaml 的四条路线（`ensurePoolModelInput` 只认这几个 id）*/
+export const POOL_MODEL_IDS = ["pool", "pool-paid", "pool-paid-think", "pool-test"];
+
+/**
+ * ── 让「池子路线能看图」这件事**对已经在跑的工作台也生效**（2026-10-03 加）──
+ *
+ * 为什么光改 `applyPoolModel` 不够：那个函数**只在开工作台那一刻**跑一次，`input:` 是
+ * 那一刻写进 `settings.yaml` 的。而 dsh **在启动时把配置读进内存** —— 之后再改文件，
+ * 正在跑的那个进程不认。于是：
+ *   · 新开的工作台  → 看得见图（文件里是新值，启动时读到了）；
+ *   · 早就开着的工作台 → 还是旧的 `[text]`，学生会看到「当前模型不支持图片，请切换支持图片的模型」。
+ * 而**他不会想到"要重启一下工作台"** —— 他只会觉得"这功能没做"。
+ * 所以：每分钟的巡检补一次，最多 60 秒自愈。这和 `ensureReasoningEffort` 是同一个套路，
+ * 同一个理由（"界面/进程手里的旧值 vs 文件里的新值"），只是这次被冲掉的不是档位而是输入模态。
+ *
+ * ⚠️ 光有它还不够：**dsh 进程内存里还是旧值**，所以文件补了、进程仍然可能拒图。
+ *    真正让"已经开着的工作台"当场生效，靠的是重启工作台 —— 那时 `applyPoolModel` 会写新文件、
+ *    dsh 启动时读到。这个函数的意义是**让文件不至于一直停在旧值**（不补的话，学生下次重开
+ *    还是旧的，因为重开走的是已有的 settings.yaml，seedConfig 不覆盖它）。
+ *    换句话说：它保证"下一次重开一定对"，顺便让"文件内容"和"代码认知"不再互相打架。
+ *
+ * 只认 `   pool:` 这个 provider 块里、id 是池子四条路线的那几个模型 —— 学生自带的模型
+ * （`modelLines()` 写的那种）一律不碰，那是他自己的声明。
+ *
+ * @param {string} dshHome
+ * @param {string} [want] 要补成的值，默认与 applyPoolModel 共用 POOL_MODEL_INPUT
+ * @returns {{changed:boolean, fixed:string[], found:string[]}}
+ *   changed=true 表示这次真改了文件（日志据此判断"有老工作台被补上"）
+ */
+export function ensurePoolModelInput(dshHome, want = POOL_MODEL_INPUT) {
+  const settingsPath = path.join(dshHome, SETTINGS);
+  let t;
+  try { t = fs.readFileSync(settingsPath, "utf8"); } catch { return { changed: false, fixed: [], found: [] }; }
+  const lines = t.split("\n");
+  // `    pool:` —— providers 下面、缩进 4 空格的那个块（applyPoolModel 就是这么写的）
+  const poolIdx = lines.findIndex((l) => /^ {4}pool:\s*(#.*)?$/.test(l));
+  if (poolIdx < 0) return { changed: false, fixed: [], found: [] };
+  // 块的结束：第一行不再缩进 5+ 空格（模板块内最浅是 8 空格，字段是 10）
+  let end = poolIdx + 1;
+  while (end < lines.length && /^ {5,}\S/.test(lines[end])) end++;
+
+  const fixed = [];
+  const found = [];
+  let cur = null;
+  for (let i = poolIdx + 1; i < end; i++) {
+    const idm = /^\s*-\s*id:\s*"?([A-Za-z0-9_-]+)"?\s*$/.exec(lines[i]);
+    if (idm) { cur = idm[1]; continue; }
+    if (!cur || !POOL_MODEL_IDS.includes(cur)) continue;
+    const inm = /^(\s+)input:\s*(.+?)\s*(#.*)?$/.exec(lines[i]);
+    if (!inm) continue;
+    const [, indent, val, trail] = inm;
+    found.push(cur);
+    if (val.trim() === want) continue;
+    lines[i] = indent + "input: " + want + (trail ? "  " + trail : "");
+    fixed.push(cur);
+  }
+  if (!fixed.length) return { changed: false, fixed: [], found };
+  fs.writeFileSync(settingsPath, lines.join("\n"));
+  return { changed: true, fixed, found };
+}
 
 /** 只看"用了哪家、哪个模型"，绝不回钥匙 */
 export function readUserModel(dshHome) {

@@ -53,6 +53,9 @@ window.__ModuleLoader__.load({
 				background: C.card, border: "1px solid " + C.line, borderRadius: "9px", cursor: "pointer" },
 			rowOn: { borderColor: C.blue, background: C.sel },
 			meta: { color: C.ink3, fontSize: "11.5px", flex: "0 0 auto" },
+			// 多工作区时项目名旁边的"属于哪个工作区"小标签（只有一个工作区时不渲染它）
+			wsTag: { color: C.ink3, fontSize: "10.5px", border: "1px solid " + C.line, borderRadius: "999px",
+				padding: "0 6px", flex: "0 0 auto", whiteSpace: "nowrap" },
 			title: { fontWeight: 600, fontSize: "13.5px", margin: "2px 0 8px" },
 			btn: { background: C.hover, border: "1px solid " + C.line3, color: C.ink,
 				borderRadius: "8px", padding: "7px 12px", fontSize: "12.5px", cursor: "pointer", fontFamily: "inherit" },
@@ -166,16 +169,22 @@ window.__ModuleLoader__.load({
 		}
 
 		// ───────────────────────── 右侧页签内容 ─────────────────────────
-		/** 预览一个文件：图直接显示、HTML 用平台预览页（沙箱 + localStorage 垫片）、其余按文本看 */
+		/** 预览一个文件：图直接显示、HTML 用平台预览页（沙箱 + localStorage 垫片）、其余按文本看
+		 *  ⚠️ 2026-10-03 起 `path` 是个对象 `{path, ws}` —— 一个账号可能有**好几个工作区**，
+		 *     光有相对路径分不清是哪个工作区里的（两个工作区都可能有 `index.html`）。 */
 		function FilePreview(props) {
-			var sel = props.path;
-			if (/\.(png|jpe?g|gif|webp)$/i.test(sel)) return React.createElement("img", { src: platformBase() + "/api/workspace/raw?path=" + encodeURIComponent(sel), style: { maxWidth: "100%", borderRadius: "10px", border: "1px solid " + C.line } });
-			if (/\.html?$/i.test(sel)) return React.createElement("iframe", { src: platformBase() + "/view.html?path=" + encodeURIComponent(sel), style: { width: "100%", height: "430px", border: "1px solid " + C.line, borderRadius: "10px", background: C.bg } });
-			return React.createElement(TextView, { path: sel });
+			var sel = props.path || {};
+			var p = sel.path;
+			var wsq = sel.ws ? "&ws=" + encodeURIComponent(sel.ws) : "";
+			if (/\.(png|jpe?g|gif|webp)$/i.test(p)) return React.createElement("img", { src: platformBase() + "/api/workspace/raw?path=" + encodeURIComponent(p) + wsq, style: { maxWidth: "100%", borderRadius: "10px", border: "1px solid " + C.line } });
+			if (/\.html?$/i.test(p)) return React.createElement("iframe", { src: platformBase() + "/view.html?path=" + encodeURIComponent(p) + wsq, style: { width: "100%", height: "430px", border: "1px solid " + C.line, borderRadius: "10px", background: C.bg } });
+			return React.createElement(TextView, { path: p, ws: sel.ws });
 		}
 
 		/** 我的项目：一个项目 = 一个文件夹 / 一组同名文件 / 一个单文件作品；
-		    点项目展开它的文件，点文件预览。分组由后端 server/projects.mjs 统一算。 */
+		    点项目展开它的文件，点文件预览。分组由后端 server/projects.mjs 统一算（一个工作区一组）。
+		    2026-10-03：**横跨所有工作区** —— 只有这样，他在 `~/视频工作流开发` 里做的东西才会出现。
+		    项目上的 `ws` / `wsTitle` 标出它属于哪个工作区；只有一个工作区时界面跟以前一模一样。 */
 		function ProjectsBody() {
 			var st = useFetch("/api/workspace/projects");
 			var openS = React.useState(null), open = openS[0];
@@ -184,45 +193,54 @@ window.__ModuleLoader__.load({
 			if (st.error) return React.createElement("div", { style: S.wrap }, React.createElement("div", { style: S.hint }, "读取失败：" + st.error));
 			var projects = (st.data && st.data.projects) || [];
 			var totalFiles = (st.data && st.data.files) || 0;
+			var multi = ((st.data && st.data.workspaces) || []).length > 1;
+			// 同一个工作区里重名的项目是两回事，所以"展开哪个"的键要带上工作区
+			var keyOf = function (p) { return (p.ws || "") + "\u0000" + p.name; };
 			var preview = sel ? React.createElement("div", { style: { marginBottom: "10px" } }, React.createElement(FilePreview, { path: sel })) : null;
 			var list = projects.map(function (p) {
-				var on = open === p.name;
+				var pk = keyOf(p);
+				var on = open === pk;
 				var head = React.createElement("div", {
-					key: p.name, onClick: function () { openS[1](on ? null : p.name); if (!on) selS[1](null); },
+					key: pk, onClick: function () { openS[1](on ? null : pk); if (!on) selS[1](null); },
 					style: mix(S.row, on ? S.rowOn : {})
 				},
 					React.createElement("span", { style: { flex: "0 0 auto" } }, p.kind === "folder" ? "📁" : p.count > 1 ? "🗂" : "📄"),
 					React.createElement("span", { style: { flex: "1", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } },
 						p.name + (p.count > 1 ? "（" + p.count + " 个文件）" : "")),
+					// 多工作区时才挂这个标签（只有一个工作区时后端也不会有多条，挂了反而多余）
+					multi ? React.createElement("span", { style: S.wsTag }, p.wsTitle || "工作区") : null,
 					React.createElement("span", { style: S.meta }, fmtSize(p.bytes)));
 				if (!on) return head;
 				var kids = p.files.map(function (f) {
 					var short = f.name.indexOf("/") >= 0 ? f.name.slice(f.name.indexOf("/") + 1) : f.name;
+					var picked = sel && sel.path === f.name && (sel.ws || "") === (p.ws || "");
 					return React.createElement("div", {
-						key: f.name, onClick: function () { selS[1](f.name); },
-						style: mix(S.row, { marginLeft: "14px", background: "transparent" }, sel === f.name ? S.rowOn : {})
+						key: f.name, onClick: function () { selS[1]({ path: f.name, ws: p.ws }); },
+						style: mix(S.row, { marginLeft: "14px", background: "transparent" }, picked ? S.rowOn : {})
 					},
 						React.createElement("span", { style: { flex: "1", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", color: C.ink2 } }, short),
 						React.createElement("span", { style: S.meta }, fmtSize(f.size)));
 				});
+				var pubWs = p.ws ? "&ws=" + encodeURIComponent(p.ws) : "";
 				kids.push(React.createElement("div", { key: "__pub", style: { marginLeft: "14px", padding: "2px 0 4px" } },
 					React.createElement("a", {
 						href: platformBase() + "/community.html?" + (p.kind === "folder"
 							? "publish=" + encodeURIComponent(p.name + "/")
-							: "files=" + encodeURIComponent((p.files || []).map(function (f) { return f.name; }).join(","))),
+							: "files=" + encodeURIComponent((p.files || []).map(function (f) { return f.name; }).join(","))) + pubWs,
 						target: "_blank", rel: "noopener",
 						style: { fontSize: "12px", color: C.ink2, textDecoration: "underline" }
 					}, "🚀 发布到项目广场")));
-				return React.createElement("div", { key: p.name }, head, kids);
+				return React.createElement("div", { key: pk }, head, kids);
 			});
 			return React.createElement("div", { style: S.wrap },
 				React.createElement("div", { style: S.title }, "📦 我的项目（" + projects.length + "）"),
-				React.createElement("div", { style: S.hint }, "一个项目 = 一件事。共 " + totalFiles + " 个文件，点项目展开、点文件就能看（HTML 还能当场玩）"),
+				React.createElement("div", { style: S.hint }, "一个项目 = 一件事。共 " + totalFiles + " 个文件，点项目展开、点文件就能看（HTML 还能当场玩）" +
+					(multi ? "。你有 " + ((st.data && st.data.workspaces) || []).length + " 个工作区，标签写着项目在哪个工作区里。" : "")),
 				preview,
 				React.createElement("div", { style: { marginTop: "10px" } }, list));
 		}
 		function TextView(props) {
-			var st = useFetch("/api/workspace/file?path=" + encodeURIComponent(props.path));
+			var st = useFetch("/api/workspace/file?path=" + encodeURIComponent(props.path) + (props.ws ? "&ws=" + encodeURIComponent(props.ws) : ""));
 			if (st.loading) return React.createElement("div", { style: S.hint }, "读取中…");
 			if (st.error) return React.createElement("div", { style: S.hint }, "读取失败：" + st.error);
 			var d = st.data || {};
@@ -797,11 +815,14 @@ window.__ModuleLoader__.load({
 					// 学生天天看这个词，写成"字"反而要对不上号。其余照旧零术语（不写 UTC、不写实现词）。
 					"今天你在「稳定模式」上已经用掉了 " + fmtWan(q.tokensToday) + " token（每天就这么多）。" +
 					"接下来这一整天都走免费模型：活照样能干完，就是想得慢一些、复杂一点的活容易出错。" +
-					// ⚠️ 2026-10-02：这里原来写「省钱模式」—— 界面里根本没有叫这个名字的选项
-					//    （那是"免费模式"的旧叫法，现在叫「混合模式」）。指向一个不存在的按钮，
-					//    比不说更糟：他会去找、找不到，然后以为平台坏了。
-					//    "混合模式"自己也说明白了它免费垫底，所以这里指它是准确的。
-					"想省着点用，可以把模型切成「混合模式」（免费垫底，撑不住才用稳定模型）；" +
+					// ⚠️ 这里改过三次名字，教训都记着（别凭印象写，要对着 mymodel.mjs 的 name 写）：
+					//    · 2026-10-02：原来写「省钱模式」—— 界面里根本没有这个名字的选项，
+					//      指向不存在的按钮比不说更糟（他会去找、找不到，然后以为平台坏了）；
+					//    · 2026-10-04：从「混合模式」改成「免费模式」—— 因为同一天去掉了
+					//      "撑不住自动升到付费"（那条路现在物理上够不着付费通道，见 freeOnlyRoutes）。
+					//      留着"混合/自动升级"就是骗人：学生以为会兜底，实际会直接报错。
+					//    这个名字必须和 mymodel.mjs 里 pool 的 name 逐字对得上。
+					"想省着点用，可以把模型切成「免费模式」（只用免费通道，绝不会用付费模型）；" +
 					(q.resetAt || "第二天早上 8 点额度自动恢复") + "。"));
 		}
 

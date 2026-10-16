@@ -52,6 +52,7 @@
 <link rel="stylesheet" href="/nav.css">
 </head>
 <body>
+<div class="wrap">
   <div id="siteNav"></div>
 <header>
   <span class="t" id="title">项目</span>
@@ -62,7 +63,6 @@
   <button class="btn" id="toWs">去工作台改</button>
 </header>
 
-<div class="wrap">
   <p class="cap" style="margin:0 0 4px">点文件就能看：网页当场跑、图片直接显示、笔记排版、代码高亮。文本文件还能当场改。</p>
   <p class="cap" id="askAI" style="margin:0 0 14px;display:none"></p>
   <div class="files" id="files"><div class="cap">读取中…</div></div>
@@ -77,7 +77,16 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 const toast = (m) => { const t = $("#toast"); t.textContent = m; t.classList.add("on"); setTimeout(() => t.classList.remove("on"), 1800); };
 const fmt = (b) => (b < 1024 ? b + " B" : b < 1048576 ? (b / 1024).toFixed(1) + " KB" : (b / 1048576).toFixed(1) + " MB");
-const raw = (p) => "/w/" + String(p).split("/").map(encodeURIComponent).join("/");   // 按目录结构取：网页里的相对引用（style.css / script.js）才对得上（2026-09-26）
+// ── 多工作区（2026-10-03）──
+// `ws` 指哪个工作区；不给 = 默认那个（老链接一字不改）。
+// ⚠️ 预览地址必须把工作区写进**路径**（`/w/@<id>/…`），不能像别的接口那样放查询串 ——
+//    页面里的相对引用（`<link href="style.css">`）解析时会把查询串丢掉，那样 CSS 会落回
+//    默认工作区变 404、页面又只剩白底黑字。理由见 server/app.mjs 的 /w/ 那段。
+const WS = new URLSearchParams(location.search).get("ws") || "";
+const wsPath = WS ? "@" + encodeURIComponent(WS) + "/" : "";
+const wsQ = WS ? "ws=" + encodeURIComponent(WS) : "";        // 当第一个查询参数
+const wsQa = WS ? "&ws=" + encodeURIComponent(WS) : "";      // 接在别的参数后面
+const raw = (p) => "/w/" + wsPath + String(p).split("/").map(encodeURIComponent).join("/");   // 按目录结构取：网页里的相对引用（style.css / script.js）才对得上（2026-09-26）
 const folder = new URLSearchParams(location.search).get("path") || "";
 const FILE_KIND = (n) => {
   const e = (n.split(".").pop() || "").toLowerCase();
@@ -91,14 +100,20 @@ let cur = null;
 
 // 「整个项目打包带走」：后端把文件夹（或整个工作区）打成一个 zip 发下来 ——
 // 一个多文件项目不用再一个一个点下载（2026-09-27 加）。
-$("#dlAll").href = "/api/workspace/download" + (folder ? "?path=" + encodeURIComponent(folder.replace(/\/?$/, "")) : "");
+$("#dlAll").href = "/api/workspace/download" + (folder ? "?path=" + encodeURIComponent(folder.replace(/\/?$/, "")) + wsQa : (wsQ ? "?" + wsQ : ""));
 $("#dlAll").textContent = folder ? "整个项目打包带走" : "全部打包带走";
 
 (async function () {
   $("#title").textContent = folder || "我的文件";
   try {
     const j = await (await fetch("/api/workspace/files", { cache: "no-store" })).json();
-    const all = (j.files || []).filter((f) => !f.dir);
+    // ⚠️ 现在这个接口**横跨所有工作区**，所以必须自己筛出"当前这个工作区"的：
+    // 不筛的话，两个工作区里同名的文件夹会串在一起（点开 A 项目看见 B 项目的文件）。
+    const wsList = j.workspaces || [];
+    const curWs = WS || (wsList.find((w) => w.primary) || {}).id || "";
+    const curWsName = (wsList.find((w) => w.id === curWs) || {}).title || "";
+    if (!folder && curWsName) $("#title").textContent = curWsName;     // 根目录：标题就是工作区名
+    const all = (j.files || []).filter((f) => !f.dir && f.ws === curWs);
     const inside = folder ? all.filter((f) => f.name.startsWith(folder.replace(/\/?$/, "/"))) : all.filter((f) => !f.name.includes("/"));
     $("#meta").textContent = inside.length + " 个文件";
     if (!inside.length) { $("#files").innerHTML = '<div class="cap">这个项目里还没有文件。</div>'; return; }
@@ -132,7 +147,7 @@ function openFile(p) {
   if (k === "image") { st.innerHTML = '<img src="' + raw(p) + '" alt="">'; return; }
   if (k === "html") { st.innerHTML = '<iframe sandbox="allow-scripts allow-popups allow-forms allow-modals" referrerpolicy="no-referrer" src="' + raw(p) + '"></iframe>'; return; }
   st.innerHTML = '<div class="cap">读取中…</div>';
-  fetch("/api/workspace/file?path=" + encodeURIComponent(p), { cache: "no-store" }).then((r) => r.json()).then((d) => {
+  fetch("/api/workspace/file?path=" + encodeURIComponent(p) + (wsQ ? "&" + wsQ : ""), { cache: "no-store" }).then((r) => r.json()).then((d) => {
     if (d.error) { st.innerHTML = '<div class="cap">' + esc(d.error) + "</div>"; return; }
     if (d.kind === "markdown") { st.innerHTML = '<article class="md">' + DOMPurify.sanitize(marked.parse(String(d.text || ""))) + "</article>"; return; }
     if (d.tooBig) { st.innerHTML = '<div class="cap">文件太大（>1MB），请点上面「去工作台改」或下载看。</div>'; return; }
@@ -150,7 +165,7 @@ function openFile(p) {
     if (editable) {
       $("#save").onclick = async () => {
         const r = await fetch("/api/workspace/save", { method: "POST", headers: { "content-type": "application/json" },
-          body: JSON.stringify({ path: p, text: $("#ta").value }) });
+          body: JSON.stringify({ path: p, text: $("#ta").value, ws: WS || undefined }) });
         const j = await r.json().catch(() => ({}));
         toast(r.ok ? "保存好了" : ("没保存成：" + (j.error || r.status)));
       };

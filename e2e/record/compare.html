@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>配乐 A/B 试听：Opus 5.5 真引擎 vs 我的第一版</title>
+<style>
+  body{background:#0a0c11;color:#e8edf6;font:15px/1.6 system-ui,"PingFang SC",sans-serif;max-width:760px;margin:0 auto;padding:28px}
+  h1{font-size:18px;margin:0 0 4px}
+  p.sub{color:#9fb0c8;margin:0 0 20px}
+  .card{background:#151b26;border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:18px 20px;margin:14px 0}
+  .card b{color:#9db8ff}
+  .tag{display:inline-block;background:rgba(91,140,255,.15);color:#9db8ff;border-radius:999px;padding:2px 10px;font-size:12px;margin-bottom:6px}
+  audio{width:100%;margin-top:10px}
+  ul{margin:8px 0 0;padding-left:18px;color:#c4d2e6}
+  li{margin:3px 0}
+</style>
+</head>
+<body>
+  <h1>配乐 A/B 试听</h1>
+  <p class="sub">同样是纯代码合成、无版权。差别在引擎，不在"会不会写音符"。</p>
+
+  <div class="card">
+    <span class="tag">他们 · Opus 5.5 真实引擎样片</span>
+    <p>来源：<code>opus-video-skills</code> 仓库里 <code>kinetic-reel</code> 样例的 <code>score.mjs</code>（本人跑出来的 85s 真实输出）。含侧链压缩、Freeverb 混响、tanh 黏合、分段能量设计。</p>
+    <audio controls preload="auto" src="opus-sample-kinetic.wav"></audio>
+    <ul>
+      <li>侧链 ducking：鼓一响音乐自动让位（pumping 律动）</li>
+      <li>噪声只用瞬时（kick click 20ms / snare 250ms / hat 60ms），<b>没有持续嘶嘶底噪</b></li>
+      <li>分段 RMS：intro .166 → MS .201 → <b>Surgery .114（半速段落刻意压低）</b> → RAG .205 → trace .203</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <span class="tag">我 · 第一版（已废弃）</span>
+    <p>之前发的 <code>sample-24s.wav</code>。鼓组全程白噪声 + 一阶低通 + 单调渐强 → "一直响的噪声 + 死板"。</p>
+    <audio controls preload="auto" src="sample-24s.wav"></audio>
+    <ul>
+      <li>噪声铺满全程 → 背景持续嘶嘶</li>
+      <li>无侧链 → 鼓和音乐互殴、糊</li>
+      <li>分段 RMS 单调 0.095→0.616，无段落起伏</li>
+    </ul>
+  </div>
+
+  <p style="color:#9fb0c8;font-size:13px">下一步：把他们的引擎技术（侧链、Freeverb、tanh、分段能量、噪声瞬时化）移植进我们的 <code>make-music.mjs</code>。要我动手就说。</p>
+</body>
+</html>
