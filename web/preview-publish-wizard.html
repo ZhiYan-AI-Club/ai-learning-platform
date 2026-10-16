@@ -21,20 +21,19 @@
 <link rel="stylesheet" href="/base.css">
 <style>
   /* 只写本页独有的。设计系统里没有的：遮罩/弹窗壳、步骤条、类型选项卡、小字说明。 */
-  .wz-veil{position:fixed;inset:0;background:rgba(4,7,14,.72);display:flex;align-items:flex-start;
-    justify-content:center;padding:24px 16px;overflow:auto;z-index:20}
-  .wz-shell{width:100%;max-width:620px;background:var(--pui-card);border:1px solid var(--pui-line-strong);
-    border-radius:var(--pui-r-lg);overflow:hidden}
+  .wz-veil{position:fixed;inset:0;background:rgba(4,7,14,.72);display:flex;align-items:flex-start;justify-content:center;padding:24px 16px;overflow:auto;z-index:20}
+  .wz-shell{width:100%;max-width:620px;background:var(--pui-card);border:1px solid var(--pui-line-strong);border-radius:var(--pui-r-lg);overflow:hidden}
   .wz-bar{display:flex;align-items:center;gap:var(--pui-sp-2);padding:11px 15px;border-bottom:1px solid var(--pui-line)}
   .wz-body{padding:var(--pui-sp-4)}
   .wz-sub{color:var(--pui-caption);font-size:var(--pui-fs-caption);line-height:1.65}
+  /* 输入框外观：theme.css 只管过渡不管外观，各页自备（口径同 community.html:65）。
+     排除 checkbox/radio —— 不排会给勾选框糊深色底。 */
+  input:not([type="checkbox"]):not([type="radio"]),select{background:var(--pui-bg-raised);border:1px solid var(--pui-line-strong);border-radius:9px;padding:9px 12px;color:var(--pui-ink);font:inherit;font-size:14px;box-sizing:border-box}
   .wz-steps{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:var(--pui-sp-4)}
-  .wz-dot{font-size:var(--pui-fs-caption);padding:3px 10px;border-radius:var(--pui-r-pill);
-    color:var(--pui-caption);background:var(--pui-bg-raised)}
+  .wz-dot{font-size:var(--pui-fs-caption);padding:3px 10px;border-radius:var(--pui-r-pill);color:var(--pui-caption);background:var(--pui-bg-raised)}
   .wz-dot.on{color:var(--pui-ink);background:var(--pui-card-on);font-weight:600}
   .wz-opt{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:8px;margin-top:8px}
-  .wz-opt label{cursor:pointer;padding:11px 13px;border-radius:var(--pui-r-md);
-    background:var(--pui-bg-raised);border:1px solid var(--pui-line);font-size:var(--pui-fs-sm);line-height:1.5}
+  .wz-opt label{cursor:pointer;padding:11px 13px;border-radius:var(--pui-r-md);background:var(--pui-bg-raised);border:1px solid var(--pui-line);font-size:var(--pui-fs-sm);line-height:1.5}
   .wz-opt label.on{border-color:var(--pui-accent);background:var(--pui-card-on)}
   .wz-f{display:block;margin-top:var(--pui-sp-3)}
   .wz-foot{display:flex;align-items:center;gap:var(--pui-sp-2);margin-top:var(--pui-sp-5)}
