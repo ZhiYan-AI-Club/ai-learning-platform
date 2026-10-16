@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="zh-CN">
+<!--
+  预览页（不是线上页面）：新发布向导长什么样。
+  2026-10-16 定的规矩（AGENTS.md 第四节）：功能性更新上线前先给 HTML 预览。
+
+  ⚠️ 必须走 http 打开，不能双击文件 —— 样式是绝对路径（/theme.css）。
+     http://127.0.0.1:8080/preview-publish-wizard.html
+
+  这一版按「和设计系统统一」重做（用户 2026-10-16 选的 B）：
+    · 组件全用 .pui-*（不再用 .panel/.box/.cap 那套 community.html 的私有类）
+    · 颜色全用 var(--pui-*)，不硬编码
+    · 向导做成**弹窗**（平台所有操作面板都是弹窗形态）
+-->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>预览 · 发布向导</title>
+<link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/nav.css">
+<link rel="stylesheet" href="/base.css">
+<style>
+  /* 只写本页独有的。设计系统里没有的：遮罩/弹窗壳、步骤条、类型选项卡、小字说明。 */
+  .wz-veil{position:fixed;inset:0;background:rgba(4,7,14,.72);display:flex;align-items:flex-start;
+    justify-content:center;padding:24px 16px;overflow:auto;z-index:20}
+  .wz-shell{width:100%;max-width:620px;background:var(--pui-card);border:1px solid var(--pui-line-strong);
+    border-radius:var(--pui-r-lg);overflow:hidden}
+  .wz-bar{display:flex;align-items:center;gap:var(--pui-sp-2);padding:11px 15px;border-bottom:1px solid var(--pui-line)}
+  .wz-body{padding:var(--pui-sp-4)}
+  .wz-sub{color:var(--pui-caption);font-size:var(--pui-fs-caption);line-height:1.65}
+  .wz-steps{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:var(--pui-sp-4)}
+  .wz-dot{font-size:var(--pui-fs-caption);padding:3px 10px;border-radius:var(--pui-r-pill);
+    color:var(--pui-caption);background:var(--pui-bg-raised)}
+  .wz-dot.on{color:var(--pui-ink);background:var(--pui-card-on);font-weight:600}
+  .wz-opt{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:8px;margin-top:8px}
+  .wz-opt label{cursor:pointer;padding:11px 13px;border-radius:var(--pui-r-md);
+    background:var(--pui-bg-raised);border:1px solid var(--pui-line);font-size:var(--pui-fs-sm);line-height:1.5}
+  .wz-opt label.on{border-color:var(--pui-accent);background:var(--pui-card-on)}
+  .wz-f{display:block;margin-top:var(--pui-sp-3)}
+  .wz-foot{display:flex;align-items:center;gap:var(--pui-sp-2);margin-top:var(--pui-sp-5)}
+</style>
+</head>
+<body>
+<div class="pui-page pui-page--read">
+  <div id="siteNav"></div>
+
+  <h1>发布向导（预览）</h1>
+  <p class="lede">点下面的按钮看新的发布流程 —— 只是样子货，不会真发布任何东西。</p>
+
+  <div style="display:flex;gap:var(--pui-sp-2);align-items:center;margin-top:var(--pui-sp-4);flex-wrap:wrap">
+    <button class="pui-btn pui-btn--primary" id="open" type="button">发布我的项目</button>
+    <span class="wz-sub">（这就是广场上那个按钮将来弹出的东西）</span>
+  </div>
+
+  <p class="wz-sub" style="margin-top:var(--pui-sp-5);max-width:600px">
+    顺带看两个附带改动：<br>
+    · 首页公告条 —— <span class="pui-badge">⚠️ 平台随时会有破坏性更新，除工作区外</span><br>
+    · 广场上对不符合项目的公开标记 —— <span class="pui-badge" style="color:var(--pui-warn)">待修改配置</span>
+  </p>
+</div>
+
+<!-- ── 向导弹窗 ─────────────────────────────────────────────── -->
+<div class="wz-veil" id="veil" hidden>
+  <div class="wz-shell" role="dialog" aria-modal="true" aria-label="发布到广场">
+    <div class="wz-bar">
+      <b style="font-size:var(--pui-fs-md)">发布到广场</b>
+      <span style="flex:1"></span>
+      <button class="pui-btn pui-btn--ghost" id="close" type="button">取消</button>
+    </div>
+
+    <div class="wz-body">
+      <div class="wz-steps" id="steps">
+        <span class="wz-dot on">1 选项目</span>
+        <span class="wz-dot">2 类型</span>
+        <span class="wz-dot">3 基本信息</span>
+        <span class="wz-dot">4 能力</span>
+        <span class="wz-dot">5 确认</span>
+      </div>
+
+      <!-- 1 -->
+      <div class="wz-pane" data-p="1">
+        <div class="wz-sub">选一个你在工作台里做好的项目</div>
+        <select style="width:100%;margin-top:8px">
+          <option>海龟汤（文件夹）</option>
+          <option>古诗整理.md</option>
+          <option>成绩分析（文件夹）</option>
+        </select>
+        <p class="wz-sub" style="margin:var(--pui-sp-3) 0 0">发布 = 复制一份到广场。以后改工作区，广场不会自己变。</p>
+      </div>
+
+      <!-- 2 -->
+      <div class="wz-pane" data-p="2" hidden>
+        <div class="wz-sub">这是哪一类（必须选）</div>
+        <div class="wz-opt" id="typeOpt">
+          <label data-t="笔记">📄 笔记<span class="wz-sub"><br>md / docx / pptx</span></label>
+          <label data-t="图集">🖼 图集<span class="wz-sub"><br>图片 · 视频</span></label>
+          <label data-t="静态网页">🌐 静态网页<span class="wz-sub"><br>纯前端，直接跑</span></label>
+          <label data-t="动态应用">⚙️ 动态应用<span class="wz-sub"><br>要后端 · 需审批</span></label>
+        </div>
+        <p class="wz-sub" id="typeHint" style="margin:var(--pui-sp-3) 0 0">选了才会出后面那几步的字段。</p>
+      </div>
+
+      <!-- 3 -->
+      <div class="wz-pane" data-p="3" hidden>
+        <label class="wz-f"><span class="wz-sub">起个名字</span>
+          <input style="width:100%;margin-top:6px" placeholder="比如：打砖块" maxlength="40"></label>
+        <label class="wz-f"><span class="wz-sub">一句话说明（可选）</span>
+          <input style="width:100%;margin-top:6px" placeholder="比如：手机上也能玩" maxlength="90"></label>
+        <p class="wz-sub" style="margin:var(--pui-sp-3) 0 0">
+          封面：项目里放 <code>cover.png</code>（16:9）自动带上 · <span class="pui-badge">已检测到 ✓</span></p>
+      </div>
+
+      <!-- 4 -->
+      <div class="wz-pane" data-p="4" hidden>
+        <div class="wz-sub">这个项目要申请什么能力</div>
+        <div style="margin-top:8px;display:grid;gap:7px;font-size:var(--pui-fs-sm)">
+          <label><input type="checkbox" checked> 存档 —— 每人一份（最高分、进度）</label>
+          <label><input type="checkbox"> 公共 —— 大家共用一份（报名表）</label>
+          <label><input type="checkbox"> 问AI —— 网页里调平台模型</label>
+          <label><input type="checkbox"> 上传 —— 让访客传文件给你</label>
+        </div>
+
+        <div id="dynBox" hidden style="margin-top:var(--pui-sp-4);padding-top:var(--pui-sp-3);border-top:1px solid var(--pui-line)">
+          <div class="wz-sub">要多少运行内存</div>
+          <div style="margin-top:8px;display:flex;gap:8px;align-items:center">
+            <input style="width:110px" value="256"><span class="wz-sub">MB</span>
+          </div>
+          <p class="wz-sub" style="margin:var(--pui-sp-3) 0 0">
+            提交后<b>要等管理员批</b>；批准的是额度，每次启动还会再看一次内存够不够。</p>
+        </div>
+        <p class="wz-sub" id="staticHint" style="margin:var(--pui-sp-3) 0 0">静态项目自动给 20MB 体量，不用申请、不用等审批。</p>
+      </div>
+
+      <!-- 5 -->
+      <div class="wz-pane" data-p="5" hidden>
+        <div id="sumBox" style="font-size:var(--pui-fs-sm);line-height:1.9"></div>
+        <div style="margin-top:var(--pui-sp-3)"><span class="pui-badge" id="outBadge">免审 · 直接发布</span></div>
+      </div>
+
+      <div class="wz-foot">
+        <button class="pui-btn" id="prev" type="button">上一步</button>
+        <button class="pui-btn pui-btn--primary" id="next" type="button">下一步</button>
+        <span class="wz-sub" id="pos"></span>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="/nav.js"></script>
+<script>
+(function(){
+  var step = 1, TYPE_MAX = 5, type = "";
+  var $ = function(s){ return document.querySelector(s); };
+  function render(){
+    document.querySelectorAll(".wz-pane").forEach(function(p){ p.hidden = Number(p.dataset.p) !== step; });
+    document.querySelectorAll(".wz-dot").forEach(function(d,i){ d.classList.toggle("on", i === step - 1); });
+    $("#prev").disabled = step === 1;
+    $("#next").textContent = step === TYPE_MAX ? "发布（预览，不会真发）" : "下一步";
+    $("#pos").textContent = "第 " + step + " / " + TYPE_MAX + " 步";
+    // ⚠️ 按类型显隐要**每一步**都同步：内存框在第 4 步，而 summary() 只在第 5 步跑 ——
+    //    只在 summary 里同步的话，第 4 步永远看不到那个框（本页自测抓到过）。
+    syncByType();
+    if (step === 5) summary();
+  }
+  function syncByType(){
+    var dyn = type === "动态应用";
+    $("#dynBox").hidden = !dyn;
+    $("#staticHint").hidden = dyn;
+  }
+  function summary(){
+    var dyn = type === "动态应用";
+    $("#sumBox").innerHTML =
+      "类型：<b>" + (type || "（没选）") + "</b><br>" +
+      "名字：打砖块<br>说明：手机上也能玩<br>" +
+      "能力：存档" + (dyn ? " · 运行内存 256MB" : "");
+    $("#outBadge").textContent = dyn ? "需管理员审批 · 提交后进队列" : "免审 · 直接发布";
+  }
+  $("#typeOpt").addEventListener("click", function(e){
+    var lab = e.target.closest("label[data-t]"); if (!lab) return;
+    type = lab.dataset.t;
+    document.querySelectorAll("#typeOpt label").forEach(function(l){ l.classList.toggle("on", l === lab); });
+    $("#typeHint").textContent = type === "动态应用"
+      ? "动态应用要跑后端：提交后进管理员队列，按版本审。"
+      : "这一类不用审批，选完就能发。";
+  });
+  $("#next").addEventListener("click", function(){ if (step < TYPE_MAX) { step++; render(); } });
+  $("#prev").addEventListener("click", function(){ if (step > 1) { step--; render(); } });
+  $("#open").addEventListener("click", function(){ $("#veil").hidden = false; step = 1; type = ""; render(); });
+  $("#close").addEventListener("click", function(){ $("#veil").hidden = true; });
+  // 点遮罩空白处关掉（和平台其它浮层一致）；点面板本身不关
+  $("#veil").addEventListener("click", function(e){ if (e.target === $("#veil")) $("#veil").hidden = true; });
+  render();
+})();
+</script>
+</body>
+</html>

@@ -1,8 +1,13 @@
 {
-  "generatedAt": "2026-10-16T13:24:45.565Z",
-  "total": 316,
+  "generatedAt": "2026-10-16T14:33:41.841Z",
+  "total": 317,
   "note": "由 tools/gen-changelog.mjs 从 git 提交历史自动生成，别手改；关于平台的「技术细节」里显示的就是它。",
   "commits": [
+    {
+      "sha": "aa68382",
+      "date": "2026-10-16",
+      "subject": "docs(方案): 平台外挂内容 —— 三条路的代价对比"
+    },
     {
       "sha": "7a3b655",
       "date": "2026-10-16",
