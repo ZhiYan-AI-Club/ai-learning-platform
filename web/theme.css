@@ -240,6 +240,39 @@ p.lede, p.cap, p.note, p.mnote, p.why,
   background: var(--pui-card-on); color: var(--pui-ink-2); font-size: var(--pui-fs-caption);
 }
 
+/* ───────── 表单控件（2026-10-16 补）─────────
+   为什么补：这块一直是**缺口** —— 平台没有表单控件的设计系统，
+   四个页面各抄一份（admin.html:47 / code.html:26 / community.html:65 / model.html:35），
+   四份的 padding（8/8/10/10px）、圆角（r-sm/10px/9px/9px）、字号都不同。
+
+   连带踩的坑（2026-10-16）：community.html 那份写的是裸 `input`，**没排除 checkbox**
+   —— 那个页面一个勾选框都没有，所以没暴露；谁复制谁中招（发布向导就中了）。
+   而且 color-scheme 从来没声明过，原生勾选框一直是浏览器默认的浅色（用户提了两次）。
+
+   ⚠️ 作用域是 `body:has(#siteNav)`：工作台引的是同一份 theme.css，
+      而它的输入框由 dsh 自己画（--dsw-specific-input-major），不能被我们盖掉。
+
+   ⚠️ 必须排除 checkbox/radio：它们走 color-scheme + accent-color，不吃这套盒模型 ——
+      不加 :not() 会给勾选框糊上背景和边框。 */
+body:has(#siteNav) input:not([type="checkbox"]):not([type="radio"]),
+body:has(#siteNav) textarea,
+body:has(#siteNav) select {
+  box-sizing: border-box;
+  /* width 给 100%：model.html / community.html 原来就是靠它把输入框拉满一行的
+     （它们只有裸 `input{width:100%}`，没有容器兜底）。这里不给，那两页的表单会缩成默认宽度。
+     ⚠️ 需要在行内并排的地方（community.html:164 的聊天输入框），页面用 style="flex:1" 覆盖 —— 
+        行内样式优先级更高，不受这条影响。 */
+  width: 100%;
+  padding: 8px 11px; border-radius: var(--pui-r-sm);
+  background: var(--pui-bg-raised); border: 1px solid var(--pui-line-strong);
+  color: var(--pui-ink); font-family: var(--pui-font); font-size: var(--pui-fs-sm);
+}
+/* 勾选框 / 单选跟随平台主色 —— 不写就是浏览器自带蓝，和按钮不是一个颜色 */
+body:has(#siteNav) input[type="checkbox"],
+body:has(#siteNav) input[type="radio"] { accent-color: var(--pui-accent); cursor: pointer; }
+/* 占位符用次要字色：默认的灰在深底上偏亮，会和真输入的内容抢注意力 */
+body:has(#siteNav) ::placeholder { color: var(--pui-ink-3); }
+
 /* ───────── 动效层 .pui-fx-*（2026-10-02 加，Apple 风格）───────────
    用法：<div class="pui-card pui-fx-lift pui-fx-press">
    想让几张卡片依次进场：style="--pui-delay:80ms"（第 2 张）、160ms（第 3 张）… */

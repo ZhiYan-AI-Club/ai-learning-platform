@@ -143,6 +143,21 @@
     </div>
     <p class="note" style="margin-top:10px">上面这些跟我做进 dsh 工作台里的，是同一批类名。
     所以工作台和平台页面看起来是一套东西，不是我手调出来的，是<b>结构上就不可能不一致</b>。</p>
+
+    <div class="pui-caption" style="max-width:260px;margin-top:14px">★ 表单控件（2026-10-16 补）</div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;max-width:420px">
+      <input placeholder="输入点什么…" style="flex:1;min-width:150px">
+      <select><option>下拉选一个</option><option>第二项</option></select>
+    </div>
+    <div style="display:flex;gap:16px;align-items:center;margin-top:12px;flex-wrap:wrap">
+      <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" checked> 勾选框</label>
+      <label style="display:flex;gap:6px;align-items:center"><input type="checkbox"> 未勾选</label>
+      <label style="display:flex;gap:6px;align-items:center"><input type="radio" name="dsr" checked> 单选 A</label>
+      <label style="display:flex;gap:6px;align-items:center"><input type="radio" name="dsr"> 单选 B</label>
+    </div>
+    <p class="note" style="margin-top:10px">输入框/下拉/文本域的样式在 <code>theme.css</code> 里，
+    <b>页面什么都不用写</b>（以前 admin / code / community / model 四个页面各抄一份，尺寸还都不一样）。<br>
+    勾选框和单选走 <code>accent-color</code>，用的是平台主色 —— 不写就是浏览器自带蓝，和按钮不是一个颜色。</p>
   </div>
 
   <h2>5. 动效层：Apple 风格的全部家当</h2>
