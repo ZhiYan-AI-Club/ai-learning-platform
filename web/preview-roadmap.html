@@ -1,0 +1,327 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>重构路线图（预览）· 零基础 AI 学习平台</title>
+<!--
+  预览页：平台重构的目标与路线图。2026-10-16 起，功能性更新上线前先给 HTML 预览
+  （AGENTS.md 第四节）。
+
+  ⚠️ 这页里写的每个数字都是**当时实测**的（下面每条都注了出处）。
+     数字会过期 —— 改之前先自己跑一遍，别照抄。
+
+  骨架照抄 web/design-system.html（左侧分类目录 + 右侧正文），不自造。
+-->
+<link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/nav.css">
+<style>
+  body { margin: 0; background-color: var(--pui-bg); color: var(--pui-ink);
+         font: 15px/1.85 var(--pui-font); }
+  .shell { max-width: 1180px; margin: 0 auto; padding: 0 20px 72px; }
+  .wrap { display: flex; gap: 28px; align-items: flex-start; }
+  .toc { flex: 0 0 186px; position: sticky; top: 18px; align-self: flex-start;
+         max-height: calc(100vh - 40px); overflow-y: auto; padding-top: 2px; }
+  .toc a { display: block; font-size: 13px; color: var(--pui-ink-3); text-decoration: none;
+           padding: 5px 9px; border-radius: 8px; }
+  .toc a:hover { color: var(--pui-ink); background: var(--pui-bg-raised); }
+  .toc .g { font-size: 11px; letter-spacing: .14em; color: var(--pui-caption);
+            margin: 14px 0 4px; padding-left: 9px; }
+  .body { flex: 1; min-width: 0; }
+  @media (max-width: 820px) { .wrap { display: block; } .toc { display: none; } }
+
+  section { padding-top: 26px; scroll-margin-top: 12px; }
+  h1 { font-size: 24px; margin: 0 0 6px; }
+  h2 { font-size: 18px; margin: 0 0 10px; padding-bottom: 8px; border-bottom: 1px solid var(--pui-line); }
+  h3 { font-size: 15px; margin: 20px 0 6px; color: var(--pui-ink-2); }
+  p { color: var(--pui-ink-2); margin: 8px 0; }
+  .lead { font-size: 15.5px; color: var(--pui-ink-2); }
+  code { background: var(--pui-code); border-radius: 5px; padding: 1px 5px;
+         font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; color: var(--pui-ink-2); }
+  pre { background: var(--pui-code); border: 1px solid var(--pui-line); border-radius: var(--pui-r-md);
+        padding: 12px 14px; overflow: auto; font-size: 12.5px;
+        font-family: ui-monospace, Menlo, monospace; color: var(--pui-ink-2); }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--pui-line);
+           font-size: 13.5px; vertical-align: top; }
+  th { color: var(--pui-caption); font-weight: 600; font-size: 12.5px; }
+  .note { font-size: 12.5px; color: var(--pui-ink-3); }
+  .panel { background: var(--pui-card); border: 1px solid var(--pui-line);
+           border-radius: var(--pui-r-lg); padding: 16px 18px; margin: 12px 0; }
+  .stop { border-left: 3px solid var(--pui-warn); }
+  .go { border-left: 3px solid var(--pui-ok); }
+  .no { border-left: 3px solid var(--pui-line-strong); }
+  .kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 12px 0; }
+  .kv div { background: var(--pui-bg-raised); border-radius: var(--pui-r-md); padding: 11px 13px; }
+  .kv b { display: block; font-size: 20px; font-weight: 600; }
+  .kv span { font-size: 12px; color: var(--pui-caption); }
+  .step { display: flex; gap: 12px; align-items: flex-start; }
+  .step .n { flex: 0 0 26px; height: 26px; border-radius: 50%; background: var(--pui-card-on);
+             display: flex; align-items: center; justify-content: center;
+             font-size: 12.5px; font-weight: 600; margin-top: 2px; }
+</style>
+</head>
+<body class="pui-grad-ambient">
+<div class="shell">
+  <div id="siteNav"></div>
+  <script src="/nav.js"></script>
+
+  <div class="wrap">
+  <nav class="toc">
+    <div class="g">目标</div>
+    <a href="#goal">要做到什么</a>
+    <a href="#today">今天什么样</a>
+    <div class="g">要解决什么</div>
+    <a href="#problems">六个问题</a>
+    <a href="#scope">做什么 / 不做什么</a>
+    <div class="g">怎么走</div>
+    <a href="#steps">四步走</a>
+    <a href="#risks">风险与底线</a>
+    <a href="#open">待你定的</a>
+  </nav>
+
+  <div class="body">
+    <h1>重构路线图</h1>
+    <p class="lead">把广场从「发一个快照」变成「平台按配置托管项目」。
+    这一页是<b>目标与顺序</b>，不是施工细节 —— 细节在每步开工前单独出预览。</p>
+
+    <div class="panel stop">
+      <b>⚠️ 先说清楚前提</b>
+      <p class="note" style="margin-bottom:0">平台处于<b>测试期</b>：课程中心与任务中心完成后才进正式版。
+      期间允许破坏性更新 —— 所以这一轮<b>不为老项目做兼容迁移</b>，不合适的直接在广场标出来。
+      你的文件在工作区里，不会动。</p>
+    </div>
+
+    <!-- ══════════ 目标 ══════════ -->
+    <section id="goal">
+      <h2>要做到什么</h2>
+      <p>一句话：<b>项目用一份配置文件声明"我是什么、我要什么"，平台照着它去托管。</b></p>
+
+      <table>
+        <thead><tr><th>现在</th><th>重构后</th></tr></thead>
+        <tbody>
+          <tr><td>类型靠<b>平台猜</b>（看入口文件扩展名）</td><td>类型由项目<b>声明</b>，平台不猜</td></tr>
+          <tr><td>能力只能<b>手写 project.json</b>，没界面</td><td>发布向导里<b>勾选</b>，写进配置文件</td></tr>
+          <tr><td>资源申请在<b>另一个入口</b>，和发布分开</td><td>收进向导的「高级设置」，一处办完</td></tr>
+          <tr><td>有后端的大项目<b>没地方跑</b></td><td>声明为动态应用 → 走审批 → 平台起容器</td></tr>
+          <tr><td>不符合规范的项目<b>混在广场里</b></td><td>公开<b>标记</b>，长期不改就撤下（文件保留）</td></tr>
+        </tbody>
+      </table>
+
+      <div class="panel">
+        <b>贯穿全过程的四条硬规矩</b>
+        <ol style="margin:8px 0 0">
+          <li><b>类型只带默认值，发放仍走审批</b> —— 配置文件是"申请"，不是"授权"。
+             学生写一句 <code>type: 动态应用</code> 不会自动拿到内存。</li>
+          <li><b>动态应用按版本审</b> —— 批准的是某一版；发新版要重审（否则审批被绕过）。</li>
+          <li><b>能力走平台代理，不放宽沙箱</b> —— <code>/w/</code> 的两行 CSP 和 iframe sandbox
+             从头到尾不动。</li>
+          <li><b>每步先给 HTML 预览</b>，你点头再落地。</li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- ══════════ 今天什么样 ══════════ -->
+    <section id="today">
+      <h2>今天什么样（实测）</h2>
+      <div class="kv">
+        <div><b>25</b><span>server/ 模块 · 9690 行</span></div>
+        <div><b>30</b><span>web/ 页面（含 4 个预览页）</span></div>
+        <div><b>5</b><span>packages/ 包</span></div>
+        <div><b>86</b><span>项自检通过</span></div>
+      </div>
+
+      <table>
+        <thead><tr><th>能力</th><th>状态</th><th>出处</th></tr></thead>
+        <tbody>
+          <tr><td>静态项目托管（快照 / 版本 / 封面）</td><td>✅ 有</td><td><code>community.mjs</code></td></tr>
+          <tr><td>读访客工作区（内存授权 + 90s 心跳）</td><td>✅ 有</td><td><code>community.mjs:50</code></td></tr>
+          <tr><td>项目存储 + 配额（512MB/账号）</td><td>✅ 有</td><td><code>community.mjs:38</code></td></tr>
+          <tr><td>资源申请 + 管理员审批链</td><td>✅ 有</td><td><code>community.mjs:1246</code></td></tr>
+          <tr><td>问AI（注入 <code>问AI()</code>，读登录态）</td><td>✅ 有（暂只管理员）</td><td><code>AI_PILOT_ADMINS_ONLY</code></td></tr>
+          <tr><td><b>动态项目真的跑起来</b></td><td>❌ <b>零实现</b></td><td>搜遍 server/ 无执行层</td></tr>
+          <tr><td><code>service</code> 能力被消费</td><td>❌ 只在白名单字面量里</td><td><code>community.mjs:60</code></td></tr>
+        </tbody>
+      </table>
+      <p class="note">最后两行是你 2026-10-16 确认过的：动态项目<b>当初就是故意只留申请、不做执行</b>。
+      这轮要把它补上。</p>
+    </section>
+
+    <!-- ══════════ 问题 ══════════ -->
+    <section id="problems">
+      <h2>要解决的六个问题</h2>
+
+      <div class="step"><span class="n">1</span><div>
+        <b>类型是猜的，不是声明的</b>
+        <p class="note"><code>typeOfEntry()</code> 看入口扩展名决定 <code>run/read/view</code>。
+        猜错的代价：<code>.docx</code> 不在 <code>MD_EXT</code> 里 → 落到 <code>run</code> → 被当网页跑，打开是乱码。
+        发布面板还留着"自动认（看你的文件）"这个选项，等于两套并存。</p>
+      </div></div>
+
+      <div class="step"><span class="n">2</span><div>
+        <b>申请散在三个地方</b>
+        <p class="note">发布面板 <code>community.html:184</code> 管类型；
+        能力只能手写 <code>project.json</code>（<code>need</code> 白名单 14 项，没界面）；
+        资源申请是另一个接口 <code>quota</code>。学生办一件事要跨三处。</p>
+      </div></div>
+
+      <div class="step"><span class="n">3</span><div>
+        <b>有后端的大项目没地方去</b>
+        <p class="note">要么塞进 20MB 的静态快照，要么去别处。内存上限
+        <code>MAX_INSTANCES=4</code> × <code>768m</code> ≈ 3GB，机器约 3.7GB —— <b>物理约束，不是设计问题</b>。</p>
+      </div></div>
+
+      <div class="step"><span class="n">4</span><div>
+        <b>不符合规范的项目混在广场里</b>
+        <p class="note">没有"待修改"这个状态，也没有退出机制。文件在工作区丢不了，
+        但广场上分不出哪个是新的、哪个是旧的。</p>
+      </div></div>
+
+      <div class="step"><span class="n">5</span><div>
+        <b>平台没告诉大家现在是什么阶段</b>
+        <p class="note">测试期可以破坏性更新，但没人知道 —— 出问题就变成"平台怎么又坏了"。
+        要加一条常驻公告。</p>
+      </div></div>
+
+      <div class="step"><span class="n">6</span><div>
+        <b>旧页面的样式是各写各的</b>
+        <p class="note">实测 <b>21 个页面</b>还在自己手写 <code>.card</code> / <code>.btn</code>。
+        设计系统有 56 个 token、26 个组件，但大部分页面没在用 —— 这是"看起来不统一"的真正来源。
+        <b>优先级最低</b>：能用，只是不够齐。</p>
+      </div></div>
+    </section>
+
+    <!-- ══════════ 范围 ══════════ -->
+    <section id="scope">
+      <h2>做什么 / 不做什么</h2>
+      <div class="panel go">
+        <b>✅ 这一轮做</b>
+        <ul style="margin:8px 0 0">
+          <li>类型改成<b>声明式</b>：配置文件里写清楚，去掉"自动认"</li>
+          <li><b>发布向导</b>（4 步）：选项目 → 类型 → 信息与设置 → 确认</li>
+          <li><b>首页公告</b>：测试期 + 破坏性更新，除工作区外</li>
+          <li><b>广场标记</b>：不符合的公开标出来，长期不改撤下</li>
+          <li><b>动态应用</b>：申请 → 审批 → 起容器（隔离 + 内存准入）</li>
+        </ul>
+      </div>
+      <div class="panel no">
+        <b>⛔ 这一轮不做</b>
+        <ul style="margin:8px 0 0">
+          <li><b>老项目兼容迁移</b> —— 测试期，不合适的直接标出来（你定的）</li>
+          <li><b>21 个旧页面返工</b> —— 改到谁顺手收谁，不专门开工</li>
+          <li><b>接腾讯云 / 外部存储</b> —— 等真需要再说；现在磁盘够（项目几百 MB~几 GB）</li>
+          <li><b>放开沙箱 CSP</b> —— 能力走代理，这条底线不动</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- ══════════ 四步走 ══════════ -->
+    <section id="steps">
+      <h2>四步走</h2>
+      <p>每步都是一个能独立验收的小东西。<b>不并行</b> —— 上一步门禁全绿再开下一步。</p>
+
+      <div class="panel">
+        <div class="step"><span class="n">1</span><div>
+          <b>公告 + 类型声明式 + 发布向导</b>　<span class="pui-badge">界面为主</span>
+          <p class="note" style="margin:6px 0 0">
+          改动：<code>community.html</code> 那个旧发布面板（<code>:171-200</code>）、
+          新增 <code>notice.json</code>、<code>readManifest</code> 认 <code>type</code>。
+          <br>验收：向导能跑通；<code>type</code> 写进配置；公告在首页。
+          <br><b>预览页已出</b>：<code>preview-publish-wizard.html</code>（等你确认这一版）</p>
+        </div></div>
+      </div>
+
+      <div class="panel">
+        <div class="step"><span class="n">2</span><div>
+          <b>广场标记与撤下</b>　<span class="pui-badge">规则为主</span>
+          <p class="note" style="margin:6px 0 0">
+          改动：项目加一个"待修改"标记字段，广场卡片公开显示；作者收通知；超期 → <code>hidden</code>。
+          <br>验收：标记可见、通知能收到、撤下后文件还在工作区。
+          <br>⚠️ 判据要窄（只看缺 <code>type</code>），不然满屏红。</p>
+        </div></div>
+      </div>
+
+      <div class="panel stop">
+        <div class="step"><span class="n">3</span><div>
+          <b>动态应用：申请 + 审批 + 准入</b>　<span class="pui-badge">最需要小心</span>
+          <p class="note" style="margin:6px 0 0">
+          改动：复用现有审批链（它已经完整），把"批准额度"扩成"批准能跑"；加<b>启动前准入判定</b>。
+          <br>准入公式（你定的）：<br>
+          <code>if (物理内存使用量 + 本项目额度 &gt; 安全线) → 拒绝启动</code>
+          <br>每次启动各查一次 —— 先启动的占了内存，后启动的自然被挡住。
+          <br>⚠️ 安全线要<b>实测</b>（平台空载 / 满实例各占多少），拍脑袋定 = 全站 OOM。</p>
+        </div></div>
+      </div>
+
+      <div class="panel stop">
+        <div class="step"><span class="n">4</span><div>
+          <b>动态应用：容器执行</b>　<span class="pui-badge">风险最高</span>
+          <p class="note" style="margin:6px 0 0">
+          做法：复用工作台那套容器逻辑（<code>instances.mjs</code> 已有
+          <code>--cap-drop ALL</code> + <code>no-new-privileges</code>），但：
+          <br>· <b>独立网桥</b>，不给 <code>host.docker.internal</code> —— 工作台那条通道要留着给 dsh 的 AI，
+          学生项目不能共用
+          <br>· <b>不占 3100-3199</b>（工作台的端口段）
+          <br>· 按版本审：批准 v1 后发 v2 要重审</p>
+        </div></div>
+      </div>
+    </section>
+
+    <!-- ══════════ 风险 ══════════ -->
+    <section id="risks">
+      <h2>风险与底线</h2>
+
+      <table>
+        <thead><tr><th>风险</th><th>怎么处理</th></tr></thead>
+        <tbody>
+          <tr><td><b>学生代码在你服务器上跑</b></td>
+              <td>靠<b>人工审核</b>兜底（你定的：代码能查）+ 容器隔离。残余风险：磁盘写满、CPU 占用、当跳板 —— 接受。</td></tr>
+          <tr><td><b>审批被绕过</b>（批准后改代码）</td>
+              <td>按版本审：发新版回待审队列。</td></tr>
+          <tr><td><b>内存超卖 → 全站 OOM</b></td>
+              <td>启动前逐次判定，超了<b>拒绝启动</b>而不是硬塞。安全线实测，不拍脑袋。</td></tr>
+          <tr><td><b>误伤工作台</b>（改 theme.css / 容器参数）</td>
+              <td>平台侧的规则一律 <code>body:has(#siteNav)</code> 作用域；容器参数按账号分开。<b>改完两边都看</b>。</td></tr>
+          <tr><td><b>改坏已有 86 项自检</b></td>
+              <td>每步改完跑 <code>.runtime/preflight.sh</code>；不为了让门禁变绿而改断言。</td></tr>
+        </tbody>
+      </table>
+
+      <div class="panel stop">
+        <b>🔴 一条绝对不能碰的线</b>
+        <p class="note" style="margin-bottom:0">学生作品的 <b>iframe sandbox</b>（<code>web/project.html:148</code>）
+        和 <code>/w/</code>、<code>/api/workspace/raw</code> 的两行 <code>content-security-policy: sandbox allow-scripts</code>
+        —— 这十几轮讨论里一次都没动过。<b>"让作品读文件"走平台代理接口，不是放开沙箱。</b></p>
+      </div>
+    </section>
+
+    <!-- ══════════ 待定 ══════════ -->
+    <section id="open">
+      <h2>待你定</h2>
+      <table>
+        <thead><tr><th>#</th><th>问题</th><th>我的建议</th></tr></thead>
+        <tbody>
+          <tr><td>1</td><td>类型有哪几个值？</td>
+              <td>笔记 / 图集 / 静态网页 / 动态应用（前三个对应现有 <code>read/view/run</code>，第四个全新）</td></tr>
+          <tr><td>2</td><td>旧的 <code>read/view/run</code> 要不要改中文？</td>
+              <td>配置里用中文，平台内部保留旧值当别名 —— 测试期无所谓，但省得改两处</td></tr>
+          <tr><td>3</td><td>公告只放首页，还是首页 + 广场？</td>
+              <td>两处都放（广场用户才最需要看到）</td></tr>
+          <tr><td>4</td><td>"待修改"多久算超期？</td>
+              <td>先只标记、不自动撤；等你看过标记数量再定天数</td></tr>
+        </tbody>
+      </table>
+      <p class="note">这四条定了，第 1 步就能开工。其余细节（配色、文案、字段名）我按现有惯例走，不单独问。</p>
+
+      <div class="panel">
+        <b>这一页怎么看</b>
+        <p class="note" style="margin-bottom:0">它是个<b>预览</b>，不是线上页面 —— 没有接进 <code>nav.js</code> 的菜单。
+        确认目标之后，第 1 步会另出一版可点的预览（发布向导那版已经在
+        <code>preview-publish-wizard.html</code>）。</p>
+      </div>
+    </section>
+  </div>
+  </div>
+</div>
+</body>
+</html>

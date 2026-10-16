@@ -1,8 +1,13 @@
 {
-  "generatedAt": "2026-10-16T15:15:40.841Z",
-  "total": 322,
+  "generatedAt": "2026-10-16T15:22:01.428Z",
+  "total": 323,
   "note": "由 tools/gen-changelog.mjs 从 git 提交历史自动生成，别手改；关于平台的「技术细节」里显示的就是它。",
   "commits": [
+    {
+      "sha": "47a4ef7",
+      "date": "2026-10-16",
+      "subject": "refactor(设计系统): 重排成左侧分类目录 —— 点一下就跳，不再是一条长文"
+    },
     {
       "sha": "4ac5f56",
       "date": "2026-10-16",
