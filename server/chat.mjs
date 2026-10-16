@@ -90,10 +90,19 @@ export function lastAt(root, ch) {
   return items.length ? items[items.length - 1].at : 0;
 }
 
-/** 取消息：after 给时间戳就只回比它新的（轮询增量） */
+/**
+ * 取消息：after 给时间戳就只回「那之后」的（轮询增量）。
+ *
+ * ⚠️ 用 at > after - 1 而不是 at > after（2026-10-05 修的真 bug）：
+ *   两条消息可能落在**同一毫秒**（一个人快速连发、或两个人同时发）。
+ *   严格大于时，第二条会被判成「不新」，于是**永远拉不到** ——
+ *   要等下一次有人说话才被带出来。
+ *   这是自测（test-chat）偶发红了一次才发现的：看着像测试不稳定，其实是真丢消息。
+ *   容差 1ms 会重复拉到同毫秒的那条，所以**调用方必须按 id 去重**（前端已经这么做）。
+ */
 export function messages(root, ch, { after = 0, limit = 200 } = {}) {
   const items = load(root, ch);
-  const from = items.filter((x) => x.at > after);
+  const from = items.filter((x) => x.at > after - 1);
   return from.slice(-limit);
 }
 

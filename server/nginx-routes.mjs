@@ -107,6 +107,13 @@ export function renderRoutes(entries) {
   lines.push("    }");
   lines.push("    error_page 401 = @platform_login;");
   lines.push("    location @platform_login { return 302 " + MAIN_URL + "; }");
+  // ── 平台文档的兜底跳转（2026-10-05）──────────────────────────────
+  // 为什么：助教要读的平台文档在**平台站点**上（/docs.html），而工作台跑在 u<账号>.<suffix>；
+  //   这个 server 块里没有平台 web 根（只有 `location /` → dsh），于是 `/docs.html` 落到 dsh 上变 404。
+  //   用户实报：「平台文档 /docs.html 现在 404 了」。说明书（platform-agents v18）已改成写完整地址，
+  //   这一条兜住"助教/学生照旧只写相对路径"的情况。用 `=` 精确匹配，免得误伤 dsh 自己的路由。
+  //   （不带 fragment：浏览器跳转时会自己把原锚点 #chat/#tools 带过去。）
+  lines.push("    location = /docs.html { return 302 " + MAIN_URL + "docs.html; }");
   // 工作台实时通道：名单里的账号拐到本机压缩中转（浏览器那段开 permessage-deflate，实测省 3-4 倍）
   if (WS_COMPRESS_USERS.length) {
     lines.push("    # 工作台实时通道：名单里的账号走本机压缩中转（dsh 自己没开 ws 压缩，跨境搬 1.6-2.3MB 太久）");

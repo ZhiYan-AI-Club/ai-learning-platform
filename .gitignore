@@ -17,3 +17,9 @@ node_modules/
 # 根目录的一次性验证产物（截图 + 连线上跑的 playwright 脚本）
 ws-final.png
 verify-ws.mjs
+
+# e2e/record/ 里的音频样本：录屏/听感对比用的**输入素材**，不是代码。
+# 为什么忽略：单个 4-14MB，三个加起来 22MB；它们能用脚本重新生成，
+# 但进了仓库就是永久体积（git 不会因为后来删掉而变小）。
+# 需要它们的人按 e2e/record/ 里的脚本自己生成一份。
+e2e/record/*.wav

@@ -75,14 +75,19 @@
   };
 
   const path = new URLSearchParams(location.search).get("path") || "";
-  const rawUrl = "/w/" + String(path).split("/").map(encodeURIComponent).join("/");   // 同上：按目录结构取，多文件网页才显示得对
+  // 多工作区（2026-10-03）：`ws` 指哪个工作区；不给 = 默认那个。
+  // 这里的 rawUrl 是**页面内嵌 iframe / 相对引用**用的，所以工作区要写进路径（`/w/@<id>/…`）——
+  // 查询串会被相对引用丢掉，那样 CSS/JS 会跑回默认工作区找、404。
+  const ws = new URLSearchParams(location.search).get("ws") || "";
+  const wsQ = ws ? "&ws=" + encodeURIComponent(ws) : "";
+  const rawUrl = "/w/" + (ws ? "@" + encodeURIComponent(ws) + "/" : "") + String(path).split("/").map(encodeURIComponent).join("/");   // 同上：按目录结构取，多文件网页才显示得对
   const box = $("#body");
   $("#back").onclick = () => (history.length > 1 ? history.back() : (location.href = "/"));
 
   const fail = (html) => { box.innerHTML = "<div class=\"empty\">" + html + "</div>"; };
   if (!path) { fail("没有指定文件。"); return; }
 
-  fetch("/api/workspace/file?path=" + encodeURIComponent(path))
+  fetch("/api/workspace/file?path=" + encodeURIComponent(path) + wsQ)
     .then(async (r) => {
       const j = await r.json().catch(() => ({}));
       if (r.status === 401) return fail("还没登录。<a href=\"/\">回首页登录</a>后再看。");

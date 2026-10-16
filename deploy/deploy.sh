@@ -47,8 +47,14 @@ while [ $# -gt 0 ]; do
 done
 
 # ── 要上哪些文件：仓库里跟踪的源码（不碰 node_modules / 数据目录）──
-STATIC_FILES=$(git ls-files -- web | grep -v node_modules || true)
-CODE_FILES=$(git ls-files -- server tools packages deploy | grep -v node_modules || true)
+# ⚠️ 必须加 -c core.quotepath=false（2026-10-05 踩的坑）：
+#   git 默认把**非 ASCII 文件名**做 C 风格转义输出（中文名会变成 \345\271\263…），
+#   于是后面 `tar czf - $FILES` 找不到文件 —— 报 "Cannot stat: No such file or directory"，
+#   而**代码文件已经装了一半**（半成品上线，最难查）。这个仓库的路径全是中文，必踩。
+#   关掉转义后 git 输出真实文件名，tar / 远端循环才能对上。
+GIT="git -c core.quotepath=false"
+STATIC_FILES=$($GIT ls-files -- web | grep -v node_modules || true)
+CODE_FILES=$($GIT ls-files -- server tools packages deploy | grep -v node_modules || true)
 if [ "$MODE" = static ]; then FILES="$STATIC_FILES"; else FILES="$STATIC_FILES
 $CODE_FILES"; fi
 FILES=$(echo "$FILES" | sed '/^$/d' | tr '\n' ' ' | sed 's/ *$//')   # 空格分隔：要塞进 ssh 里的 for 循环

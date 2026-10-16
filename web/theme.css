@@ -139,8 +139,9 @@
 .pui-page--read { max-width: var(--pui-w-read); }
 .pui-page--wide { max-width: var(--pui-w-wide); }
 
-/* 导航条**通栏**：不管正文多窄，导航都铺开（他截图里导航挤成一团就是因为跟着正文宽） */
-.pui-page--read > .nav, .pui-page--wide > .nav { max-width: var(--pui-w-full); margin-left: auto; margin-right: auto; }
+/* 导航条通栏 + 内容对齐：**统一由 nav.css 的 .nav-bleed 负责**。
+   这里原来有一条 `.pui-page--read > .nav{max-width:1560;margin:auto}`，会跟 .nav-bleed
+   的 margin-left 抢（它的权重 (0,2,0) 更高），把导航推开。2026-10-02 删掉，避免两套机制打架。 */
 
 /* ── 阅读宽度：**段落自己限宽**，容器再宽也不影响可读性 ──────────────
    为什么要有这条（2026-10-02 量出来的）：
@@ -181,6 +182,11 @@ p.lede, p.cap, p.note, p.mnote, p.why,
 .pui-row[aria-current="true"], .pui-row.is-on { background: var(--pui-card-on); color: var(--pui-ink); font-weight: 500; }
 .pui-row .pui-row-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .pui-row .pui-row-num { margin-left: auto; flex: 0 0 auto; color: var(--pui-ink); font-size: 11.5px; font-weight: 600; }
+
+/* 只在手机上出现的东西（工作台里的入口类元素用它）——
+   桌面端保持原样：电脑上这些入口本来就有别的地方，不需要多一个。
+   断点和皮肤插件的手机抽屉一致（720px），两边别各写一个数。 */
+@media (min-width: 721px) { .pui-mobileonly { display: none !important; } }
 
 /* 卡片：列表行 / 引导卡 / 起手式卡片 */
 .pui-card {
@@ -410,5 +416,36 @@ body:has(#siteNav) select {
   .nav a, .nav button,
   .nav .dp .menu { transition: none; }
   .nav .dp .menu { transform: none; }
+  /* 手机抽屉：只取掉动画，**不要把 transform 也置空** ——
+     那会让抽屉一直摊在屏幕上（它是靠 translateX(-102%) 收起来的）。 */
+  .nav .nav-items, .nav-scrim { transition: none; }
+}
+
+/* ───────── 第 6 层：手机（窄屏）─────────
+   目的：**页面不用各写一遍手机样式**，通用的那些问题在这一处解决。
+
+   规矩（别违反）：
+     ⚠️ 一律用 body:has(#siteNav) 限定 —— 工作台(dsh)没有 #siteNav，
+        这样只改平台页面，不误伤工作台（跟第 5 层同一机制）。
+     ⚠️ 这里只放"通用、且不改变电脑上样子"的规则。
+        真正的版式重排（比如两栏改成一栏）仍然归页面自己 —— 那是有意为之的不同。
+     ⚠️ 窄屏留白统一跟 --pui-pad（1100px 起 24px，640px 起 15px），
+        所以页面**不要再写死** 20/22/24px。 */
+@media (max-width: 640px) {
+  /* 1) 不许把屏幕撑破：宽东西（图/视频/内嵌页/画布）一律收到屏宽以内。
+        没有这条，手机上一张宽图就能把整页拖歪。 */
+  body:has(#siteNav) img,
+  body:has(#siteNav) video,
+  body:has(#siteNav) iframe,
+  body:has(#siteNav) canvas,
+  body:has(#siteNav) svg { max-width: 100%; }
+
+  /* 2) 长链接、长英文单词不许把行撑开（手机上最容易犯） */
+  body:has(#siteNav) { overflow-wrap: anywhere; }
+
+  /* 3) 版心留白：统一跟 --pui-pad，不再每页各写一个数 */
+  body:has(#siteNav) .pui-page,
+  body:has(#siteNav) .shell,
+  body:has(#siteNav) .wrap { padding-left: var(--pui-pad); padding-right: var(--pui-pad); }
 }
 

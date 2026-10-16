@@ -93,6 +93,8 @@ export function writeSkinPatch(dir, opts = {}) {
   if (fs.existsSync(mcpServer)) {
     const tokenFile = opts.tokenFile || path.join(dir, "dsh-home", "platform.token");
     const apiBase = opts.apiBase || process.env.PLATFORM_MCP_API || "http://127.0.0.1:9000";
+    // 模型网关地址（ask_model 用）。native 就是本机 9002；容器模式由调用方传 DOCKER_LLM_API。
+    const llmBase = opts.llmBase || process.env.PLATFORM_MCP_LLM || "http://127.0.0.1:9002";
     // 容器里看不到宿主路径：容器模式下 MCP 程序是**只读挂进去**的（见 startDocker 的 -v）
     const serverPath = opts.mcpServerPath || mcpServer;
     lines.push(
@@ -108,6 +110,8 @@ export function writeSkinPatch(dir, opts = {}) {
       "          - '" + tokenFile + "'",
       "          - '--api'",
       "          - '" + apiBase + "'",
+      "          - '--llm'",
+      "          - '" + llmBase + "'",
     );
   }
 
@@ -176,8 +180,7 @@ const DOCKER_PIDS = process.env.PLATFORM_DOCKER_PIDS ?? "512";
 const DOCKER_DSH_TREE = process.env.PLATFORM_DOCKER_DSH_TREE ?? "/usr/lib/node_modules/@deepseek-ai/dsh";
 const DOCKER_DSH_PORT = 3081;          // 容器内 dsh 听它；转发层听 3080 对外
 const WORKSPACE_IN_CONTAINER = "/work";
-const DSH_HOME_IN_CONTAINER = "/home/student/.dsh";
-/**
+const DSH_HOME_IN_CONTAINER = "/home/student/.dsh";/**
  * ── 学生的家目录：**必须是持久的**（2026-10-02 定，血的教训）──
  *
  * 他原话：「我当时在学生的私域底下建的工作区，为什么不会在学生所划定的储存区里面呢」
@@ -196,10 +199,17 @@ const DSH_HOME_IN_CONTAINER = "/home/student/.dsh";
  * 建在 `~` 下的、建在 workspace 下的，**都持久**。
  */
 const HOME_IN_CONTAINER = "/home/student";
+// 这两个路径要**对外露面**了（2026-10-03）：平台现在要把 dsh 登记的工作区路径翻译回宿主目录
+// （`server/workspaces.mjs`）。翻译规则必须和这里的挂载规则严格一致 ——
+// 挂到哪儿、就从哪儿翻译回来；一旦分家，症状是"工作区列表里少一个/指向一个不存在的路径"。
+export { WORKSPACE_IN_CONTAINER, HOME_IN_CONTAINER };
 // 容器里 AI 要调平台接口（发布/反馈/用量）。平台自己只听 127.0.0.1，容器进不来，
 // 所以走 host.docker.internal（run 时加 --add-host=host.docker.internal:host-gateway），
 // 平台进程那边还需要一个**只绑在 docker 网桥上**的转发口 —— 见 doc/硬隔离-容器方案.md。
 const DOCKER_PLATFORM_API = process.env.PLATFORM_MCP_API_DOCKER ?? "http://host.docker.internal:9000";
+// 模型网关（llm-gateway，默认 9002）在容器里的地址 —— ask_model 这个 MCP 工具要调它。
+// 和平台接口同一个 host，只是端口不同；两个端口都在 BRIDGE_PORTS 里（见下面），所以容器都到得了。
+const DOCKER_LLM_API = process.env.PLATFORM_MCP_LLM_DOCKER ?? "http://host.docker.internal:9002";
 // 平台插件（皮肤/UI/身份说明书/平台工具）在容器里要能用。做法：把**整个 packages 目录只读挂进去，
 // 而且挂在宿主同一条绝对路径**上 —— 这样补丁里那些 file:///opt/ai-platform/packages/... 路径
 // 容器内外一致（镜像里虽然 COPY 了一份，但那是构建时的快照，改插件就得重建镜像，太笨）。
@@ -598,7 +608,16 @@ export async function pickPort(from = 3100, to = 3199) {
 
 
 /** 当前身份说明书版本：模板升级时改这里，实例下次启动会自动换成新版 */
-const AGENTS_VERSION = "platform-agents v13";   // v13：写明「平台钥匙不是管理员」—— 管理操作服务端一律拒绝，哪怕账号是管理员（2026-10-02，和 §75 同一条）   // v12：这份说明书**每次请求都要读一遍**，所以给全文瘦身（147→128 行，11.8KB→10.0KB），规矩一条没少（2026-09-27 他：稍微精简一点点）   // v11：加「先缩小范围再看内容」——rg -l/-c 先把范围缩掉，别 cat 整个文件/整份日志；并给容器装了 ripgrep（2026-09-27）   // v10：加「输出要精简」——先说结果/别复述/别流水账（2026-09-27 他给的账：输出只占 token 的 0.5%，却占一半的钱）   // v9：加「项目大了先看地图（repomix）」   // v8：最多先问一次 + 先产出能看的东西再迭代（治「连问三次、十几分钟没输出」）   // v7：平台工具（MCP）上线 —— 发布/反馈/用量变成原生工具，钥匙退到"工具用不了才手动用"（2026-09-26）   // v4：加「一件作品=一个文件夹」的打包规矩（2026-09-26）   // v3：补上"存档/公共"与"发到广场"（2026-09-26）   // 改了 AGENTS.md 就要在这里升版本，否则老实例不会重新写入
+// ⚠️ v17 起**不再往实例里写「平台手册.md」** —— 它的内容整体并进了平台文档页 `/docs.html`
+//   （工具参数、模型路线、问AI/存档、发布准备、错误码都在那一页）。
+//   为什么合并（2026-10-05 他：「平台手册，这个直接整合进文档吧」）：
+//     ① 两份东西讲同一件事，改一处忘一处，助教就会按旧口径干活；
+//     ② 文档页是**给人和 AI 共用**的，还能随时改随时生效；
+//     ③ 说明书里背一份参数表，平台改了它也不会变 —— 合并后只有一个来源。
+//   所以说明书现在只留「身份 + 原则」，**具体接口一律指到 /docs.html**。
+//   MANUAL_NAME 保留，只用来**清理**老实例里那份过期手册（见 seedAgentsDoc）。
+const MANUAL_NAME = "平台手册.md";
+const AGENTS_VERSION = "platform-agents v22";   // v22：加「读打开它的人的工作区」—— need 写 workspace，用 工作区.选()/读()/收回()；放行与否由访客当场决定。（2026-10-11）   // v21：加「访客上传」—— project.json 的 need 写 upload，项目里用 上传.选()/送(file)。（2026-10-11）   // v20：加「项目说明书 project.json」—— 发布到广场时平台会读它（tags 上卡片、need 是要申请的能力）。（2026-10-11）   // v19：加「他可能有多个工作区」—— 发布默认只找主工作区，文件在子工作区时会报"不存在"，要填 ws；并写明别用符号链接（指向工作区外会被拒）（2026-10-06）   // v18：**文档页引用改成完整地址** —— 原来写 `/docs.html`，而工作台跑在 u<账号>.<suffix> 上，学生在工作台里照抄这个路径会落到本机 dsh → 404（2026-10-05 用户反馈）。同时 server/nginx-routes.mjs 给子域加了一条 `/docs.html` → 平台站点的兜底跳转   // v17：**平台手册并进文档页**，说明书去掉工具细节，只留身份/原则/人设；新增「你是谁（人设）」一节（2026-10-05）   // v16：**瘦身** —— 把"用到才查"的参考拆到 `平台手册.md`（2026-10-05；v17 起改为并进 /docs.html）   // v15：加「网页里直接调 问AI()」；补全 MCP 各工具的参数/返回表（2026-10-05）   // v14：加「平台模型接口」（学生想在自己程序里调 AI 时不用去上游申钥匙）；并**改掉**旧那句"不要把钥匙原文打印出来"——他现在正当需要它，改成分场合（2026-10-03）   // v13：写明「平台钥匙不是管理员」—— 管理操作服务端一律拒绝，哪怕账号是管理员（2026-10-02，和 §75 同一条）   // v12：这份说明书**每次请求都要读一遍**，所以给全文瘦身（147→128 行，11.8KB→10.0KB），规矩一条没少（2026-09-27 他：稍微精简一点点）   // v11：加「先缩小范围再看内容」——rg -l/-c 先把范围缩掉，别 cat 整个文件/整份日志；并给容器装了 ripgrep（2026-09-27）   // v10：加「输出要精简」——先说结果/别复述/别流水账（2026-09-27 他给的账：输出只占 token 的 0.5%，却占一半的钱）   // v9：加「项目大了先看地图（repomix）」   // v8：最多先问一次 + 先产出能看的东西再迭代（治「连问三次、十几分钟没输出」）   // v7：平台工具（MCP）上线 —— 发布/反馈/用量变成原生工具，钥匙退到"工具用不了才手动用"（2026-09-26）   // v4：加「一件作品=一个文件夹」的打包规矩（2026-09-26）   // v3：补上"存档/公共"与"发到广场"（2026-09-26）   // 改了 AGENTS.md 就要在这里升版本，否则老实例不会重新写入
 
 /**
  * 把平台身份说明书写进实例的 DSH_HOME。规则：
@@ -606,19 +625,38 @@ const AGENTS_VERSION = "platform-agents v13";   // v13：写明「平台钥匙�
  *  - 有、且带旧版本标记 → 覆盖成新版
  *  - 有、但同学自己改过（没有版本标记）→ 不碰
  */
-function seedAgentsDoc(dshHome) {
+export function seedAgentsDoc(dshHome) {   // 返回 { changed: [...] }，给巡检记日志用
   const src = path.join(REPO, "packages", "platform-agents", "AGENTS.md");
   if (!fs.existsSync(src)) return;
   const dst = path.join(dshHome, "AGENTS.md");
+  const changed = [];   // 这次同步了哪几个文件（巡检据此打日志）
   try {
     const want = fs.readFileSync(src, "utf8");
+    let upToDate = false;
     if (fs.existsSync(dst)) {
       const cur = fs.readFileSync(dst, "utf8");
-      if (!/platform-agents v\d+/.test(cur)) return;   // 同学自己改过 → 尊重他
-      if (cur.indexOf(AGENTS_VERSION) >= 0) return;      // 已是最新 → 不动
+      if (!/platform-agents v\d+/.test(cur)) upToDate = true;   // 同学自己改过 → 尊重他，不动
+      else if (cur.indexOf(AGENTS_VERSION) >= 0) upToDate = true; // 已是最新 → 不动
     }
-    fs.writeFileSync(dst, want);
+    if (!upToDate) { fs.writeFileSync(dst, want); changed.push("AGENTS.md"); }
   } catch (e) { /* 写不进去不该拦住启动 */ }
+
+  // ── 老实例里那份「平台手册.md」：**删掉**（v17 起内容并进了 /docs.html）──────
+  // 为什么是删而不是留着：说明书已经不再引用它，留着就是一份**过期的第二来源** ——
+  //   助教按老习惯去读，会拿到旧参数（比如已经不存在的路径、改过的 model 取值），
+  //   而且它不在平台文档页里，改了文档它也不会跟着变。留着比删掉更危险。
+  // ⚠️ 只删我们自己写的那份：带版本标记 `平台手册 v` 才动；同学自己写的同名文件不碰。
+  try {
+    const manDst = path.join(dshHome, MANUAL_NAME);
+    if (fs.existsSync(manDst)) {
+      const cur = fs.readFileSync(manDst, "utf8");
+      if (/<!--\s*平台手册 v\d+/.test(cur)) {
+        fs.rmSync(manDst, { force: true });
+        changed.push(MANUAL_NAME + "(已并入 /docs.html，删除过期副本)");
+      }
+    }
+  } catch (e) { /* 删不掉不该拦住启动 */ }
+  return { changed };
 }
 
 /** 给新实例准备模型配置：只带 refs（模型 key），不带 records（那是本机 web 会话密钥）*/
@@ -810,19 +848,45 @@ async function startDocker(username, opts = {}) {
   // 属主对齐：容器里是 uid 999，如果 dsh-home 是 root 建的，dsh 连 profiles/ 都建不了，
   // 启动即报 EACCES 秒退（第一次验收就是这么失败的：测试脚本用 root 跑，线上平台自己跑 999 所以没暴露）。
   // 递归 chown dsh-home（配置与会话，量小）；工作区只改根目录，不动同学文件的属主。
-  try {
-    const chownTree = (d) => {
-      const st = fs.lstatSync(d);
-      if (st.isSymbolicLink()) return;
-      if (st.isDirectory()) { for (const n of fs.readdirSync(d)) chownTree(path.join(d, n)); }
-      fs.chownSync(d, 999, 988);
-    };
-    fs.mkdirSync(dshHome, { recursive: true });
-    chownTree(dshHome);
-    fs.chownSync(workspace, 999, 988);
-    fs.chownSync(home, 999, 988);   // 家目录同上：容器里是 uid 999
-    fs.chownSync(dir, 999, 988);
-  } catch (e) { /* 改不动就算了，交给 dsh 自己报错 */ }
+  // 2026-10-04 修：**一个节点失败不能再拖垮整棵树**。
+  //   线上事故：again 的 sessions/--home-student-…--/ 一直是 root:root 755，
+  //   学生在那个工作区里**新建会话就报** EACCES: mkdir .../session-xxxx。
+  //   查下来是老写法两个毛病叠在一起：
+  //     ① chownTree **深度优先、且任何一层抛错就整个中断** —— 实测（造的假树）：
+  //        只要 a/b 抛一次，**同级的 c 和祖先 a 全都不会被 chown**；
+  //        而线上那个 root 目录的**子**目录却是 aiplatform —— 正好对上
+  //        「递归完子项、准备 chown 自己时中断」这个形状；
+  //     ② 外面那个 catch 把它**静默吞掉**（连一行日志都没有）——
+  //        所以「没 chown 成功」这件事平台自己都不知道，直到学生撞上 EACCES。
+  //   新写法：逐个 try，失败的**记下来继续走**，最后统一报一次（不打断开台）。
+  //   为什么必须继续走：一个坏节点不该让**其他**正常工作区都失去属主对齐 ——
+  //   那正是这次事故里另一个项目目录的处境。
+  const chownFailures = [];
+  const chownOne = (d) => {
+    try { fs.chownSync(d, 999, 988); }
+    catch (e) { chownFailures.push(d + "（" + String(e?.code ?? e?.message ?? e) + "）"); }
+  };
+  const chownTree = (d) => {
+    let st = null;
+    try { st = fs.lstatSync(d); } catch (e) { chownFailures.push(d + "（lstat " + String(e?.code ?? e) + "）"); return; }
+    if (st.isSymbolicLink()) return;
+    if (st.isDirectory()) {
+      let names = [];
+      try { names = fs.readdirSync(d); } catch (e) { chownFailures.push(d + "（readdir " + String(e?.code ?? e) + "）"); }
+      for (const n of names) chownTree(path.join(d, n));
+    }
+    chownOne(d);
+  };
+  try { fs.mkdirSync(dshHome, { recursive: true }); } catch (e) { chownFailures.push(dshHome + "（mkdir " + String(e?.code ?? e) + "）"); }
+  chownTree(dshHome);
+  chownOne(workspace);            // 工作区只改根目录，不动同学文件的属主
+  chownOne(home);                 // 家目录同上：容器里是 uid 999
+  chownOne(dir);
+  if (chownFailures.length) {
+    // 不 throw（开台不能被它拦住），但**必须留痕** —— 静默正是这次事故拖这么久的原因
+    console.error("[instances] " + username + " 属主对齐有 " + chownFailures.length + " 处没成功" +
+      "（容器里 uid=999 可能写不了，症状是学生新建会话报 EACCES）:\n  " + chownFailures.slice(0, 12).join("\n  "));
+  }
 
   const name = containerName(username);
   const net = networkName(username);
@@ -832,6 +896,7 @@ async function startDocker(username, opts = {}) {
     skipMcpBrowser: true,
     tokenFile: DSH_HOME_IN_CONTAINER + "/platform.token",
     apiBase: DOCKER_PLATFORM_API,
+    llmBase: DOCKER_LLM_API,
     mcpServerPath: MCP_IN_CONTAINER,   // 与宿主同一条绝对路径（packages 是只读挂进去的）
   });
   const fresh = !fs.existsSync(path.join(dshHome, "profiles", username, "package.json"));

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>文档 · 零基础 AI 学习平台</title>
+<title>API 参考 · 零基础 AI 学习平台</title>
 <style>
   /* 颜色不在这里定义：见设计系统 web/theme.css */
   *{box-sizing:border-box}
@@ -15,7 +15,7 @@
   .lede{color:var(--pui-ink-3);font-size:14px;margin:0 0 4px}
   .wrap{display:flex;gap:26px;align-items:flex-start}
   /* 左侧目录：长文档必须有，否则又是一条竖线 */
-  .toc{flex:0 0 190px;position:sticky;top:18px;padding-top:22px}
+  .toc{flex:0 0 200px;position:sticky;top:18px;padding-top:22px;max-height:calc(100vh - 40px);overflow-y:auto}
   .toc a{display:block;font-size:13.5px;color:var(--pui-ink-3);text-decoration:none;padding:6px 9px;border-radius:8px}
   .toc a:hover{color:var(--pui-ink);background:var(--pui-bg-raised)}
   .toc .g{font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--pui-caption);margin:14px 0 4px;padding-left:9px}
@@ -25,26 +25,32 @@
   h3{font-size:15px;font-weight:600;margin:20px 0 6px}
   p{margin:8px 0;color:var(--pui-ink-2)}
   .card{background:var(--pui-card);border:1px solid var(--pui-line);border-radius:14px;padding:15px 17px;margin:10px 0}
-  .step{display:flex;gap:13px;background:var(--pui-card);border:1px solid var(--pui-line);border-radius:14px;padding:14px 16px;margin:10px 0}
-  .step .n{flex:0 0 28px;height:28px;border-radius:9px;background:var(--pui-accent);color:var(--pui-on-accent);
-    display:flex;align-items:center;justify-content:center;font-size:13.5px;font-weight:700}
-  .step .t{font-weight:600;font-size:14.5px}
-  .step .d{color:var(--pui-ink-3);font-size:13.5px;margin-top:2px}
   table{width:100%;border-collapse:collapse;margin:10px 0}
   th,td{text-align:left;padding:9px 11px;border-bottom:1px solid var(--pui-line);font-size:13.5px;vertical-align:top}
   th{background:var(--pui-bg-raised);color:var(--pui-ink-3);font-weight:500;font-size:12px;letter-spacing:.05em;text-transform:uppercase}
   code{background:var(--pui-code);padding:1px 5px;border-radius:5px;font-size:12.5px}
+  /* 代码块：横着能滚，别把页面撑宽 —— 手机上不滚就是横向溢出 */
+  pre.code{background:var(--pui-code);border:1px solid var(--pui-line);border-radius:12px;
+    padding:13px 15px;margin:10px 0;overflow-x:auto;font-size:12.5px;line-height:1.65;
+    font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:var(--pui-ink-2)}
+  pre.code span{color:var(--pui-accent)}
+  #apiKeyOut code{display:block;word-break:break-all;padding:9px 11px;font-size:13px;line-height:1.5}
   details{background:var(--pui-card);border:1px solid var(--pui-line);border-radius:12px;padding:11px 15px;margin:8px 0}
   summary{cursor:pointer;font-weight:600;font-size:14.5px}
   details p{margin-top:8px}
-  .big{background:linear-gradient(135deg,rgba(91,140,255,.14),rgba(124,91,255,.1));
-    border:1px solid var(--pui-accent);border-radius:16px;padding:16px 19px;margin:16px 0;font-size:15px;color:var(--pui-ink-2)}
-  .big b{color:var(--pui-ink)}
-  .why{color:var(--pui-caption);font-size:12.5px}
-  .lvl{display:flex;gap:8px;margin:8px 0;flex-wrap:wrap}
-  .lvl div{flex:1 1 150px;background:var(--pui-bg-raised);border:1px solid var(--pui-line);border-radius:10px;padding:9px 11px;font-size:13px}
-  .lvl b{display:block;font-size:13.5px}
-  .lvl .now{border-color:var(--pui-ok);color:var(--pui-ok)}
+  /* 端点标题：方法 + 路径，技术文档的惯例 */
+  .ep{display:flex;align-items:center;gap:10px;margin:22px 0 8px;padding-bottom:8px;border-bottom:1px solid var(--pui-line);flex-wrap:wrap}
+  .ep .m{font-size:11px;font-weight:700;letter-spacing:.06em;padding:3px 8px;border-radius:6px;
+    background:var(--pui-accent);color:var(--pui-on-accent)}
+  .ep .m.get{background:var(--pui-ok)}
+  .ep code{font-size:14px;background:none;padding:0;font-weight:600;color:var(--pui-ink)}
+  .ep .tag{font-size:11px;color:var(--pui-caption);border:1px solid var(--pui-line);border-radius:20px;padding:1px 9px}
+  .warn{background:var(--pui-card);border:1px solid var(--pui-warn);border-left-width:4px;border-radius:12px;padding:13px 16px;margin:12px 0}
+  .warn b{color:var(--pui-ink)}
+  .note{background:var(--pui-bg-raised);border:1px solid var(--pui-line);border-radius:12px;padding:13px 16px;margin:12px 0;font-size:13.5px;color:var(--pui-ink-3)}
+  .req{color:var(--pui-danger);font-weight:600}
+  .opt{color:var(--pui-caption)}
+  .code-inline{background:var(--pui-code);padding:1px 5px;border-radius:5px;font-size:12.5px;font-family:ui-monospace,Menlo,Consolas,monospace}
   @media (max-width:760px){ .wrap{display:block} .toc{display:none} }
 </style>
 <link rel="stylesheet" href="/theme.css">
@@ -56,183 +62,822 @@
 
   <div class="wrap">
     <nav class="toc">
-      <div class="g">上手</div>
-      <a href="#start">新手指南</a>
-      <a href="#talk">怎么跟 AI 说话</a>
-      <div class="g">了解</div>
-      <a href="#how">平台原理</a>
-      <a href="#isolate">隔离：谁碰不到谁</a>
-      <a href="#model">模型与额度</a>
-      <div class="g">其他</div>
+      <div class="g">开始</div>
+      <a href="#overview">总览</a>
+      <a href="#auth">认证</a>
+      <div class="g">HTTP API</div>
+      <a href="#chat">POST /chat/completions</a>
+      <a href="#pool">GET /pool</a>
+      <a href="#healthz">GET /healthz</a>
+      <div class="g">模型</div>
+      <a href="#models">model 取值</a>
+      <a href="#channels">指定通道</a>
+      <div class="g">限额</div>
+      <a href="#quota">额度</a>
+      <a href="#ratelimit">速率限制</a>
+      <div class="g">MCP 工具</div>
+      <a href="#tools">工具清单</a>
+      <a href="#tool-ref">工具参数</a>
+      <div class="g">做网页</div>
+      <a href="#ask-ai">问AI()</a>
+      <a href="#storage">存档 / 公共</a>
+      <a href="#publish">发到广场</a>
+      <a href="#inside">容器内 / 省 token</a>
+      <div class="g">参考</div>
+      <a href="#errors">错误码</a>
+      <a href="#examples">完整示例</a>
       <a href="#faq">常见问题</a>
-      <a href="#rules">规则与边界</a>
-      <a href="#dev">给开发者</a>
     </nav>
 
     <div class="body">
-      <h1>文档</h1>
-      <p class="lede">怎么用、背后怎么跑、遇到问题怎么办。想先了解"这是什么"，看 <a href="/about.html">关于平台</a>。</p>
+      <h1>API 参考</h1>
+      <p class="lede">平台的完整接口文档：HTTP API、模型路线、MCP 工具、错误码。</p>
 
-      <!-- ── 新手指南 ── -->
-      <section id="start">
-        <h2>新手指南</h2>
-        <p>从打开网页到做出一件能玩的东西，一共六步。中间任何一步卡住，看下面的<a href="#faq">常见问题</a>。</p>
-        <div class="step"><div class="n">1</div><div><div class="t">打开平台、登录</div>
-          <div class="d">一个账号 = 一台属于你的工作台。没账号就找管理员要邀请码，首页能自己注册。</div></div></div>
-        <div class="step"><div class="n">2</div><div><div class="t">主页会问你「今天想做什么」</div>
-          <div class="d">零基础最大的障碍不是不会点按钮，是打开 AI 不知道该说什么 —— 所以直接摆一句能照抄的话，点一下就复制。</div></div></div>
-        <div class="step"><div class="n">3</div><div><div class="t">点「打开我的工作台」</div>
-          <div class="d">就在当前页面里打开，不跳新标签。上面留一条「← 返回」。</div></div></div>
-        <div class="step"><div class="n">4</div><div><div class="t">用大白话跟 AI 说你要什么</div>
-          <div class="d">AI 会在你的工作台里写文件、跑命令、做网页。右边栏能看到你的文件，点开就能预览。</div></div></div>
-        <div class="step"><div class="n">5</div><div><div class="t">做出来的东西自动变成「项目」</div>
-          <div class="d">一个项目 = 一个文件夹，首页「我的项目」里能看到，点开就能玩。</div></div></div>
-        <div class="step"><div class="n">6</div><div><div class="t">可以发到广场、也可以打包带走</div>
-          <div class="d">发到「项目广场」别人点开就能玩；点「打包带走」拿一个 zip，拷 U 盘里就是你的。</div></div></div>
+      <div class="warn">
+        <b>⚠️ 这是一份偏技术向的文档。</b>
+        <p>它写给<strong>你工作台里的 AI</strong>（它可以照着这份文档直接帮你写代码），
+          以及<strong>已经会写程序的人</strong>。里面全是接口、参数、错误码。</p>
+        <p><strong>如果你刚接触、还没写过代码</strong> —— 这份文档不适合你，也不用读。
+          去 <a href="/about.html">关于平台</a> 和 <a href="/howto.html">怎么用</a> 就够了；
+          想让 AI 帮你做事，直接用大白话跟工作台里的 AI 说，它会替你读这份文档。</p>
+      </div>
+
+      <div class="note">
+        文档里的 <span class="code-inline">@@BASE@@</span> 会自动替换成你当前访问平台的真实地址
+        （形如 <span class="code-inline">http://…/v1</span>）。照抄时不用手改。
+      </div>
+
+      <!-- ══════════ 总览 ══════════ -->
+      <section id="overview">
+        <h2>总览</h2>
+        <p>平台对外提供两套接口，用途不同：</p>
+        <table>
+          <thead><tr><th>接口</th><th>是什么</th><th>谁用</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><b>HTTP API</b><br><span class="code-inline">/v1/*</span></td>
+              <td>OpenAI 兼容的模型接口。任何语言、任何 HTTP 客户端都能调，走平台的模型池、扣你的额度。</td>
+              <td>你写的程序、网页的后端、脚本</td>
+            </tr>
+            <tr>
+              <td><b>MCP 工具</b></td>
+              <td>平台预置给你工作台 AI 的原生工具（发布作品、提反馈、查用量…）。它自己会调，你也可以点名要它调。</td>
+              <td>工作台里的 AI</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <h3>Base URL</h3>
+        <pre class="code">@@BASE@@</pre>
+        <p class="why">HTTP API 的所有路径都接在这个地址后面，例如
+          <span class="code-inline">@@BASE@@/chat/completions</span>。</p>
+
+        <h3>兼容性</h3>
+        <p>模型接口和 OpenAI 的 <span class="code-inline">/v1/chat/completions</span> 完全一致 ——
+          已经用过 <span class="code-inline">openai</span> 库的话，只改
+          <span class="code-inline">base_url</span> 和 <span class="code-inline">api_key</span> 两个值就能跑，代码一行不用动。</p>
       </section>
 
-      <!-- ── 怎么跟 AI 说话 ── -->
-      <section id="talk">
-        <h2>怎么跟 AI 说话</h2>
-        <div class="big">
-          <b>先说你要什么，再说给谁用、什么样算做好了。</b><br>
-          不用写代码，也不用懂术语 —— 说得越像跟人交代事情，它做得越准。
+      <!-- ══════════ 认证 ══════════ -->
+      <section id="auth">
+        <h2>认证</h2>
+        <p>所有 <span class="code-inline">/v1/*</span> 请求都要带一把<strong>平台钥匙</strong>，
+          放在标准的 <span class="code-inline">Authorization</span> 头里：</p>
+        <pre class="code">Authorization: Bearer sk-你的钥匙</pre>
+
+        <h3>怎么拿到钥匙</h3>
+        <div class="card">
+          <button type="button" id="apiKeyBtn"
+            style="background:var(--pui-accent);color:var(--pui-on-accent);border:0;border-radius:10px;
+              padding:9px 16px;font-size:14px;font-family:inherit;cursor:pointer">显示我的钥匙</button>
+          <div id="apiKeyOut" style="margin-top:10px"></div>
         </div>
-        <table>
-          <thead><tr><th>这么说</th><th>比这样说好</th></tr></thead>
-          <tbody>
-            <tr><td>"做一个能玩的贪吃蛇，手机上也能玩"</td><td>"帮我写个游戏"</td></tr>
-            <tr><td>"字太小了，放大一点，颜色用蓝的"</td><td>"优化一下"</td></tr>
-            <tr><td>"先做一个能跑的版本给我看"</td><td>"你先想清楚架构再动手"</td></tr>
-          </tbody>
-        </table>
-        <p class="why">为什么：AI 不会读心。它缺的是"给谁用、什么算做好了"这类信息，而这些只有你知道。</p>
-      </section>
+        <p class="why">也可以在工作台里让 AI 帮你取 —— 告诉它「把我的平台钥匙打出来」，
+          它读的是 <span class="code-inline">/home/student/.dsh/platform.token</span>。</p>
 
-      <!-- ── 平台原理 ── -->
-      <section id="how">
-        <h2>平台原理：点一下背后发生了什么</h2>
-        <p>你点「打开我的工作台」，平台在几秒里做了六件事：</p>
-        <table>
-          <thead><tr><th>步骤</th><th>它在干什么</th></tr></thead>
-          <tbody>
-            <tr><td>1 认人</td><td>看你登录了没有（签名 cookie，7 天有效）</td></tr>
-            <tr><td>2 找房间</td><td>找到属于你的那台工作台；没开就现开一台</td></tr>
-            <tr><td>3 发钥匙</td><td>给这台工作台发一把只属于你的钥匙（关台即失效）</td></tr>
-            <tr><td>4 铺桌子</td><td>准备你的工作区目录：你的文件、你的会话都在这儿</td></tr>
-            <tr><td>5 接线</td><td>让门口（nginx）知道"这个网址该送到你这台"</td></tr>
-            <tr><td>6 交地址</td><td>确认这条路真的通了，再把网址交给你</td></tr>
-          </tbody>
-        </table>
-        <p class="why">第 6 步为什么重要：早期版本不等确认就发地址，同学会遇到"打不开、刷新一下又好了"。</p>
-      </section>
-
-      <!-- ── 隔离 ── -->
-      <section id="isolate">
-        <h2>隔离：谁碰不到谁</h2>
-        <p>"隔离"= 让别人碰不到你的东西。从松到紧有四档：</p>
-        <div class="lvl">
-          <div><b>1 软</b>一人一个文件夹<br><span class="why">防手滑</span></div>
-          <div><b>2 软+</b>一人一个独立实例<br><span class="why">防不住"人"：一句 cd .. 还是能看到邻居</span></div>
-          <div class="now"><b>3 硬 ✓</b>一人一个容器<br><span class="why">现在就用这档</span></div>
-          <div><b>4 最硬</b>一人一台虚拟机<br><span class="why">太重，不值当</span></div>
+        <div class="warn">
+          <b>⚠️ 钥匙的生命周期 = 工作台的生命周期</b>
+          <p>钥匙<strong>只在你的工作台运行期间有效</strong>。工作台一关（手动关，或闲置 20 分钟被自动回收），
+            钥匙<strong>立刻作废</strong>，再调接口就是 <span class="code-inline">401</span>。</p>
+          <p>这是故意的：钥匙等于你的身份，不该长期躺在哪份文件里。所以
+            <strong>别把钥匙写死在要跑一整天的程序里</strong> —— 第二天它会失效。
+            要长期跑，就每次启动前重新取一次钥匙。</p>
         </div>
-        <p><b>现在是什么样</b>：每个同学一个独立容器，互相看不见，也碰不到平台本身。
-          容器里能写文件、跑命令、装东西，但看不到别人的目录，也摸不到平台的代码和数据。</p>
-        <p class="why">为什么必须做到"硬"：软隔离靠自觉 —— 而"你有没有偷看别人"这种事，不该建立在自觉上。</p>
+
+        <h3>钥匙绝对不能进浏览器</h3>
+        <p>这把钥匙等于你的账号。放到前端 JS 里，任何人按 F12 看源码就能抄走，然后拿<strong>你的额度</strong>去花。</p>
+        <p>网页要用 AI，正确结构是让<strong>你自己的后端</strong>拿钥匙去调平台：</p>
+        <pre class="code">浏览器（你的网页）  →  你自己的后端服务  →  平台 @@BASE@@
+                        ↑ 钥匙只放在这一层（比如 .env）</pre>
+        <p class="why">钥匙存在后端的 <span class="code-inline">.env</span> 里、并且那个文件不暴露在公网，
+          就是标准做法。浏览器的请求永远不直接碰平台，也就没有跨域问题。</p>
+
+        <h3>校验方式</h3>
+        <p>平台把钥匙做 <span class="code-inline">sha256</span> 后比对，<strong>磁盘上不存明文</strong>。
+          轮换时保留上一代哈希，所以工作台重开的过程中不会突然中断。</p>
       </section>
 
-      <!-- ── 模型与额度 ── -->
-      <section id="model">
-        <h2>模型与额度</h2>
-        <p>模型框里有两条路，不用懂原理，按"想要什么"选就行：</p>
+      <!-- ══════════ chat/completions ══════════ -->
+      <section id="chat">
+        <h2>POST /v1/chat/completions</h2>
+        <div class="ep">
+          <span class="m">POST</span><code>/v1/chat/completions</code>
+          <span class="tag">唯一能对话的端点</span>
+        </div>
+        <p>发一段对话给模型，拿回它的回答。</p>
+
+        <h3>请求头</h3>
         <table>
-          <thead><tr><th>选它</th><th>什么时候选</th></tr></thead>
+          <thead><tr><th>头</th><th>值</th></tr></thead>
           <tbody>
-            <tr><td><b>混合模式</b>（默认）</td><td>不着急的活。免费通道垫底，撑不住了自动升到稳定模型 —— 平时基本不花钱</td></tr>
-            <tr><td><b>稳定模式</b>（DeepSeek V4.1）</td><td>要快、要稳、复杂一点的活。走付费，每天有一份额度</td></tr>
-            <tr><td><b>稳定模式 · 深度思考</b></td><td>难题，愿意多等一会儿让它想清楚</td></tr>
+            <tr><td><code>Authorization</code> <span class="req">必填</span></td><td><code>Bearer sk-你的钥匙</code></td></tr>
+            <tr><td><code>Content-Type</code> <span class="req">必填</span></td><td><code>application/json</code></td></tr>
           </tbody>
         </table>
-        <p><b>额度算在你自己的账号上</b>：每天一份（默认 1000 万 token），第二天早上 8 点恢复。
-          <b>用完了不会停下来</b> —— 自动切回免费继续干，工作台上会直接告诉你"速度会偏慢"。
-          想接着用稳定模型，找管理员临时加额度。</p>
-        <p class="why">想看"钱花在哪"，去 <a href="/usage.html">用量</a> 页 —— 它把开销拆成三块（重复读旧内容 / 新读进来的内容 / AI 说的话）给你看。</p>
+
+        <h3>请求体</h3>
+        <table>
+          <thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><code>model</code> <span class="opt">可选</span></td><td>string</td>
+              <td>走哪条路线或哪条通道，默认 <code>pool</code>。取值见 <a href="#models">model 取值</a>。</td>
+            </tr>
+            <tr>
+              <td><code>messages</code> <span class="req">必填</span></td><td>array</td>
+              <td>对话消息数组，每项 <code>{role, content}</code>。<code>role</code> 取
+                <code>system</code> / <code>user</code> / <code>assistant</code>。</td>
+            </tr>
+            <tr>
+              <td><code>stream</code> <span class="opt">可选</span></td><td>boolean</td>
+              <td><code>true</code> 时以 SSE 流式返回，一个字一个字往外冒。默认 <code>false</code>。</td>
+            </tr>
+            <tr>
+              <td><code>max_tokens</code> <span class="opt">可选</span></td><td>number</td>
+              <td>最多生成多少 token。见下方说明。</td>
+            </tr>
+            <tr>
+              <td><code>temperature</code> <span class="opt">可选</span></td><td>number</td>
+              <td>0~2，越低越稳。不传则由上游决定。</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="note">
+          <b>关于 max_tokens：</b>不同上游通道的上限不一样。你填的值如果超过当前通道的上限，
+          平台会<strong>自动夹到该通道的最大值</strong>，而不是报错。
+          所以不用为了"保险"填一个特别大的数 —— 那不会生效。
+        </div>
+
+        <h3>带图片</h3>
+        <p>把 <code>content</code> 从一段字符串换成一个数组，里面放文字和图片：</p>
+        <pre class="code">{
+  "model": "pool-paid",
+  "messages": [{
+    "role": "user",
+    "content": [
+      {"type": "text", "text": "这张图里是什么？"},
+      {"type": "image_url",
+       "image_url": {"url": "data:image/png;base64,<span>把图片转成 base64 填这里</span>"}}
+    ]
+  }]
+}</pre>
+        <p><code>image_url.url</code> 也可以直接填网上的图片链接（<code>https://…</code>），不必转 base64。</p>
+        <div class="warn">
+          <b>⚠️ 看图和路线有关</b>
+          <p>不是每条路线上的模型都能看图。<strong>免费路线</strong>能不能看图取决于当前有哪些免费通道可用 ——
+            扛不住时会直接报 <code>400</code>（<strong>不会偷偷换成付费模型</strong>）。
+            碰上"看不了图"，把 <code>model</code> 换成 <code>pool-paid</code> 再试。</p>
+        </div>
+
+        <h3>响应</h3>
+        <p>普通（非流式）响应是 OpenAI 的标准格式，正文在 <code>choices[0].message.content</code>：</p>
+        <pre class="code">{
+  "id": "chatcmpl-…",
+  "object": "chat.completion",
+  "created": 1791193410,
+  "model": "deepseek-chat",
+  "choices": [{
+    "index": 0,
+    "message": {"role": "assistant", "content": "变量的作用是……"},
+    "finish_reason": "stop"
+  }],
+  "usage": {"prompt_tokens": 18, "completion_tokens": 42, "total_tokens": 60}
+}</pre>
+        <p>流式（<code>stream: true</code>）时返回 <code>text/event-stream</code>，
+          每个 <code>data:</code> 片段是一个增量 JSON，最后以 <code>data: [DONE]</code> 结束。
+          增量正文在 <code>choices[0].delta.content</code>。</p>
       </section>
 
-      <!-- ── FAQ ── -->
+      <!-- ══════════ pool ══════════ -->
+      <section id="pool">
+        <h2>GET /v1/pool</h2>
+        <div class="ep">
+          <span class="m get">GET</span><code>/v1/pool</code>
+          <span class="tag">排障 / 探测用</span>
+        </div>
+        <p>查当前模型池的状态：有哪些通道、哪些真的可用、能点名哪些。需要带钥匙。</p>
+
+        <h3>响应字段</h3>
+        <table>
+          <thead><tr><th>字段</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td><code>channels[]</code></td><td>全部通道：<code>id</code>、<code>kind</code>、<code>label</code>、
+              <code>model</code>、<code>ready</code>（现在能不能用）、<code>why</code>（不能用的原因）、
+              <code>vision</code>（能不能看图）、<code>thinking</code>。</td></tr>
+            <tr><td><code>live[]</code></td><td>当前<strong>真的可用</strong>的通道 id 列表。</td></tr>
+            <tr><td><code>routes</code></td><td>路线名 → 用哪些 kind 的通道。见 <a href="#models">model 取值</a>。</td></tr>
+            <tr><td><code>namedChannels[]</code></td><td><strong>能点名的通道</strong>：每项给出现成的
+              <code>model</code> 值（形如 <code>ch:deepseek</code>）。只列当前可用的。</td></tr>
+            <tr><td><code>visionLive[]</code></td><td>现在能看图的通道 id。</td></tr>
+            <tr><td><code>ratePerMinute</code></td><td>每分钟请求上限（0 = 没限）。</td></tr>
+            <tr><td><code>strongQuota</code></td><td>你的强模型额度：上限、今天已用、剩余、是否用完。</td></tr>
+          </tbody>
+        </table>
+        <p class="why">怀疑"某一家通道是不是挂了"、或想找当前能点名的通道 id 时，先看这个端点。
+          它<strong>不受速率限制影响</strong>。</p>
+      </section>
+
+      <!-- ══════════ healthz ══════════ -->
+      <section id="healthz">
+        <h2>GET /healthz</h2>
+        <div class="ep">
+          <span class="m get">GET</span><code>/healthz</code>
+          <span class="tag">存活探测</span>
+        </div>
+        <p>服务活着就返回纯文本 <code>ok</code>。不需要钥匙。</p>
+        <pre class="code">ok</pre>
+      </section>
+
+      <!-- ══════════ models ══════════ -->
+      <section id="models">
+        <h2>model 取值</h2>
+        <p><code>model</code> 填的是<strong>路线名</strong>（走哪一类通道）。不填默认 <code>pool</code>。</p>
+        <table>
+          <thead><tr><th>model</th><th>走哪些通道</th><th>什么时候用</th></tr></thead>
+          <tbody>
+            <tr><td><code>pool</code> <span class="opt">默认</span></td><td>免费 → 付费兜底</td>
+              <td>日常首选。免费扛不住会自动升到稳定模型。</td></tr>
+            <tr><td><code>auto</code></td><td>同 <code>pool</code></td><td>别名，效果一样。</td></tr>
+            <tr><td><code>pool-free</code></td><td>只走免费</td>
+              <td>明确"一分钱不花"。<strong>免费扛不住会直接报错，不会偷偷升级</strong>。</td></tr>
+            <tr><td><code>pool-paid</code></td><td>只走付费（DeepSeek V4.1）</td>
+              <td>要快、要准。占你的每日额度。</td></tr>
+            <tr><td><code>pool-paid-think</code></td><td>同 <code>pool-paid</code>，但开思考</td>
+              <td>难题，愿意多等一会儿、多花一点。</td></tr>
+            <tr><td><code>pool-test</code> / <code>test</code></td><td>只走测试通道</td>
+              <td>试最新模型。⚠️ 内容可能被上游用于测试，别放隐私。</td></tr>
+            <tr><td><code>ch:&lt;通道id&gt;</code></td><td>只走你点名的这一条</td>
+              <td>见下一节。</td></tr>
+          </tbody>
+        </table>
+        <p class="why">填一个平台不认识的名字时，会按付费兜底处理（保持老行为），不会报 500。</p>
+      </section>
+
+      <!-- ══════════ channels ══════════ -->
+      <section id="channels">
+        <h2>指定通道：ch:&lt;通道id&gt;</h2>
+        <p>免费池里有好几家，速度和能力差很多。想"就用某一家"时，把 <code>model</code> 写成
+          <code>ch:&lt;通道id&gt;</code>，例如 <code>ch:modelscope</code>、<code>ch:zhipu</code>、<code>ch:deepseek</code>。</p>
+        <p>可用的 id 从 <code>GET /v1/pool</code> 的 <code>namedChannels</code> 里拿。用途：</p>
+        <ul>
+          <li>想固定用某一家（而不是让平台按顺序挑）；</li>
+          <li>怀疑某一家有问题，单独点名它验证。</li>
+        </ul>
+        <div class="note">
+          <strong>点名不会绕过任何限制</strong>：额度、速率、看图能力检查一样生效。
+          点一个看不了图的通道、又带了图片，照样会被剔除（平台宁可报错，不假装看得见）。
+          点一个不存在或当前不可用的通道，会按"不认识的名字"处理，落到付费兜底。
+        </div>
+      </section>
+
+      <!-- ══════════ 额度 ══════════ -->
+      <section id="quota">
+        <h2>额度</h2>
+        <table>
+          <thead><tr><th>项</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td>算在谁头上</td><td><strong>你自己的账号</strong>。每人每天一份，不排名、不比较。</td></tr>
+            <tr><td>管哪些通道</td><td><strong>只管稳定（付费）通道</strong>。免费通道不占额度。</td></tr>
+            <tr><td>怎么算</td><td>按 token 计。默认每天 1000 万 token。</td></tr>
+            <tr><td>什么时候恢复</td><td>按 <strong>UTC 日期</strong>结账，也就是<strong>第二天早上 8 点</strong>（北京时间）自动恢复。</td></tr>
+            <tr><td>用完了会怎样</td><td><code>pool</code> 自动切免费通道继续干（慢一些但不断）；
+              <code>pool-paid</code> 直接报 <code>503</code>，<strong>不会偷偷换模型</strong>。</td></tr>
+          </tbody>
+        </table>
+        <p>查自己当前额度：<code>GET /api/quota</code>，或者看 <a href="/usage.html">用量</a> 页。</p>
+      </section>
+
+      <!-- ══════════ 速率限制 ══════════ -->
+      <section id="ratelimit">
+        <h2>速率限制</h2>
+        <p>每个账号<strong>每分钟最多 120 次</strong>请求（防止程序死循环把额度烧光）。超了返回
+          <code>429</code>，响应里带 <code>retry-after</code> 头告诉你等几秒。</p>
+        <div class="note">
+          这个限额<strong>按账号</strong>算，超了不会"换一家上游"糊弄过去 —— 直接 429。
+          确实需要更高的速率，找管理员调 <code>PLATFORM_LLM_RATE_PER_MIN</code>。
+        </div>
+        <p class="why">另外注意：<strong>别把调用放进循环里刷</strong>。那不只是触发 429，是真的在花额度。</p>
+      </section>
+
+      <!-- ══════════ MCP 工具 ══════════ -->
+      <section id="tools">
+        <h2>MCP 工具</h2>
+        <p>你的工作台里那台 AI 装了下面这组<strong>原生工具</strong>，它可以直接替你做事。</p>
+        <div class="note">
+          你<strong>不需要</strong>记这些名字 —— 用大白话让它做就行（"帮我把这个作品发到广场"）。
+          这一节是写给"想弄明白它到底能干什么"的人，以及给 AI 自己照着查参数用的。
+        </div>
+
+        <table>
+          <thead><tr><th>工具</th><th>干什么</th></tr></thead>
+          <tbody>
+            <tr><td><code>publish_project</code></td><td>把工作区里的文件/文件夹发布到项目广场</td></tr>
+            <tr><td><code>ask_model</code></td><td>直接问平台的模型池一个问题</td></tr>
+            <tr><td><code>my_usage</code></td><td>看自己用了多少 token</td></tr>
+            <tr><td><code>my_feedback</code></td><td>看自己提过的反馈（含管理员回复）</td></tr>
+            <tr><td><code>send_feedback</code></td><td>给管理员提一条反馈 / bug</td></tr>
+            <tr><td><code>browse_plaza</code></td><td>看广场上有什么作品</td></tr>
+            <tr><td><code>read_project</code></td><td>看某个作品的详情</td></tr>
+            <tr><td><code>project_memory</code></td><td>读写这个项目在服务器上的长期存储（跨会话记忆）</td></tr>
+          </tbody>
+        </table>
+        <p class="why">AI 那边看到的全名以 <code>mcp__platform__</code> 开头。
+          路径一律用工作区里的<strong>相对路径</strong>，比如 <code>贪吃蛇</code> 或 <code>2048.html</code>。</p>
+      </section>
+
+      <!-- ══════════ 工具参数 ══════════ -->
+      <section id="tool-ref">
+        <h2>工具参数</h2>
+
+        <h3><code>publish_project</code></h3>
+        <p>把工作区里的一个文件或文件夹发布到平台「项目广场」，让同学能打开看。</p>
+        <table>
+          <thead><tr><th>参数</th><th>类型</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td><code>path</code> <span class="req">必填</span></td><td>string</td>
+              <td>工作区里的<strong>相对</strong>路径，例如 <code>我的作品/贪吃蛇</code> 或 <code>2048.html</code>。不要用绝对路径。</td></tr>
+            <tr><td><code>ws</code> <span class="opt">可选</span></td><td>string</td>
+              <td>哪个工作区。<strong>不填＝主工作区</strong>。可以填工作区 id 或它的标题
+                （如 <code>视频工作流开发</code>）。见下方「多个工作区」。</td></tr>
+            <tr><td><code>title</code> <span class="opt">可选</span></td><td>string</td><td>作品名字。不填就用文件名。</td></tr>
+            <tr><td><code>desc</code> <span class="opt">可选</span></td><td>string</td><td>一句话说明这是什么、怎么玩。</td></tr>
+            <tr><td><code>type</code> <span class="opt">可选</span></td><td>string</td>
+              <td><code>run</code>=能玩能跑；<code>read</code>=文章/笔记；<code>view</code>=看图。</td></tr>
+          </tbody>
+        </table>
+
+        <p><b>项目说明书 <code>project.json</code>（可选，建议写）</b></p>
+        <p>在项目文件夹里放一份 <code>project.json</code>，发布时平台会读它 ——
+          它既是你<strong>申请能力</strong>的地方，也是广场卡片上「标签」的来源。没有它也能发（按最小能力给）。</p>
+        <pre class="code">{
+  "title": "打砖块",
+  "desc": "手机上也能玩",
+  "tags": ["游戏", "工具"],              // 显示在广场卡片上，可点着筛选（最多 6 个）
+  "need": ["save:user", "memory", "ai"]  // 能力清单；平台按能力给资源，乱写的不算
+}</pre>
+        <p class="why">认的 <code>need</code>：<code>save:user</code> / <code>save:shared</code> /
+          <code>memory</code>（项目长期存储）/ <code>ai</code>（网页里调 <code>问AI()</code>）/
+          <code>upload</code> / <code>service</code>（后端）/ <code>camera</code> / <code>mic</code> /
+          <code>geo</code> / <code>notify</code> / <code>fullscreen</code> / <code>clipboard</code>。
+          写 <code>"mode": "存档"</code> 是 <code>need: ["save:user"]</code> 的简写。
+          说明书里的 <code>entry</code>/<code>cover</code> 会先校验文件在不在，写错了自动退回。</p>
+
+        <h3>多个工作区（重要）</h3>
+        <p>你可能有<strong>好几个工作区</strong>（工作台里能加）。这里有个坑：</p>
+        <div class="warn">
+          <b>⚠️ 列文件看的是<strong>所有</strong>工作区，发布默认只看<strong>主工作区</strong></b>
+          <p><code>/api/workspace/files</code> 会列出你全部工作区里的文件 ——
+            所以你能在「我的文件」里看到它，却发布不出去。</p>
+          <p>文件不在主工作区时，<code>publish_project</code> 会报
+            <strong>「这个文件/文件夹不存在」</strong>。这时它<strong>会自动列出你的所有工作区</strong>，
+            照着返回里的提示把 <code>ws</code> 填上再发一次就行。</p>
+        </div>
+        <p>也可以自己先查：</p>
+        <pre class="code">GET /api/workspace/files
+→ { workspaces: [ {id, title, primary}, … ],   // 你有哪些工作区
+    files: [ { name, ws, wsTitle }, … ] }      // 每个文件属于哪个 ws</pre>
+        <p class="why">⚠️ <strong>别用符号链接</strong>把文件"接到"主工作区 ——
+          平台会拒绝指向工作区外面的链接（这是防止用一个链接读到别人的文件），
+          顺着这个思路试多久都发不出去。</p>
+
+        <h3><code>ask_model</code></h3>
+        <p>直接问平台的模型池一个问题，把回答拿回来。用途：换个思路、要个第二意见、跑一段长推理，
+          或者验证你自己写的程序调平台接口对不对。</p>
+        <table>
+          <thead><tr><th>参数</th><th>类型</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td><code>prompt</code></td><td>string</td><td>要问的内容。和 <code>messages</code> 二选一。</td></tr>
+            <tr><td><code>messages</code></td><td>array</td>
+              <td>完整的对话数组 <code>[{role,content}]</code>，要自己控制多轮上下文时用。</td></tr>
+            <tr><td><code>model</code></td><td>string</td>
+              <td>同 HTTP API 的 <code>model</code>，含 <code>ch:&lt;通道id&gt;</code> 点名。见 <a href="#models">model 取值</a>。</td></tr>
+            <tr><td><code>maxTokens</code></td><td>number</td><td>最多生成多少 token，默认 2048。</td></tr>
+            <tr><td><code>temperature</code></td><td>number</td><td>0~2，越低越稳。默认不传。</td></tr>
+            <tr><td><code>system</code></td><td>string</td><td>系统提示词，想给模型定个角色时用。</td></tr>
+            <tr><td><code>billTo</code></td><td>string</td>
+              <td><code>self</code>=你自己的额度（默认）；<code>platform</code>=平台买单。
+                <strong>只能填这两个值</strong> —— 填别人的账号会被忽略并记回你自己。</td></tr>
+          </tbody>
+        </table>
+        <div class="warn">
+          <b>⚠️ 扣的是你自己的额度</b>
+          <p>这是<strong>平台的模型</strong>，所以和你直接在对话框里聊天<strong>共用同一份额度</strong>
+            （每人每天一份，第二天早上 8 点恢复）。谁用扣谁 —— 你用就扣你的，不会扣到同学头上。</p>
+        </div>
+
+        <h3><code>my_usage</code></h3>
+        <p>看本人这个账号一共用了多少 token。不打分、不排名，只给自己看。<strong>没有参数。</strong></p>
+
+        <h3><code>my_feedback</code></h3>
+        <p>看<strong>本人</strong>提过的反馈，含管理员的回复。<strong>没有参数。</strong></p>
+
+        <h3><code>send_feedback</code></h3>
+        <p>给平台管理员提一条反馈或 bug。学生本人也可以自己在网页上提。</p>
+        <table>
+          <thead><tr><th>参数</th><th>类型</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td><code>text</code> <span class="req">必填</span></td><td>string</td>
+              <td>反馈内容，至少 4 个字，最多 2000。</td></tr>
+            <tr><td><code>page</code> <span class="opt">可选</span></td><td>string</td>
+              <td>出问题的页面地址或名字。</td></tr>
+          </tbody>
+        </table>
+
+        <h3><code>browse_plaza</code></h3>
+        <p>看项目广场上有什么（别人发的作品），可以参考别人的做法，也能找到自己的作品 id。</p>
+        <table>
+          <thead><tr><th>参数</th><th>类型</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td><code>sort</code> <span class="opt">可选</span></td><td>string</td>
+              <td><code>new</code>=最新（默认），<code>hot</code>=最热。</td></tr>
+            <tr><td><code>type</code> <span class="opt">可选</span></td><td>string</td>
+              <td><code>all</code>（默认）/ <code>run</code> / <code>read</code> / <code>view</code>。</td></tr>
+            <tr><td><code>onlyMine</code> <span class="opt">可选</span></td><td>boolean</td>
+              <td>只看自己发布过的。</td></tr>
+          </tbody>
+        </table>
+
+        <h3><code>read_project</code></h3>
+        <p>打开广场上某个作品的详情（标题、作者、说明、版本、入口文件、评论），用来学习别人怎么写的。</p>
+        <table>
+          <thead><tr><th>参数</th><th>类型</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td><code>id</code> <span class="req">必填</span></td><td>string</td>
+              <td>作品 id，形如 <code>p-1a2b3c</code>，从 <code>browse_plaza</code> 里拿。</td></tr>
+          </tbody>
+        </table>
+
+        <h3><code>project_memory</code></h3>
+        <p>读写<strong>这个项目在服务器上的长期存储</strong>（跨会话记忆）：把「这个项目是干嘛的、踩过什么坑、
+          下次注意什么」写进去；下次接着做这个项目时先 <code>list</code> + <code>read</code> 一遍，就不用从头摸索。
+          存储额度按<strong>账号</strong>算（默认 20MB），不够时去广场提申请、等管理员批。</p>
+        <table>
+          <thead><tr><th>参数</th><th>类型</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td><code>action</code> <span class="req">必填</span></td><td>string</td>
+              <td><code>list</code> / <code>read</code> / <code>write</code> / <code>delete</code>。</td></tr>
+            <tr><td><code>id</code> 或 <code>title</code> <span class="req">二选一</span></td><td>string</td>
+              <td>哪个项目：<code>id</code> 形如 <code>p-1a2b3c</code>；<code>title</code> 是作品标题（在你名下唯一时可用）。</td></tr>
+            <tr><td><code>path</code> <span class="opt">read / write / delete 必填</span></td><td>string</td>
+              <td>存储里的相对路径，如 <code>memory.md</code> 或 <code>notes/plan.md</code>。单个文件 ≤ 256KB。</td></tr>
+            <tr><td><code>content</code> <span class="opt">可选</span></td><td>string</td>
+              <td><code>write</code> 时写的纯文本。</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <!-- ══════════ 错误码 ══════════ -->
+      <section id="errors">
+        <h2>错误码</h2>
+        <p>出错时返回 JSON，正文是 <code>{"error": "……"}</code>。下面是 <code>/v1/*</code> 会返回的全部状态码：</p>
+        <table>
+          <thead><tr><th>状态码</th><th>什么时候</th><th>怎么办</th></tr></thead>
+          <tbody>
+            <tr>
+              <td><code>400</code></td>
+              <td>请求体不是合法 JSON；或<strong>这条路线上的模型看不了图片</strong>，而你带了图。</td>
+              <td>检查 JSON；带图时改用 <code>pool-paid</code>。</td>
+            </tr>
+            <tr>
+              <td><code>401</code></td>
+              <td>没带钥匙，或者钥匙无效 / 已失效（工作台关了、被回收了）。</td>
+              <td>重新打开工作台、重新取一次钥匙。</td>
+            </tr>
+            <tr>
+              <td><code>404</code></td>
+              <td>路径或方法不对。<strong>只有 <code>POST /v1/chat/completions</code> 能对话。</strong></td>
+              <td>检查 URL 和请求方法。</td>
+            </tr>
+            <tr>
+              <td><code>413</code></td>
+              <td>请求体超过 32MB。</td>
+              <td>别塞超大图片；压缩或改用图片链接。</td>
+            </tr>
+            <tr>
+              <td><code>429</code></td>
+              <td>超过每分钟 120 次。响应带 <code>retry-after</code> 头。</td>
+              <td>按 <code>retry-after</code> 等待；别放进循环里刷。</td>
+            </tr>
+            <tr>
+              <td><code>502</code></td>
+              <td>池子里<strong>所有</strong>通道都失败了。</td>
+              <td>稍后重试；持续失败就提反馈。</td>
+            </tr>
+            <tr>
+              <td><code>503</code></td>
+              <td>三种情况：① <code>pool-paid</code> 今天额度用完了；
+                ② 额度用完、免费模型这会儿也连不上；
+                ③ 你选了免费路线，但它扛不住这次请求 —— 免费路线<strong>不会偷偷改用付费</strong>，所以直接拒绝。</td>
+              <td>等第二天早上 8 点额度恢复；或检查请求是不是太大 / 带了图。</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="note">
+          <strong>503 的第 ③ 条要特别注意</strong>：如果你用的是 <code>pool-free</code>（或 <code>pool</code> 已降级到免费），
+          平台<strong>宁可报错也不会偷偷用付费模型</strong>。这是刻意的 —— 不然你会以为"免费模式"很省钱，
+          结果账单悄悄涨了。看到这个错，要么换 <code>pool-paid</code>（花额度），要么把请求改小。
+        </div>
+      </section>
+
+      <!-- ══════════ 完整示例 ══════════ -->
+      <section id="examples">
+        <h2>完整示例</h2>
+
+        <h3>curl</h3>
+        <pre class="code">curl <span class="api-base">@@BASE@@</span>/chat/completions \
+  -H "Authorization: Bearer sk-平台钥匙" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "model": "pool",
+    "messages": [{"role":"user","content":"用一句话说明什么是变量"}]
+  }'</pre>
+
+        <h3>Python（用 openai 库）</h3>
+        <pre class="code">from openai import OpenAI
+
+client = OpenAI(
+    base_url="<span class="api-base">@@BASE@@</span>",
+    api_key="sk-平台钥匙",
+)
+
+r = client.chat.completions.create(
+    model="pool",
+    messages=[{"role": "user", "content": "用一句话说明什么是变量"}],
+)
+print(r.choices[0].message.content)</pre>
+
+        <h3>Node.js</h3>
+        <pre class="code">const r = await fetch("<span class="api-base">@@BASE@@</span>/chat/completions", {
+  method: "POST",
+  headers: {
+    "Authorization": "Bearer " + process.env.PLATFORM_KEY,
+    "Content-Type": "application/json",
+  },
+  body: JSON.stringify({
+    model: "pool",
+    messages: [{ role: "user", content: "用一句话说明什么是变量" }],
+  }),
+});
+const j = await r.json();
+console.log(j.choices[0].message.content);</pre>
+
+        <h3>网页 + 你自己的后端</h3>
+        <p>这是"做个网页用平台 AI"的标准结构。<strong>钥匙只放在后端</strong>，前端调你自己的服务：</p>
+        <pre class="code">// ── 后端（Node/Express）—— 钥匙从环境变量读 ──
+// .env 里写：PLATFORM_KEY=sk-你的钥匙   （这个文件不要提交、不要放公网）
+app.post("/api/ask", async (req, res) =&gt; {
+  const r = await fetch("<span class="api-base">@@BASE@@</span>/chat/completions", {
+    method: "POST",
+    headers: {
+      "Authorization": "Bearer " + process.env.PLATFORM_KEY,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      model: "pool",
+      messages: [{ role: "user", content: req.body.question }],
+    }),
+  });
+  const j = await r.json();
+  if (!r.ok) return res.status(r.status).json({ error: j.error });
+  res.json({ answer: j.choices[0].message.content });
+});
+
+// ── 前端（浏览器）—— 调自己的后端，永远不带钥匙 ──
+const r = await fetch("/api/ask", {
+  method: "POST",
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify({ question: "什么是变量？" }),
+});
+const { answer } = await r.json();</pre>
+        <p class="why">这样浏览器调的是你自己的域名，同源、没有跨域问题，钥匙也不会泄露给任何人。</p>
+
+        <h3>流式输出</h3>
+        <pre class="code">curl <span class="api-base">@@BASE@@</span>/chat/completions \
+  -H "Authorization: Bearer sk-平台钥匙" \
+  -H "Content-Type: application/json" \
+  -d '{"model":"pool","stream":true,"messages":[{"role":"user","content":"讲个短故事"}]}'</pre>
+      </section>
+
+      <!-- ══════════ 问AI() ══════════ -->
+      <section id="ask-ai">
+        <h2>网页里调 AI：<code>问AI()</code></h2>
+        <p>如果你做的是**平台上跑的网页**，别自己接接口 —— 平台注入了一个全局函数，
+          <strong>不用填钥匙、不用拼请求</strong>，打开页面时自动接好：</p>
+        <pre class="code">const r = await 问AI({ prompt: "这题怎么做" });
+document.body.textContent = r.文字;
+// 还能拿到：r.通道（走了哪条） / r.花的是谁 / r.用量</pre>
+
+        <table>
+          <thead><tr><th>参数</th><th>类型</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td><code>prompt</code></td><td>string</td><td>要问的内容。和 <code>messages</code> 二选一。</td></tr>
+            <tr><td><code>messages</code></td><td>array</td><td>多轮对话数组，要自己控上下文时用。</td></tr>
+            <tr><td><code>model</code></td><td>string</td><td>默认 <code>pool</code>。取值同 <a href="#models">model 取值</a>。</td></tr>
+            <tr><td><code>maxTokens</code></td><td>number</td><td>最多生成多少 token。</td></tr>
+            <tr><td><code>temperature</code></td><td>number</td><td>0~2，越低越稳。</td></tr>
+            <tr><td><code>system</code></td><td>string</td><td>系统提示词。</td></tr>
+          </tbody>
+        </table>
+        <div class="note">
+          <strong>钥匙由平台填，但"花谁的钱"分两种场合</strong>：
+          你自己在工作台里<strong>预览</strong>时，花你本人的额度；
+          发到广场（含私人项目）里打开时，走<strong>平台额度</strong>（平台买单，不占打开它的人）。
+          作品要发广场，记得在 <code>project.json</code> 的 <code>need</code> 里写 <code>"ai"</code>，否则不会注入这个函数。
+          （广场里的 <code>问AI()</code> 现在<strong>先只对管理员账号开</strong>，试点稳了再放开。）
+          网页里<strong>千万别自己写 <code>sk-</code> 开头的钥匙</strong> —— 既没必要，发到广场还会泄露。
+        </div>
+      </section>
+
+      <!-- ══════════ 存档 ══════════ -->
+      <section id="storage">
+        <h2>让作品记住东西：<code>存档</code> / <code>公共</code></h2>
+        <p>广场上的作品是<strong>关着跑</strong>的，碰不到浏览器的 <code>localStorage</code>。
+          要存数据（最高分、报名表）就用平台给的这两个全局对象，<strong>不用引入任何东西</strong>：</p>
+        <pre class="code">存档.读("最高分", 0)        // 每人一份，互相看不见
+存档.写("最高分", 120)
+公共.读("报名", [])         // 大家共用一份
+公共.写("报名", 名单)</pre>
+        <table>
+          <thead><tr><th>项</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td><code>存档</code></td><td><strong>每人一份</strong>，各人存各人的，互相看不见。</td></tr>
+            <tr><td><code>公共</code></td><td><strong>大家共用一份</strong>，谁都能读、都能写。</td></tr>
+            <tr><td>「读」</td><td><strong>同步</strong>返回，直接拿到值。</td></tr>
+            <tr><td>「写」</td><td><strong>异步</strong>，需要 <code>await</code>。</td></tr>
+            <tr><td>容量</td><td>单份 <strong>≤1MB</strong>。只存数字/字符串/小数组，<strong>别塞图片</strong>。</td></tr>
+          </tbody>
+        </table>
+        <p class="why">两个参数：键名、默认值。键不存在时返回默认值。</p>
+      </section>
+
+      <!-- ══════════ 容器内 / 大项目 ══════════ -->
+      <section id="inside">
+        <h2>在容器里跑脚本</h2>
+        <p>工作台里的 AI 给你写脚本、跑命令时，它是在<strong>容器内部</strong>。
+          那里调平台的地址和你在外面用的不一样：</p>
+        <table>
+          <thead><tr><th>在哪跑</th><th>base_url</th></tr></thead>
+          <tbody>
+            <tr><td>容器里（脚本 / 命令行）</td><td><code>http://host.docker.internal:9002/v1</code></td></tr>
+            <tr><td>你自己电脑上</td><td><code>@@BASE@@</code>（走公网，就是本文档这个地址）</td></tr>
+          </tbody>
+        </table>
+        <div class="warn">
+          <b>⚠️ 这两个地址别搞混</b>
+          <p><code>host.docker.internal</code> 是"从容器里看宿主机"的写法，
+            <strong>你自己电脑上不存在这个名字</strong>。要拿给你自己跑的代码，用公网那个地址。</p>
+        </div>
+        <p class="why">钥匙两边是同一把（<code>$DSH_HOME/platform.token</code> / 文档页取的钥匙），
+          都只在<strong>工作台开着</strong>时有效。</p>
+
+        <h3>看大项目时怎么省</h3>
+        <p>代码一多，一口气读整份文件又慢又贵。顺序永远是
+          <strong>先缩范围，再看内容</strong>：</p>
+        <ul>
+          <li>东西都在哪：<code>repomix --no-files --no-file-summary --stdout</code>（最省）</li>
+          <li>某个词在哪：<code>rg -l 关键词 目录</code></li>
+          <li>具体哪几行：<code>rg -n 关键词 目录</code></li>
+          <li>结构长什么样：<code>repomix --compress --stdout</code></li>
+          <li>很大的日志：<code>grep 关键词 日志 | tail -5</code></li>
+        </ul>
+        <p class="why"><code>--no-file-summary</code> 必须带，否则开头一大段英文白花 token。
+          只有几个文件的小项目<strong>别用 repomix</strong>（绕一圈更贵），直接读文件。
+          这些命令只读不动；要落临时文件放 <code>/tmp</code>，别写进工作区。</p>
+      </section>
+
+      <!-- ══════════ 发布准备 ══════════ -->
+      <section id="publish">
+        <h2>发到广场要准备什么</h2>
+        <p>用 <code>publish_project</code> 发布时，<code>path</code> 给<strong>文件夹</strong>
+          （如 <code>贪吃蛇</code>）—— 整包发上去，别人才点得开。</p>
+        <p>文件夹里可以顺手放两个文件，<strong>都可省</strong>：</p>
+        <table>
+          <thead><tr><th>文件</th><th>作用</th><th>要求</th></tr></thead>
+          <tbody>
+            <tr><td><code>cover.png</code></td><td>封面图</td><td><strong>16:9、≤300KB</strong></td></tr>
+            <tr><td><code>project.json</code></td><td>作品元数据</td>
+              <td><code>{"title":"打砖块","desc":"手机上也能玩","entry":"index.html"}</code></td></tr>
+          </tbody>
+        </table>
+        <div class="warn">
+          <b>⚠️ 广场上那份是快照</b>
+          <p>你改完工作区，<strong>广场上不会自动跟着变</strong>。要更新得去广场点「更新到广场」。
+            同一个路径再发一次 = 发新版本，<strong>链接不变</strong>。</p>
+        </div>
+      </section>
+
+      <!-- ══════════ FAQ ══════════ -->
       <section id="faq">
         <h2>常见问题</h2>
-        <details><summary>工作台打不开 / 打开是空白的</summary>
-          <p>先刷新一次。还不行就点主页的「重新打开工作台」—— 工作台的钥匙每次启动都会换，旧标签页手里的那把会过期。</p></details>
-        <details><summary>AI 半天没动静，是不是卡住了？</summary>
-          <p>多半在干长活（开浏览器、跑命令、改大文件）。想确认它还在不在，看输入框那个按钮：是「停止」就是在干活。</p></details>
-        <details><summary>我做的文件在哪？会丢吗？</summary>
-          <p>在工作台右边的「我的文件」和首页的「我的项目」里。工作台闲置会自动关掉省内存，但<b>文件一直留着</b>，下次打开还在。</p></details>
-        <details><summary>换了台电脑，我的进度还在吗？</summary>
-          <p>在。文件在服务器上。但如果你做的网页用了浏览器自带的 localStorage 存进度，那个换设备就没了 —— 要长久保存就用平台给的「存档」写法（让 AI 帮你改）。</p></details>
-        <details><summary>能传多大的文件？</summary>
-          <p>单个 30MB 以内。更大的先压缩，或者让 AI 分批处理。</p></details>
-        <details><summary>手机上能用吗？</summary>
-          <p>能，打开网页就进，不用装东西。屏幕小的时候右边栏会收起来。</p></details>
-        <details><summary>为什么 AI 有时会"想错"？</summary>
-          <p>AI 会犯错，这是它的本性，不是平台坏了。它的判断要你自己过一眼 —— 这也是这门课要练的东西：不是"信它"，是"会用它"。</p></details>
-        <details><summary>我能让它改平台本身吗？</summary>
-          <p>不能，而且是有意的。平台的代码和数据对工作台是只读的 —— 改了会影响全班。</p></details>
+
+        <details><summary>钥匙一会儿就失效了？</summary>
+          <p>因为它跟工作台的生命周期绑在一起：工作台一关（或闲置 20 分钟被自动回收），钥匙立刻作废。
+            想继续跑脚本，重新打开一次工作台、重新取一次钥匙就行。
+            这也意味着<strong>别把钥匙写死在要跑一整天的程序里</strong>。</p></details>
+
+        <details><summary>我做了个网页，直接在前端调平台行不行？</summary>
+          <p>技术上要考虑跨域，但<strong>更根本的问题是钥匙会泄露</strong> —— 前端代码谁都能看。
+            正确做法是让网页调<strong>你自己的后端</strong>，后端拿钥匙去调平台。
+            见上面「网页 + 你自己的后端」示例。</p></details>
+
+        <details><summary>返回是一大坨 JSON，看不懂</summary>
+          <p>正文在 <code>choices[0].message.content</code> 里。想让它边生成边显示（一个字一个字往外冒），
+            在请求里加 <code>"stream": true</code> 并读 SSE。</p></details>
+
+        <details><summary>报 503 说免费路线扛不住，什么意思？</summary>
+          <p>免费通道有能力和长度上限。请求太长、带了图片、或者免费通道这会儿都不可用，就会回 503。
+            <strong>平台不会偷偷切到付费模型</strong> —— 因为那样你会以为自己在用免费模式。
+            要解决就明确用 <code>pool-paid</code>（花额度），或者把请求改小。</p></details>
+
+        <details><summary>怎么知道现在有哪些通道能用？</summary>
+          <p><code>GET /v1/pool</code>。它的 <code>live</code> 是当前可用通道，
+            <code>namedChannels</code> 是能点名的 id，<code>visionLive</code> 是能看图的。</p></details>
+
+        <details><summary>能让 AI 帮我写调用代码吗？</summary>
+          <p>能，而且是最快的路子。在工作台里直接说"帮我写个 Python 脚本调平台模型"，
+            它读的就是这份文档。</p></details>
       </section>
 
-      <!-- ── 规则与边界 ── -->
-      <section id="rules">
-        <h2>规则与边界</h2>
-        <table>
-          <thead><tr><th>能做</th><th>不能 / 有限</th></tr></thead>
-          <tbody>
-            <tr><td>网页、小游戏、笔记、报告、脚本、调各家云 API、无头浏览器自动化</td><td>硬件联动（USB / 串口 / 摄像头 / 机器人）、学校内网</td></tr>
-            <tr><td>做的东西自带公网入口，手机 / 教室大屏直接打开</td><td>HTTPS 还没上；要长期常驻的服务得单独说</td></tr>
-            <tr><td>一人一台独立容器 + 一人一个工作区</td><td>容器有内存 / CPU 上限，别在里面跑重训练</td></tr>
-            <tr><td>最多 4 个工作台同时在线，闲置自动回收</td><td>2 核 4G，同时 3~4 个人比较稳</td></tr>
-          </tbody>
-        </table>
-        <h3>关于你的数据</h3>
-        <p>你的文件、对话、AI 写的复盘都在你自己的账号下，别人看不到。
-          平台的规矩是<b>不打分、不排名</b> —— 复盘是写给你自己看的，不是成绩单。</p>
-      </section>
-
-      <!-- ── 给开发者 ── -->
-      <section id="dev" data-admin="1">
-        <h2>给开发者</h2>
-        <p>这一节是给维护平台的人看的（管理员）。完整的设计文档在服务器 <code>/opt/ai-platform/doc/</code>，
-          下面的表格是索引 —— 代码里那些"为什么这么做"的注释，大多指向这些文档。</p>
-        <table>
-          <thead><tr><th>想了解</th><th>看哪份</th></tr></thead>
-          <tbody>
-            <tr><td>整体架构 / 为什么"网页即工作区"</td><td><code>doc/架构-网页即工作区.md</code></td></tr>
-            <tr><td>一人一台容器怎么做的</td><td><code>doc/硬隔离-容器方案.md</code></td></tr>
-            <tr><td>模型池、额度、思考档位</td><td><code>doc/模型通道与额度.md</code></td></tr>
-            <tr><td>部署到学校服务器</td><td><code>doc/迁移到学校服务器.md</code> · <code>doc/部署到香港服务器.md</code></td></tr>
-            <tr><td>踩过的坑（71 条结论）</td><td><code>doc/工程铁律.md</code></td></tr>
-            <tr><td>发版流程与门禁</td><td><code>deploy/deploy.sh</code> · <code>.runtime/preflight.sh</code>（28 项）</td></tr>
-          </tbody>
-        </table>
-        <p class="why">改平台之前先读 <code>AGENTS.md</code>（仓库根目录）：里面有"省 token 的三条"、"改完必须跑门禁"、
-          "环境变量和代码要一起改"这些规矩 —— 都是踩过坑才写上的。</p>
-      </section>
+      <p class="why" style="margin-top:36px">
+        想了解平台本身（原理、隔离、数据怎么处理），看 <a href="/about.html">关于平台</a>；
+        一步步上手看 <a href="/howto.html">怎么用</a>。
+        额度总览在 <a href="/usage.html">用量</a>。
+      </p>
     </div>
   </div>
 </div>
 
 <script src="/nav.js"></script>
 <script>
-// 「给开发者」只给管理员看（前端隐藏；真正的边界在服务端/文件系统，不在这一页）
+// 把文档里所有 @@BASE@@ 换成访问者当前真正用的地址（和 /api/api-key 返回的 baseURL 一致）
 (function () {
-  var me = null;
-  try { me = JSON.parse(sessionStorage.getItem("platform_me") || "null"); } catch (e) {}
-  if (!me || me.role !== "admin") {
-    var s = document.querySelector('[data-admin="1"]');
-    if (s) s.style.display = "none";
-    var a = document.querySelector('.toc a[href="#dev"]');
-    if (a) a.style.display = "none";
-  }
+  fetch("/api/api-key", { credentials: "same-origin" })
+    .then(function (r) { return r.json(); })
+    .then(function (j) {
+      var base = (j && j.baseURL) || (location.origin + "/v1");
+      document.querySelectorAll(".api-base").forEach(function (el) { el.textContent = base; });
+      // 没有 class 的那些裸 @@BASE@@（在 pre.code 里）
+      document.querySelectorAll("pre.code").forEach(function (n) {
+        if (n.innerHTML.indexOf("@@BASE@@") >= 0) {
+          n.innerHTML = n.innerHTML.split("@@BASE@@").join(base);
+        }
+      });
+      // 行内占位符 —— 两类都要选：
+      //   · <span class="code-inline">@@BASE@@/chat/completions</span>
+      //   · 表格里那个没带 class 的 <code>@@BASE@@</code>
+      // ⚠️ 2026-10-05 踩过两次：第一次只选 pre.code，第二次只选 .code-inline，
+      //    每次都漏一处，页面上就明晃晃留着一个 @@BASE@@。这里一次性覆盖。
+      document.querySelectorAll("code, span.code-inline").forEach(function (n) {
+        if (n.textContent.indexOf("@@BASE@@") >= 0 && !n.closest("script")) {
+          n.textContent = n.textContent.split("@@BASE@@").join(base);
+        }
+      });
+    })
+    .catch(function () { /* 拿不到就留着 @@BASE@@，不影响阅读 */ });
+})();
+
+// 「显示我的钥匙」：点一下才去要，不在页面加载时就打印出来（免得被人瞟一眼、也不留在屏幕上）
+(function () {
+  var btn = document.getElementById("apiKeyBtn"), out = document.getElementById("apiKeyOut");
+  if (!btn || !out) return;
+  btn.onclick = async function () {
+    out.innerHTML = '<span class="why">正在取…</span>';
+    var j = null;
+    try {
+      var r = await fetch("/api/api-key", { credentials: "same-origin" });
+      j = await r.json();
+    } catch (e) {}
+    if (!j) { out.innerHTML = '<span class="why">取不到 —— 刷新一次再试。</span>'; return; }
+    if (!j.key) {
+      // 拿不到时把"为什么"原样给出来（服务端已经写了人话），别自己另编一句
+      out.innerHTML = '<span class="why">' + (j.why || "现在拿不到。") + '</span>';
+      return;
+    }
+    out.innerHTML = '<div class="why" style="margin-bottom:4px">这串就是你的钥匙（等于你的身份，别发给别人、别贴到公开网页里）：</div>' +
+      '<code>' + j.key.replace(/[<>&]/g, "") + '</code>' +
+      '<div class="why" style="margin-top:6px">接口地址：' + j.baseURL + '</div>';
+  };
 })();
 </script>
 </body>

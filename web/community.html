@@ -41,6 +41,7 @@
   .tag.read{border-color:var(--pui-accent);color:var(--pui-accent)}
   .tag.view{border-color:var(--pui-purple);color:var(--pui-purple)}
   .tag.hid{border-color:var(--pui-warn);color:var(--pui-warn)}
+  .tag.tg{background:var(--pui-card-on);border-color:transparent}
   .empty{padding:40px 0;text-align:center;color:var(--pui-caption)}
 
   .overlay{position:fixed;inset:0;background:rgba(4,7,14,.72);display:none;z-index:20;padding:16px;overflow:auto}
@@ -59,6 +60,8 @@
   .cmt .nm{font-size:13px;color:var(--pui-ink-2)}
   .cmt .tx{font-size:14.5px;word-break:break-word}
   .cmt .at{font-size:12px;color:var(--pui-caption)}
+  /* 从通知点进来时，那条留言闪一下，让人一眼看到是它（过渡只动 background-color，不动布局） */
+  .cmt.hl{background-color:var(--pui-card-on);transition:background-color .35s ease;border-radius:8px;padding-inline:8px;margin-inline:-8px}
   textarea,input,select{width:100%;background:var(--pui-bg-raised);border:1px solid var(--pui-line-strong);
     border-radius:9px;padding:10px 12px;color:var(--pui-ink);font:inherit;font-size:14px}
   textarea{min-height:70px;resize:vertical}
@@ -93,6 +96,7 @@
   </header>
 
   <p class="note" style="margin:14px 0 0">同学做过的项目都在这里 —— <b>能用的</b>打开就能操作，<b>能读的</b>点开就能读，<b>能看的</b>打开就能看。觉得好可以点个赞、留句话。</p>
+  <p class="cap" id="storLine" style="margin:10px 0 0"></p>
 
   <div class="row" style="margin-top:14px">
     <span class="cap">看哪类</span>
@@ -108,6 +112,11 @@
       <button data-sort="hot">最热</button>
     </span>
     <span class="cap" id="count"></span>
+  </div>
+
+  <div class="row" id="tagRow" style="margin-top:8px;display:none">
+    <span class="cap">标签</span>
+    <span class="seg" id="tagSeg"></span>
   </div>
 
   <div class="grid" id="grid"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
@@ -232,7 +241,7 @@ async function api(path, opts) {
 }
 const post = (p, body) => api(p, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body || {}) });
 
-let ME = null, ADMIN = false, PROJECTS = [], sort = "new", filter = "all", cur = null, sources = [];
+let ME = null, ADMIN = false, PROJECTS = [], sort = "new", filter = "all", tag = "", cur = null, sources = [];
 
 // ── 列表 ──────────────────────────────────────────────────────────────
 function render() {
@@ -245,10 +254,11 @@ function render() {
   $("#grid").innerHTML = list.map((p) => {
     const cover = p.cover || "";
     const hid = p.hidden ? '<span class="tag hid">已隐藏</span>' : "";
+    const tg = (p.tags || []).slice(0, 4).map((t) => '<span class="tag tg">' + esc(t) + "</span>").join("");
     return '<div class="p" data-id="' + p.id + '">' +
       (cover ? '<img class="cv" src="' + esc(cover) + '" alt="" loading="lazy">' : '<div class="cv"></div>') +
       '<div class="bd">' +
-        '<div class="badge-row"><span class="tag ' + p.type + '">' + TYPE[p.type] + "</span>" + hid +
+        '<div class="badge-row"><span class="tag ' + p.type + '">' + TYPE[p.type] + "</span>" + hid + tg +
           '<span class="cap">' + esc(p.authorName) + " · " + when(p.updatedAt) + "</span></div>" +
         '<div class="t">' + esc(p.title) + "</div>" +
         '<div class="d">' + esc(p.desc || "") + "</div>" +
@@ -258,13 +268,29 @@ function render() {
   }).join("");
 }
 
+/** 标签云：点一个就按它筛（「全部」清掉筛选）。没有标签的项目就不显示这一行 */
+function renderTags(tags) {
+  const row = $("#tagRow");
+  if (!tags || !tags.length) { row.style.display = "none"; return; }
+  row.style.display = "";
+  $("#tagSeg").innerHTML = '<button data-tag=""' + (tag ? "" : ' aria-current="true"') + ">全部</button>" +
+    tags.map((t) => '<button data-tag="' + esc(t.name) + '"' + (tag === t.name ? ' aria-current="true"' : "") +
+      ">" + esc(t.name) + ' <span class="cap">' + t.count + "</span></button>").join("");
+}
+
 async function load() {
   try {
-    const j = await api("/api/community/list?sort=" + sort + "&type=" + filter);
+    const j = await api("/api/community/list?sort=" + sort + "&type=" + filter + "&tag=" + encodeURIComponent(tag));
     PROJECTS = j.projects; ADMIN = j.admin;
+    renderTags(j.tags);
     render();
   } catch (e) { $("#grid").innerHTML = '<p class="empty">加载失败：' + esc(e.message) + "</p>"; }
 }
+$("#tagSeg").onclick = (e) => {
+  const b = e.target.closest("button[data-tag]"); if (!b) return;
+  tag = b.dataset.tag;
+  load();
+};
 $("#typeSeg").onclick = (e) => {
   const b = e.target.closest("button[data-type]"); if (!b) return;
   filter = b.dataset.type;
@@ -287,7 +313,8 @@ async function openDetail(id) {
   cur = j.project;
   $("#dTitle").textContent = cur.title;
   $("#dMeta").textContent = cur.authorName + " 发布 · " + TYPE[cur.type] + " · v" + cur.version +
-    " · " + size(cur.bytes) + " · " + cur.files + " 个文件";
+    " · " + size(cur.bytes) + " · " + cur.files + " 个文件" +
+    ((cur.tags || []).length ? " · 标签 " + cur.tags.map((t) => "#" + t).join(" ") : "");
   $("#dFrame").src = "/p/" + cur.id + "?embed=1";     // 壳页面：沙箱 iframe + 存档桥
   $("#dLikeN").textContent = cur.likes ?? 0;
   $("#dLike").classList.toggle("on", !!j.likedByMe);
@@ -318,13 +345,23 @@ async function openDetail(id) {
     (mine && h.v !== cur.version ? '<button class="btn ghost sm" data-rb="' + h.v + '">回滚到这一版</button>' : "") +
     (h.v === cur.version ? '<span class="cap">当前</span>' : "") + "</div>").join("");
   $("#dCmts").innerHTML = j.comments.length ? j.comments.map((c) =>
-    '<div class="cmt"><div class="av">' + esc(String(c.name || c.author).slice(0, 1)) + '</div><div class="bd">' +
+    '<div class="cmt" id="c-' + esc(c.id) + '"><div class="av">' + esc(String(c.name || c.author).slice(0, 1)) + '</div><div class="bd">' +
     '<div class="nm">' + esc(c.name || c.author) + ' <span class="at">' + when(c.at) + "</span></div>" +
     '<div class="tx">' + esc(c.text) + "</div></div>" +
     '<button class="btn ghost sm" data-delc="' + c.id + '">删</button></div>').join("")
     : '<p class="cap" style="margin:2px 0">还没有人留言，你可以第一个说。</p>';
   $("#detail").classList.add("on");
   load();
+  // 从「有人给你留言」的通知点进来时（地址带 #c-xxx），滚到那条留言并高亮一下。
+  // 没有这一步，通知里承诺的"点进去看"就落不到具体位置 —— 那是个假承诺。
+  const m = /^#c-(.+)$/.exec(location.hash || "");
+  if (m) setTimeout(() => {
+    const el = document.getElementById("c-" + m[1]);
+    if (!el) return;
+    el.scrollIntoView({ block: "center", behavior: "smooth" });
+    el.classList.add("hl");
+    setTimeout(() => el.classList.remove("hl"), 2200);
+  }, 120);
 }
 $("#dClose").onclick = () => { $("#detail").classList.remove("on"); $("#dFrame").src = "about:blank"; cur = null; };
 $("#dOpen").onclick = () => { if (cur) window.open("/p/" + cur.id, "_blank"); };
@@ -411,11 +448,17 @@ function renderSaveBox(j) {
 }
 
 // ── 发布 / 更新 ────────────────────────────────────────────────────────
+// 2026-10-03 多工作区：来源列表现在横跨所有工作区，所以每条 source 都带着 `ws`
+// —— 发布时原样回传，后端才知道"这个名字的项目"指的是哪个工作区里的
+//（两个工作区都有 `网页游戏/` 是完全正常的）。
 async function loadSources(sel) {
   const j = await api("/api/workspace/projects");
+  const multi = (j.workspaces || []).length > 1;
   sources = (j.projects || []).map((p) => ({
-    label: p.name + (p.kind === "folder" ? "/" : "") + "（" + p.count + " 个文件 · " + size(p.bytes) + "）",
+    label: p.name + (p.kind === "folder" ? "/" : "") + "（" + p.count + " 个文件 · " + size(p.bytes) + "）" +
+      (multi && p.wsTitle ? " · " + p.wsTitle : ""),
     kind: p.kind,
+    ws: p.ws,
     path: p.kind === "folder" ? p.name + "/" : p.main,
     paths: p.kind === "folder" ? null : (p.files || []).map((f) => f.name),
   }));
@@ -431,9 +474,10 @@ async function openPublish(prefill) {
     await loadSources($("#pSel"));
     $("#pGo").disabled = sources.length === 0;
     if (prefill && sources.length) {
-      const idx = sources.findIndex((s) => prefill.path
-        ? s.path === prefill.path
-        : (s.paths && prefill.files && s.paths.join(",") === prefill.files.join(",")));
+      const idx = sources.findIndex((s) => (prefill.ws ? s.ws === prefill.ws : true) &&
+        (prefill.path
+          ? s.path === prefill.path
+          : (s.paths && prefill.files && s.paths.join(",") === prefill.files.join(","))));
       if (idx >= 0) { $("#pSel").value = String(idx); $("#pSel").onchange(); }
       if (prefill.title) $("#pTitle").value = prefill.title;
     }
@@ -446,6 +490,7 @@ $("#pGo").onclick = async () => {
   const s = sources[Number($("#pSel").value)];
   if (!s) return toast("先在工作台里做个项目");
   const body = { title: $("#pTitle").value.trim(), desc: $("#pDesc").value.trim(), type: $("#pType").value };
+  if (s.ws) body.ws = s.ws;
   if (s.paths) body.paths = s.paths; else body.path = s.path;
   $("#pGo").disabled = true;
   try {
@@ -466,6 +511,7 @@ $("#uGo").onclick = async () => {
   const s = sources[Number($("#uSel").value)];
   if (!cur || !s) return toast("先在工作台里做个项目");
   const body = { id: cur.id, note: $("#uNote").value.trim() };
+  if (s.ws) body.ws = s.ws;
   if (s.paths) body.paths = s.paths; else body.path = s.path;
   $("#uGo").disabled = true;
   try {
@@ -479,6 +525,43 @@ document.querySelectorAll(".overlay").forEach((o) => o.addEventListener("click",
   if (e.target === o) { o.classList.remove("on"); if (o.id === "detail") $("#dFrame").src = "about:blank"; }
 }));
 
+// ── 我的项目资源（v2，口径见 §4.12）────────────────────────────────────
+// **静态项目**：一个项目代码体量 ≤ 20MB，自动给，不用申请。
+// **动态项目**（要跑进程）：提交申请，写清要多少**运行内存**；管理员批。私人的项目也一样。
+// 磁盘额度 = 自己所有项目的 快照 + 存档 + 项目存储（见 server/community.mjs）。
+let STOR = { quota: 0, used: 0, mem: 0, staticLimit: 0 };
+async function loadStorage() {
+  try {
+    const j = await api("/api/community/quota");
+    STOR = { quota: j.quota, used: j.used.total, mem: j.memoryMB, staticLimit: j.staticLimit };
+    const q = j.quota, used = j.used.total;
+    const pct = q ? Math.min(100, Math.round(used / q * 100)) : 0;
+    const pend = (j.pending || []).length;
+    $("#storLine").innerHTML =
+      "静态项目上限 " + size(j.staticLimit) + "（自动）· 我的存储 <b>" + size(used) + "</b> / " + size(q) +
+      "（用掉 " + pct + "% · 快照 " + size(j.used.snapshot) + " · 存档 " + size(j.used.saves) +
+      " · 项目存储 " + size(j.used.storage) + " · 上传 " + size(j.used.uploads || 0) + "） · 运行内存 " +
+      (j.memoryMB ? j.memoryMB + "MB" : "无（静态项目不需要）") +
+      (pend ? ' · <span style="color:var(--pui-warn,#c80)">申请审核中</span>'
+            : ' <button class="btn ghost sm" id="storAsk">申请动态资源</button>');
+    const ask = $("#storAsk");
+    if (ask) ask.onclick = askStorage;
+  } catch { $("#storLine").textContent = ""; }
+}
+async function askStorage() {
+  const mv = prompt("这个项目要**动态跑**吗？要多少运行内存（MB）？\n静态项目（只有文件、在浏览器里跑）不用填，留 0。", "0");
+  if (mv === null) return;
+  const memoryMB = Math.max(0, Math.round(Number(mv) || 0));
+  const dv = prompt("另外要多少磁盘空间（MB）？不需要就留 0。\n（现在 " + size(STOR.used) + " / " + size(STOR.quota) + "）", "0");
+  if (dv === null) return;
+  const bytes = Math.max(0, Math.round(Number(dv) || 0)) * 1024 * 1024;
+  if (!memoryMB && !bytes) return toast("内存和磁盘都是 0 就不用申请 —— 静态项目自动有 20MB");
+  if (memoryMB <= STOR.mem && bytes <= STOR.quota) return toast("申请的要比现在大");
+  const reason = prompt("用来做什么？（管理员会看到，可留空）") || "";
+  try { await post("/api/community/quota/request", { memoryMB, bytes, reason }); toast("申请提交了，等管理员审"); loadStorage(); }
+  catch (e) { toast(e.message); }
+}
+
 // ── 启动：先看登录了没 ────────────────────────────────────────────────
 (async () => {
   try {
@@ -486,11 +569,17 @@ document.querySelectorAll(".overlay").forEach((o) => o.addEventListener("click",
     ME = j.user; ADMIN = j.user.role === "admin";
     $("#who").textContent = "我是 " + (ME.displayName || ME.username) + (ADMIN ? "（管理员）" : "");
     await load();
+    loadStorage();
     // 从工作台「我的项目」点「发布到项目广场」跳过来：直接摊开发布面板并选中那个项目
     const qs = new URLSearchParams(location.search);
+    // 从「有人给你的作品留言」的通知点进来：?p=<作品id>#c-<留言id>
+    // → 自动打开这个作品的详情（不打开的话，锚点滚不到东西，因为留言还没渲染出来）
+    const pFromNotify = qs.get("p");
+    if (pFromNotify) { await openDetail(pFromNotify); return; }
     const pubPath = qs.get("publish"), pubFiles = qs.get("files");
     if (pubPath || pubFiles) {
-      await openPublish({ path: pubPath || null, files: pubFiles ? pubFiles.split(",") : null, title: qs.get("title") || "" });
+      await openPublish({ path: pubPath || null, files: pubFiles ? pubFiles.split(",") : null,
+        ws: qs.get("ws") || "", title: qs.get("title") || "" });
     }
   } catch (e) {
     $("#grid").innerHTML = '<p class="empty">要先登录才能看广场。<br><a href="/">去登录 →</a></p>';

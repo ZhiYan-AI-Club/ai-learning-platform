@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="build" content="2026-09-26a">
+<meta name="build" content="2026-10-11a">
 <title>平台构造 · 零基础 AI 学习平台</title>
 <style>
     /* 颜色不再在本页定义：见设计系统（web/theme.css） */
@@ -278,7 +278,7 @@
     <div class="a"><div class="ai">💾</div><div class="an">作品能"记住东西"</div>
       <div class="ad">最高分、练到第几关、报名表……两个现成的写法（存自己的 / 存大家共用的），不用装任何东西，换台设备也在。</div></div>
     <div class="a"><div class="ai">🧮</div><div class="an">模型和额度，说明白</div>
-      <div class="ad">模型框里两条路：默认的<b>混合模式</b>（免费垫底，撑不住才升到稳定模型）和<b>稳定模式</b>（DeepSeek V4.1，更快更稳）。稳定通道<b>每天有一份额度，算在你自己的账号上</b>，<b>用完了不会突然停</b>——自动切回免费继续干，并在工作台上直接告诉你"速度会偏慢"。</div></div>
+      <div class="ad">模型框里两条路：默认的<b>免费模式</b>（<b>只用免费通道，绝不会用付费模型</b>）和<b>稳定模式</b>（DeepSeek V4.1，更快更稳）。稳定通道<b>每天有一份额度，算在你自己的账号上</b>，<b>用完了不会突然停</b>——自动切回免费继续干，并在工作台上直接告诉你"速度会偏慢"。</div></div>
     <div class="a"><div class="ai">🛠️</div><div class="an">AI 手里有一整套工具</div>
       <div class="ad">能发布作品、给你提反馈、查用量；也能自己开网页查资料、截图；<b>项目文件多的时候它会先看目录地图再挑着读</b>，又快又省。</div></div>
     <div class="a"><div class="ai">🏫</div><div class="an">手机上就能干</div>
@@ -395,7 +395,12 @@
 
 <div id="detstore" hidden>
 <div data-k="browser" data-t="客户端 · 只开浏览器">手机 / 电脑 / 教室 seewo 都只做一件事：开浏览器。
-不做任何本地安装——算力、存储、模型调用全在服务器。这正是「老师不批设备」也能开课的解法。</div>
+不做任何本地安装——算力、存储、模型调用全在服务器。这正是「老师不批设备」也能开课的解法。
+
+代价也要说清楚：工作台看不到你**自己电脑里**的文件（相册、聊天记录、本机数据都读不到）。
+所以「做出来给别人用的东西」（网页、小游戏、小工具、要发到广场的作品）在这里做最顺；
+而「只给自己电脑用的东西」（分析你本机数据、按你机器配的插件/脚本）**建议在自己电脑上做** ——
+在这儿做只能"平台里改一次 → 下载一次 → 发现不对 → 再回来改"，比在本地直接做慢得多。</div>
 <div data-k="nginx" data-t="nginx :80 · 唯一对外入口">按「Host + 路径」分流：
 · 静态文件直接从磁盘（web/）
 · /api 反代到 127.0.0.1:9000

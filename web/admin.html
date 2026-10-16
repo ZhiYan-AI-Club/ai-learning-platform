@@ -171,6 +171,7 @@
       <span class="cap">同学发布的项目都在那儿；隐藏 / 下架 / 删留言也在广场里点（你能动任何一条）</span>
     </div>
     <div id="sqList" style="margin-top:12px"></div>
+    <div id="sqQueue" style="margin-top:12px"></div>
   </div>
   </div><!-- /模块：项目广场 -->
 
@@ -518,20 +519,63 @@ async function loadStudents() {
   } catch (e) { $("#list").innerHTML = '<div class="cap">读取失败：' + esc(e.message) + "</div>"; }
 }
 
-/** 项目广场：统计 + 偏大存档提醒 */
+/** 项目广场：统计 + 待审的存储额度申请 + 偏大存档提醒 */
 async function loadPlaza() {
   try {
     var sq = await fetch("/api/community/stats");
     if (sq.ok) {
       var q = await sq.json();
       $("#sqStats").innerHTML = "项目 <b>" + q.projects + "</b> 个（隐藏 " + q.hidden + "）· 留言 " + q.comments +
-        " 条 · 快照占用 " + mb(q.snapshotBytes) + " · 存档占用 " + mb(q.saves.total) +
-        "（" + q.saves.each.length + " 个项目有存档）";
+        " 条 · 快照 " + mb(q.snapshotBytes) + " · 存档 " + mb(q.saves.total) +
+        " · 项目存储 " + mb(q.storageBytes || 0) + " · 上传 " + mb(q.uploadBytes || 0) +
+        (q.pendingQuota ? ' · <b style="color:#c00">' + q.pendingQuota + " 条额度申请待审</b>" : "");
       $("#sqList").innerHTML = q.saves.each.filter(function (x) { return x.bytes > 512 * 1024; }).map(function (x) {
         return '<div class="cap">⚠️ ' + x.id + " 的存档偏大：" + mb(x.bytes) + "</div>";
       }).join("");
     } else { $("#sqStats").textContent = "读取失败（可能没登录）"; }
   } catch (e) { $("#sqStats").textContent = "读取失败：" + e.message; }
+  // v2：存储额度申请队列（学生提 → 管理员在这里批）
+  try {
+    var rq = await fetch("/api/community/quota/queue");
+    if (!rq.ok) { $("#sqQueue").innerHTML = '<div class="cap">额度申请读取失败</div>'; return; }
+    renderQuotaQueue(await rq.json());
+  } catch (e) { $("#sqQueue").innerHTML = '<div class="cap">额度申请读取失败：' + esc(e.message) + "</div>"; }
+}
+
+/** 渲染额度申请队列：待审的给「批准 / 驳回」，下面列最近处理的几条 */
+function renderQuotaQueue(q) {
+  var pend = q.pending || [], recent = q.recent || [];
+  if (!pend.length && !recent.length) { $("#sqQueue").innerHTML = '<div class="cap">没有项目资源申请。</div>'; return; }
+  $("#sqQueue").innerHTML = (pend.length ? "<h3 style=\"margin:4px 0\">项目资源申请（静态项目自动 20MB，动态要批）</h3>" : "") +
+    pend.map(function (r) {
+      return '<div class="card" style="margin:8px 0"><div><b>' + esc(r.name || r.user) + "</b> 申请：" +
+        "运行内存 <b>" + (r.memoryMB || 0) + "MB</b>（现在 " + (r.memoryNow || 0) + "MB） · " +
+        "磁盘 <b>" + mb(r.want || 0) + "</b>（现在 " + mb(r.quota) + "，已用 " + mb(r.used.total) +
+        "：快照 " + mb(r.used.snapshot) + " / 存档 " + mb(r.used.saves) + " / 项目存储 " + mb(r.used.storage) + "）</div>" +
+        (r.reason ? '<div class="cap">理由：' + esc(r.reason) + "</div>" : "") +
+        (r.project ? '<div class="cap">项目：' + esc(r.project) + "</div>" : "") +
+        '<div class="row" style="margin-top:8px">' +
+        '<button class="pui-btn pui-btn--primary" data-qok="' + esc(r.id) + '">批准</button>' +
+        '<button class="pui-btn" data-qno="' + esc(r.id) + '">驳回</button></div></div>';
+    }).join("") +
+    (recent.length ? '<div class="cap" style="margin-top:10px">最近处理</div>' + recent.slice(0, 6).map(function (r) {
+      return '<div class="cap">' + esc(r.name || r.user) + " · 内存 " + (r.memoryMB || 0) + "MB / 磁盘 " + mb(r.want || 0) + " · " +
+        (r.state === "approved" ? "已批准" : "已驳回") + "</div>";
+    }).join("") : "");
+  $("#sqQueue").querySelectorAll("[data-qok],[data-qno]").forEach(function (b) {
+    b.onclick = async function () {
+      var id = b.dataset.qok || b.dataset.qno, approve = !!b.dataset.qok;
+      var note = approve ? "" : (prompt("驳回理由（会发给同学，可留空）") || "");
+      b.disabled = true;
+      try {
+        var r = await fetch("/api/community/quota/decide", { method: "POST",
+          headers: { "content-type": "application/json" }, body: JSON.stringify({ id: id, approve: approve, note: note }) });
+        var j = await r.json();
+        if (!r.ok) { alert(j.error || "失败"); b.disabled = false; return; }
+        loadPlaza();
+      } catch (e) { alert("失败：" + e.message); b.disabled = false; }
+    };
+  });
 }
 
 /** 账号与邀请码：邀请码列表（顺带保证账号下拉有数据） */
