@@ -81,6 +81,7 @@
       <div class="g">做网页</div>
       <a href="#ask-ai">问AI()</a>
       <a href="#storage">存档 / 公共</a>
+      <a href="#runtime">运行时契约 / 怎么搬走</a>
       <a href="#publish">发到广场</a>
       <a href="#inside">容器内 / 省 token</a>
       <div class="g">参考</div>
@@ -729,6 +730,81 @@ document.body.textContent = r.文字;
           </tbody>
         </table>
         <p class="why">两个参数：键名、默认值。键不存在时返回默认值。</p>
+      </section>
+
+      <!-- ══════════ 运行时契约（2026-10-16 加） ══════════ -->
+      <section id="runtime">
+        <h2>项目运行时契约：平台给了你什么，离开平台怎么办</h2>
+        <p>平台会往你的页面里<strong>注入四个全局</strong>。<b>它们是"平台帮你配好了"，不是"平台锁住你"</b> ——
+          这一节把每个的原理写清楚，<strong>将来你想搬到别的地方（比如学校自己的服务器），照着原理自己写一遍就行</strong>。</p>
+
+        <table>
+          <thead><tr><th>全局</th><th>是什么</th><th>离开平台怎么替代</th></tr></thead>
+          <tbody>
+            <tr><td><code>存档</code></td><td>每人一份的小数据（最高分、进度）</td>
+                <td>换 <code>localStorage</code>，或自己的数据库表（按用户分）</td></tr>
+            <tr><td><code>公共</code></td><td>大家共用一份（报名表）</td>
+                <td>自己的数据库，一张全局表</td></tr>
+            <tr><td><code>问AI</code></td><td>调平台模型（不用填钥匙）</td>
+                <td>直连模型 API，或自建一个转发接口</td></tr>
+            <tr><td><code>当前用户</code></td><td>打开页面的人（冻结，改不了）</td>
+                <td>你自己的登录态</td></tr>
+          </tbody>
+        </table>
+
+        <h3>原理：三个都是"转发给服务端"</h3>
+        <p>你的页面跑在<strong>沙箱 iframe</strong> 里（碰不到登录态、也拿不到钥匙）。
+          要用平台能力，只能<strong>喊给外面那层"壳页面"</strong>，由它带着登录态去问服务端：</p>
+        <pre class="code">① 你的页面        window.存档.写("最高分", 120)
+                       ↓ parent.postMessage(...)      ← 沙箱里唯一能出去的通道
+② 壳页面（平台的）  fetch("/api/community/save", ...)  ← 带 cookie，认人
+③ 平台服务端       存下来，记账给「打开页面的那个人」
+④ 原路返回        postMessage 回你的页面</pre>
+        <div class="warn">
+          <b>为什么绕这么一圈</b>
+          <p>两个原因，都是为了<b>安全</b>：<br>
+          ① <b>钥匙不能给页面</b> —— 页面发到广场后，谁都能看到源码（<code>F12</code>）。钥匙写进页面 = 公开给全班。<br>
+          ② <b>身份不能由页面说</b> —— 页面只能传"业务参数"（存什么、问什么），
+          "我是谁、记谁的账"一律由服务端从登录态认。否则任何人都能冒充别人。</p>
+        </div>
+
+        <h3>迁移时怎么自己写</h3>
+        <p>知道了原理，替代方案就自己长出来了。以 <code>存档</code> 为例：</p>
+        <pre class="code">// 最省事版：单机、单人用 —— 直接用 localStorage 兜底
+window.存档 = window.存档 || {
+  读: (k, d) => JSON.parse(localStorage.getItem(k) ?? "null") ?? d,
+  写: (k, v) => localStorage.setItem(k, JSON.stringify(v))
+};
+// 平台上：平台注入的先到，用平台的
+// 搬走后：这行兜底，用浏览器自己的 —— 页面代码一个字不用改</pre>
+        <p><code>问AI</code> 同理 —— 它本质就是"带钥匙发一次对话请求"：</p>
+        <pre class="code">// 自己接模型时（内网自用，钥匙不外传的前提下）
+window.问AI = window.问AI || (参数 => fetch("https://你的模型地址/v1/chat/completions", {
+  method: "POST",
+  headers: { "content-type": "application/json", authorization: "Bearer " + KEY },
+  body: JSON.stringify({ model: "…", messages: [{ role: "user", content: 参数.prompt }] })
+}).then(r => r.json()).then(j => ({ 文字: j.choices[0].message.content })));</pre>
+        <p class="why"><b>一句话</b>：这些全局都是"几十行的转发 + 一个服务端"。
+          看得懂原理，就随时能自己接一套 —— 项目的本体（HTML/CSS/JS）<b>不用改</b>。</p>
+
+        <h3>动态应用：要多配哪几样</h3>
+        <p>带后端的项目除了上面四个全局，还多一份<strong>运行环境契约</strong>。
+          照着写，换服务器时<strong>改的是配置，不是代码</strong>：</p>
+        <table>
+          <thead><tr><th>项</th><th>约定</th><th>迁移时</th></tr></thead>
+          <tbody>
+            <tr><td>端口</td><td>监听 <code>process.env.PORT</code>，别写死</td>
+                <td>换任何平台都认这个变量</td></tr>
+            <tr><td>启动命令</td><td>在 <code>project.json</code> 里写 <code>start</code></td>
+                <td>换成你服务器的 systemd / docker run</td></tr>
+            <tr><td>监听地址</td><td><code>0.0.0.0</code>（不是 <code>127.0.0.1</code>）</td>
+                <td>不然容器外连不进来</td></tr>
+            <tr><td>密钥</td><td>从环境变量读，<b>不写进代码</b></td>
+                <td>换服务器时换成那边的变量</td></tr>
+            <tr><td>数据</td><td>存文件或标准数据库，别用平台专有格式</td>
+                <td>目录拷过去就能用</td></tr>
+          </tbody>
+        </table>
       </section>
 
       <!-- ══════════ 容器内 / 大项目 ══════════ -->
