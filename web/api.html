@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>API 钥匙 · AI 学习平台</title>
+<link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/nav.css">
+<link rel="stylesheet" href="/base.css">
+<style>
+  .kline { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .kline code { font-size:13.5px; word-break:break-all; }
+  .kbox { background:var(--pui-bg-raised); border:1px solid var(--pui-line); border-radius:10px; padding:10px 12px; }
+  .kbox code { font-size:13px; word-break:break-all; }
+  .kgrid { display:grid; grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:8px 18px; font-size:13px; }
+  .kval { color:var(--pui-ink); }
+  .kpre { white-space:pre-wrap; word-break:break-word; background:var(--pui-bg-raised); border:1px solid var(--pui-line); border-radius:10px; padding:12px; font-size:12.5px; line-height:1.6; overflow:auto; }
+  .kwarn { color:var(--pui-danger); }
+  .knotice { font-size:12.5px; color:var(--pui-ink-3); line-height:1.7; }
+  @media (max-width:520px) { .kpre { font-size:11.5px; } }
+</style>
+</head>
+<body>
+<div class="pui-page pui-page--read">
+  <div id="siteNav"></div>
+
+  <h1>API 钥匙</h1>
+  <p class="lede">用你自己的程序调平台模型。地址是固定的，钥匙你自己生成 —— 不用再等「工作台开着」。</p>
+
+  <div class="sec-t">接口地址</div>
+  <div class="pui-card">
+    <div class="kline">
+      <code id="baseURL">正在读取…</code>
+      <button class="pui-btn pui-btn--ghost" type="button" data-copy="baseURL">复制</button>
+      <span class="pui-badge">OpenAI 兼容</span>
+    </div>
+    <p class="knotice" style="margin:8px 0 0">所有请求都要带 <code>Authorization: Bearer &lt;你的钥匙&gt;</code>。
+      这个地址是按你**当前访问的网址**算的：用哪个域名打开平台，就显示哪个；换域名打开，这里会跟着变。
+      模型怎么选、额度怎么算，见 <a href="/docs.html#models">API 参考</a>。</p>
+  </div>
+
+  <div class="sec-t">我的钥匙</div>
+  <div class="pui-card" id="keyBox">
+    <p class="knotice">正在读取…</p>
+  </div>
+
+  <div class="sec-t">计费</div>
+  <div class="pui-card" id="billBox">
+    <p class="knotice">正在读取…</p>
+  </div>
+
+  <div class="sec-t">最小示例</div>
+  <div class="pui-card">
+    <div class="kpre" id="example"></div>
+    <div class="kline" style="margin-top:8px">
+      <button class="pui-btn pui-btn--ghost" type="button" data-copy="example">复制示例</button>
+    </div>
+  </div>
+
+  <div class="sec-t">在 dsh 里用（社团电脑）</div>
+  <div class="pui-card">
+    <p class="knotice" style="margin:0 0 8px">把那台电脑的 dsh 指到这个地址，就能用平台的模型池，账记在<b>你自己</b>的每日额度上
+      （免费通道不占额度）。两份文件：<code>settings.yaml</code> 加路线，<code>.credentials.yaml</code> 放钥匙。</p>
+    <div class="kpre" id="dshSettings"></div>
+    <div class="kline" style="margin:8px 0 12px"><button class="pui-btn pui-btn--ghost" type="button" data-copy="dshSettings">复制 settings.yaml</button></div>
+    <div class="kpre" id="dshCreds"></div>
+    <div class="kline" style="margin-top:8px"><button class="pui-btn pui-btn--ghost" type="button" data-copy="dshCreds">复制 .credentials.yaml</button></div>
+    <p class="knotice" style="margin:10px 0 0">工作区文件同步（远程 MCP）另走设备码登录，见 <a href="/device.html">接入设备</a>。</p>
+  </div>
+
+  <div id="adminSec" style="display:none">
+    <div class="sec-t">管理（管理员）</div>
+    <div class="pui-card">
+      <p class="knotice" style="margin:0 0 8px">「平台账」= 用这把钥匙花的钱记在平台头上，不占那个人的每日额度。
+        默认都是记自己，只给确实需要的人开。</p>
+      <div id="adminList"></div>
+    </div>
+  </div>
+
+  <p class="knotice" style="margin-top:18px">
+    ⚠️ 这和「工作台钥匙」不是一回事：工作台里那把（<code>/api/api-key</code>）关台就失效，只给工作台里的 AI 用；
+    这页生成的是**长期钥匙**，给你的程序用。重新生成会让旧的立刻失效。
+  </p>
+</div>
+<script src="/nav.js"></script>
+<script src="/api.js"></script>
+</body>
+</html>

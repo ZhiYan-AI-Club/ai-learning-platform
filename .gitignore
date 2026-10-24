@@ -23,3 +23,7 @@ verify-ws.mjs
 # 但进了仓库就是永久体积（git 不会因为后来删掉而变小）。
 # 需要它们的人按 e2e/record/ 里的脚本自己生成一份。
 e2e/record/*.wav
+
+# Val Town 那版中转 Worker 的粘贴文件：里面**硬编码了 RELAY_SECRET**，只是方便复制，
+# 不进仓库（Cloudflare 那版 src/index.js 从环境变量读，才是要留下的那份）。
+deploy/relay-worker/valtown.ts

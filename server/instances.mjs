@@ -34,6 +34,13 @@ export const INSTANCES_ROOT = process.env.AI_PLATFORM_INSTANCES_DIR
  * 皮肤只往 index 里注入一段 CSS（覆盖 dsh 的 --dsw-alias-* 语义 token），
  * 不动 dsh 源码 —— 见 packages/platform-skin/。
  */
+/**
+ * 实例凭据白名单（**唯一一处**）：只有这里列的 ref 会被拷进学生实例。
+ * 导出是为了让起台时的"兜底清理"和"拷贝"用同一份名单 —— 各写一份就会不一致，
+ * 而这类不一致的表现是"线上某个老实例还躺着一把平台 key"，很难发现（2026-10-02 踩过）。
+ */
+export const REF_WHITELIST = ["PLATFORM_POOL_KEY"];
+
 export function writeSkinPatch(dir, opts = {}) {
   const patchFile = path.join(dir, "skin.patch.yml");
   const skin = "file://" + encodeURI(path.join(REPO, "packages", "platform-skin", "plugins", "skin.mjs"));
@@ -157,8 +164,33 @@ export function writeSkinPatch(dir, opts = {}) {
     "- id: system-prompt",
     "  name: '@deepseek-ai/dsh-system-prompt'",
     "  config:",
-    "    personaPrefix: '默认用简体中文回答和解释。**思考过程也必须用中文**（推理、计划、判断、自言自语都要中文），只有代码、命令、文件名、路径、报错原文保留英文。用户明确要求用别的语言时，按用户说的来。**输出要精简**：先说结果/结论，再补一两句必要理由；不要复述你刚写进文件的代码或文字（只说改了哪个文件、怎么验证）；不要写流水账（\"首先…然后…接着…\"）和客套话（\"希望有帮助\"）；一次回复默认几行就够。他是初学者：**该解释的必须讲清楚、不许甩没解释的术语**，但同一个意思只说一遍；只有他明确问原理时才展开。写进文件的代码和内容照常写齐全，不要为了短而省略。'",
+    "    personaPrefix: '默认用简体中文回答和解释。**思考过程也必须用中文**（推理、计划、判断、自言自语都要中文），只有代码、命令、文件名、路径、报错原文保留英文。用户明确要求用别的语言时，按用户说的来。**输出要精简**：先说结果/结论，再补一两句必要理由；不要复述你刚写进文件的代码或文字（只说改了哪个文件、怎么验证）；不要写流水账（\"首先…然后…接着…\"）和客套话（\"希望有帮助\"）；一次回复默认几行就够。他是初学者：**该解释的必须讲清楚、不许甩没解释的术语**，但同一个意思只说一遍；只有他明确问原理时才展开。写进文件的代码和内容照常写齐全，不要为了短而省略。关于联网搜索（实测它有固定弱项，按这几条用）：① 查论文/学术资料时查询词带上 site:arxiv.org（或具体会议站），并尽量加 after:<年份>；② 优先采信官方文档、官方公告、论文原文和权威媒体，转发站、聚合站、别人博客的转述只能当线索；③ 搜索里出现\"已发布\"\"曝光\"之类的说法但没有官方来源时，**直接说\"没找到官方说法\"**，不要当成事实转述；④ 精确事实（时间、价格、地址、版本号）以打开原文核对为准，摘要不够就去抓原网页。'",
     "    personaSuffix: Your working directory is {{cwd}}.",
+  );
+  //    ⑦ 搜索纪律已经**并在上面那一句 personaPrefix 的末尾**（2026-10-17）：
+  //    patch 里同一个 id 第二次出现是**整行替换**，而 `dsh-system-prompt` 又是"一份人格"的装配器 ——
+  //    另起一行同名插件，最后注册的会盖掉前一个，原文的输出精简规矩会**悄悄消失**。所以只许一处。
+
+  // ⑧ 搜索走网关的「专用 Search API」，不走模型轮次搜索（2026-10-17）：
+  //    · 默认 provider（deepseek-official）= 每次搜索发一次**完整的辅助模型请求**（实测 6.5s、
+  //      输入 8.4k + 输出 1.1k token，约 1.3~2.5 分/次）；专用 API = 一次 HTTP（0.5~0.9s），
+  //      按次计费，检索源同一个。详见 doc/模型通道与额度.md §20。
+  //    · 更关键：实例凭据白名单里**只有 PLATFORM_POOL_KEY**，默认 provider 读 DEEPSEEK_API_KEY
+  //      会直接报 WEB_PROVIDER_CREDENTIAL_MISSING —— 新实例一搜就死，所以这是"能不能用"的事。
+  //    · baseURL 指到网关 /v1/tools：网关用平台 key 转发、按人限次记次（学生拿不到平台 key）。
+  //    · fetch 用本地 http（免费）；失败率高再换 deepseek-fetch-api（同样指网关）。
+  //    ⚠️ 这两条的 config 是**整行替换**：`web` 行必须把 fetchProvider 一起写上，否则它回落到默认值。
+  const gwBase = String(opts.llmBase || process.env.PLATFORM_MCP_LLM || "http://127.0.0.1:9002").replace(/\/+$/, "");
+  lines.push(
+    "- id: web",
+    "  config:",
+    "    searchProvider: deepseek-search-api",
+    "    fetchProvider: http",
+    "- id: web-deepseek-api",
+    "  config:",
+    "    apiKeyEnv: PLATFORM_POOL_KEY",
+    "    baseURL: " + gwBase + "/v1/tools",
+    "    count: 5",
   );
   fs.writeFileSync(patchFile, lines.join("\n") + "\n");
   return patchFile;
@@ -617,7 +649,7 @@ export async function pickPort(from = 3100, to = 3199) {
 //   所以说明书现在只留「身份 + 原则」，**具体接口一律指到 /docs.html**。
 //   MANUAL_NAME 保留，只用来**清理**老实例里那份过期手册（见 seedAgentsDoc）。
 const MANUAL_NAME = "平台手册.md";
-const AGENTS_VERSION = "platform-agents v22";   // v22：加「读打开它的人的工作区」—— need 写 workspace，用 工作区.选()/读()/收回()；放行与否由访客当场决定。（2026-10-11）   // v21：加「访客上传」—— project.json 的 need 写 upload，项目里用 上传.选()/送(file)。（2026-10-11）   // v20：加「项目说明书 project.json」—— 发布到广场时平台会读它（tags 上卡片、need 是要申请的能力）。（2026-10-11）   // v19：加「他可能有多个工作区」—— 发布默认只找主工作区，文件在子工作区时会报"不存在"，要填 ws；并写明别用符号链接（指向工作区外会被拒）（2026-10-06）   // v18：**文档页引用改成完整地址** —— 原来写 `/docs.html`，而工作台跑在 u<账号>.<suffix> 上，学生在工作台里照抄这个路径会落到本机 dsh → 404（2026-10-05 用户反馈）。同时 server/nginx-routes.mjs 给子域加了一条 `/docs.html` → 平台站点的兜底跳转   // v17：**平台手册并进文档页**，说明书去掉工具细节，只留身份/原则/人设；新增「你是谁（人设）」一节（2026-10-05）   // v16：**瘦身** —— 把"用到才查"的参考拆到 `平台手册.md`（2026-10-05；v17 起改为并进 /docs.html）   // v15：加「网页里直接调 问AI()」；补全 MCP 各工具的参数/返回表（2026-10-05）   // v14：加「平台模型接口」（学生想在自己程序里调 AI 时不用去上游申钥匙）；并**改掉**旧那句"不要把钥匙原文打印出来"——他现在正当需要它，改成分场合（2026-10-03）   // v13：写明「平台钥匙不是管理员」—— 管理操作服务端一律拒绝，哪怕账号是管理员（2026-10-02，和 §75 同一条）   // v12：这份说明书**每次请求都要读一遍**，所以给全文瘦身（147→128 行，11.8KB→10.0KB），规矩一条没少（2026-09-27 他：稍微精简一点点）   // v11：加「先缩小范围再看内容」——rg -l/-c 先把范围缩掉，别 cat 整个文件/整份日志；并给容器装了 ripgrep（2026-09-27）   // v10：加「输出要精简」——先说结果/别复述/别流水账（2026-09-27 他给的账：输出只占 token 的 0.5%，却占一半的钱）   // v9：加「项目大了先看地图（repomix）」   // v8：最多先问一次 + 先产出能看的东西再迭代（治「连问三次、十几分钟没输出」）   // v7：平台工具（MCP）上线 —— 发布/反馈/用量变成原生工具，钥匙退到"工具用不了才手动用"（2026-09-26）   // v4：加「一件作品=一个文件夹」的打包规矩（2026-09-26）   // v3：补上"存档/公共"与"发到广场"（2026-09-26）   // 改了 AGENTS.md 就要在这里升版本，否则老实例不会重新写入
+const AGENTS_VERSION = "platform-agents v23";   // v23：写明公网 API 地址 + 「API 钥匙」页（学生问"地址填什么"不再含糊）。（2026-10-23）   // v22：加「读打开它的人的工作区」—— need 写 workspace，用 工作区.选()/读()/收回()；放行与否由访客当场决定。（2026-10-11）   // v21：加「访客上传」—— project.json 的 need 写 upload，项目里用 上传.选()/送(file)。（2026-10-11）   // v20：加「项目说明书 project.json」—— 发布到广场时平台会读它（tags 上卡片、need 是要申请的能力）。（2026-10-11）   // v19：加「他可能有多个工作区」—— 发布默认只找主工作区，文件在子工作区时会报"不存在"，要填 ws；并写明别用符号链接（指向工作区外会被拒）（2026-10-06）   // v18：**文档页引用改成完整地址** —— 原来写 `/docs.html`，而工作台跑在 u<账号>.<suffix> 上，学生在工作台里照抄这个路径会落到本机 dsh → 404（2026-10-05 用户反馈）。同时 server/nginx-routes.mjs 给子域加了一条 `/docs.html` → 平台站点的兜底跳转   // v17：**平台手册并进文档页**，说明书去掉工具细节，只留身份/原则/人设；新增「你是谁（人设）」一节（2026-10-05）   // v16：**瘦身** —— 把"用到才查"的参考拆到 `平台手册.md`（2026-10-05；v17 起改为并进 /docs.html）   // v15：加「网页里直接调 问AI()」；补全 MCP 各工具的参数/返回表（2026-10-05）   // v14：加「平台模型接口」（学生想在自己程序里调 AI 时不用去上游申钥匙）；并**改掉**旧那句"不要把钥匙原文打印出来"——他现在正当需要它，改成分场合（2026-10-03）   // v13：写明「平台钥匙不是管理员」—— 管理操作服务端一律拒绝，哪怕账号是管理员（2026-10-02，和 §75 同一条）   // v12：这份说明书**每次请求都要读一遍**，所以给全文瘦身（147→128 行，11.8KB→10.0KB），规矩一条没少（2026-09-27 他：稍微精简一点点）   // v11：加「先缩小范围再看内容」——rg -l/-c 先把范围缩掉，别 cat 整个文件/整份日志；并给容器装了 ripgrep（2026-09-27）   // v10：加「输出要精简」——先说结果/别复述/别流水账（2026-09-27 他给的账：输出只占 token 的 0.5%，却占一半的钱）   // v9：加「项目大了先看地图（repomix）」   // v8：最多先问一次 + 先产出能看的东西再迭代（治「连问三次、十几分钟没输出」）   // v7：平台工具（MCP）上线 —— 发布/反馈/用量变成原生工具，钥匙退到"工具用不了才手动用"（2026-09-26）   // v4：加「一件作品=一个文件夹」的打包规矩（2026-09-26）   // v3：补上"存档/公共"与"发到广场"（2026-09-26）   // 改了 AGENTS.md 就要在这里升版本，否则老实例不会重新写入
 
 /**
  * 把平台身份说明书写进实例的 DSH_HOME。规则：
@@ -730,7 +762,7 @@ export function seedConfig(dshHome, homeDir) {
   //
   // 所以改成**白名单**：只有名单里的 ref 会被带过去，别的一律不拷。
   // 以后谁再加「平台自己的上游 key」，必须在这里显式列出，并先想清楚「学生能不能读」。
-  const REF_WHITELIST = ["PLATFORM_POOL_KEY"];
+  const REF_WHITELIST = ["PLATFORM_POOL_KEY"];   // 导出：`pruneForeignCreds` 起台时的"兜底清理"必须用**同一份**名单，各写一份就会不一致
 
   // 平台身份说明书：dsh 默认会把 $DSH_HOME/AGENTS.md 作为【持久基线】喂给 agent
   // （dsh-agent-instructions 插件，无需改 dsh 源码；升级也不会丢）
@@ -759,7 +791,7 @@ export function seedConfig(dshHome, homeDir) {
   // 兜底清理：**已经建过的**实例里可能躺着以前拷进去的宿主 key（这次就是），
   // 起台时顺手扫一遍 —— 白名单是「以后不再拷」，这一段管「以前拷进去的」。
   try {
-    const dropped = pruneForeignCreds(path.join(dshHome, ".credentials.yaml"), REF_WHITELIST);
+    const dropped = pruneForeignCreds(path.join(dshHome, ".credentials.yaml"), REF_WHITELIST, undefined, { keepSession: true });
     if (dropped.length) {
       console.log("[creds] 这台实例里躺着不属于它的凭据，已删掉（备份 .credentials.yaml.bak-prune）：" + dropped.join(", "));
     }
@@ -773,7 +805,7 @@ export function seedConfig(dshHome, homeDir) {
  * 备份留在同目录（.credentials.yaml.bak-prune），出问题能立刻还原。
  * 返回删掉了哪些名字（给日志用）。
  */
-export function pruneForeignCreds(file, whitelist, logDirOverride) {
+export function pruneForeignCreds(file, whitelist, logDirOverride, opts = {}) {
   let txt;
   try { txt = fs.readFileSync(file, "utf8"); } catch { return []; }
   const m = txt.match(/refs:\n([\s\S]*?)(?:\nrecords:|$)/);
@@ -783,7 +815,15 @@ export function pruneForeignCreds(file, whitelist, logDirOverride) {
   for (const line of lines) {
     const name = (line.match(/^\s{2}([A-Za-z0-9_]+):/) || [])[1];
     if (!name) continue;
-    if (whitelist.includes(name)) kept.push(line); else dropped.push(name);
+    // 备選（`keepSession`）：起台时顺手扫的那一遍，只管 **`*_API_KEY` 这一类"平台上游钥匙"** ——
+    // 别的一律留着。为什么收窄（2026-10-17）：学生工作台还会有**自己的**通道钥匙
+    // （`applyUserModel` 带着他本人填的 ZAI / KIMI …，那些是他自己的，不是平台的）；
+    // 按白名单一刀切会把它们当"外来凭据"删掉 —— 那是"悄悄改了他的设置"。
+    // 名单 = **平台自己的**上游钥匙（`DEEPSEEK_API_KEY` / `AGNES_API_KEY` …）；
+    // ⚠️ 学生自己填的钥匙叫 `PLATFORM_USER_MODEL_KEY`（见 mymodel.mjs 的 USER_MODEL_ENV），
+    //    名字里也有 PLATFORM_，**必须排除**，否则他自带的模型路线会在下次起台时被删掉。
+    const foreign = opts.keepSession ? (name !== "PLATFORM_USER_MODEL_KEY" && /_API_KEY$/.test(name)) : true;
+    if (whitelist.includes(name) || !foreign) kept.push(line); else dropped.push(name);
   }
   if (!dropped.length) return [];
   // ⚠️⚠️ 备份**不能放在学生目录里**（2026-10-02 我自己踩的）：

@@ -89,6 +89,23 @@
           '<td class="n">' + tok(c.hit) + '</td><td class="n">' + tok(c.miss) + '</td><td class="n">' + tok(c.out) + '</td></tr>';
       }));
 
+    // 联网搜索 / 抓取（2026-10-17）：按次计费、没有 token，单独一块；
+    // 花费已经算进上面的「估算花费」，这里说清楚"其中多少是搜索"。
+    var w = j.web && j.web.total ? j.web.total : { search: 0, fetch: 0, failed: 0, cost: 0, freePeriod: 0 };
+    $('web').innerHTML = (w.search + w.fetch)
+      ? '<div class="stats">' + [
+          ['搜索', w.search + ' 次'],
+          ['抓取', w.fetch + ' 次'],
+          ['失败', w.failed + ' 次'],
+          ['这部分花费', money(w.cost)],
+          ['免费期次数', w.freePeriod + ' 次'],
+        ].map(function (x) {
+          return '<div class="num"><span class="k">' + x[0] + '</span><span class="v">' + x[1] + '</span></div>';
+        }).join('') + '</div>'
+        + '<p class="lede" style="margin:10px 0 0">搜索按次计费（不是 token），每人每天有次数上限；失败的、没结果的、超时的都不计费。'
+        + (w.freePeriod ? '标记为「免费期」的是 ' + w.freePeriod + ' 次在官方正式收费之前搜的，没记钱。' : '') + '</p>'
+      : '<div class="empty">还没有搜索记录。</div>';
+
     if (j.admin) {
       $('adminSec').style.display = '';
       $('users').innerHTML = table(['账号', '请求', '花费', '命中', '未命中', '输出'],
