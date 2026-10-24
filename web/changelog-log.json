@@ -1,8 +1,23 @@
 {
-  "generatedAt": "2026-10-16T16:06:54.935Z",
-  "total": 326,
+  "generatedAt": "2026-10-24T19:36:36.566Z",
+  "total": 329,
   "note": "由 tools/gen-changelog.mjs 从 git 提交历史自动生成，别手改；关于平台的「技术细节」里显示的就是它。",
   "commits": [
+    {
+      "sha": "da02f3a",
+      "date": "2026-10-25",
+      "subject": "feat(接入): 设备码登录 + 远程 MCP + 命令行 + 从仓库推送发布"
+    },
+    {
+      "sha": "6dd3d83",
+      "date": "2026-10-25",
+      "subject": "feat(模型池): 免费模式学生自选 + 多把钥匙轮换 + 上游限速 + 长期 API 钥匙"
+    },
+    {
+      "sha": "a9dfab2",
+      "date": "2026-10-17",
+      "subject": "docs: 把「更新文档的细则」从 AGENTS.md 拆到 doc/文档规范.md"
+    },
     {
       "sha": "c5cfbde",
       "date": "2026-10-16",

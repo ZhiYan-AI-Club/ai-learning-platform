@@ -57,6 +57,9 @@ dsh 是 **cordis 插件架构**（不是一个大单体）：
 3. 学校服务器要长期跑，而你没有时间当"fork 的维护者"
    （方案 §14 里那条"运维型：修服务器、处理报障 —— 消耗人、不产出成长"就是这个）
 
+> **2026-10-25 更新**：线上还钉在 `0.1.5-rc.2`（09-10），上游已到 `0.2.1-rc.3`（10-23）。
+> 升级评估与改动清单见本文末尾「七、升级到 0.2.1 要改什么」（当时还没升级）。
+
 ## 五、如果真要改，有个更聪明的做法
 
 **改成"能提 PR 的形式"。**
@@ -89,4 +92,68 @@ dsh 是 **cordis 插件架构**（不是一个大单体）：
 
 1. 有具体想改的地方吗？（比如"某个按钮看着多余""某段提示想换成中文"）—— 有的话我先查插件能不能做
 2. 要不要我把 `patch-package` 的机制先接上（这样以后万一要改，改动能跟着 git 走、升级后自动重打）
+
+---
+
+## 九、升级到 0.2.1 要改什么（2026-10-25 评估，**尚未动手**）
+
+> 结论先放这里：**值得升，但这不是"npm 一装就好"** —— 上游从 0.2.x 起把"一个 Agent 有哪些能力"
+> 改成了**会话级 preset（配方）**。工作台里那些"我们按插件名一行行关掉的"东西，现在长在 preset 里面，
+> 照旧写法关**不会生效、也不报错**（第三种可能更糟：被 preset 的默认人格整行替换掉）。
+> 另外 0.2.1 自己还是 **rc**（09-28 才出 0.2.0-rc.1），上游每天在动 —— 所以适用"值不值"那套判法。
+
+### 证据（怎么查的）
+
+npm 上抓两个 tarball 逐文件比：`@deepseek-ai/dsh@0.1.5-rc.2`（线上）vs `@deepseek-ai/dsh@0.2.1-rc.3`（`next` 通道最新，10-23），
+以及两者各自的 `dsh-web-app` / `dsh-base` 的 `cordis.patch.yml`。**没有在真机上装过**，结论是读配置得出的。
+
+| 我们依赖的 | 0.1.5-rc.2 | 0.2.1-rc.3 |
+|---|---|---|
+| `--patch` / `--trusted-host` / `--host` / `--port` / `--no-open` / `--profile` / `--from-default-profile` | 有 | **都有**（`dsh-web-app` 里 flag 定义不变） |
+| `webServer.tapIndex`（皮肤注入 CSS 的唯一入口） | 有 | **有**（`dsh-host-webserver` 的 index tap） |
+| `$DSH_HOME/AGENTS.md` 自动加载（平台说明书 v23） | 有 | **有**（`dsh-agent-instructions`，还多了字节预算 `maxBytes`） |
+| 模型配置（`settings.yaml` 的 provider/模型/`reasoningEfforts`） | 有 | **有**（`llm-pi-ai`，只能被活配置表单写，我们不碰它反而稳） |
+| 网页搜索（`web` / `web-deepseek-api` 的 `apiKeyEnv` + `baseURL` 指网关） | 有 | **有**（`dsh-base` 里这两行还在，同名字段） |
+
+### 会让我们"关掉的东西自己回来"的地方
+
+| 我们的写法（`server/instances.mjs` `writeSkinPatch`） | 0.2.1 里它变成了什么 | 后果 |
+|---|---|---|
+| `- id: ui-settings-models` `disabled: true`（关"开发者内测声明"弹窗） | 原生设置页改成 **Native Plugins 页 + 每命名空间一页**（`ui-settings-*` 一堆新包） | 弹窗可能换名字/换位置 → **必须真机看一眼** |
+| `- id: system-prompt` 写 `personaPrefix`（语言规矩 + 输出精简，每次请求都拼） | web 层已经**不再用** `system-prompt`，改成 **preset 里的 `persona` 行**（`presets/standard.patch.yml`） | ⚠️ **中文 + 精简**那份人格可能**静默失效**，或与 preset 的 `complete: true` 互相覆盖 |
+| 靠"默认 bundle 里有什么"来推断工具 | 工具改由 `agent-preset-registry` 按会话装（`default: standard`） | 想动"给不给某个工具"要**改 preset 的 `plugins` 行**，不是加 `disabled` |
+
+### 升级能拿到什么（按对平台的用处排序）
+
+1. 🔴 **`workspace-changes`：每轮改了哪些文件**（git 工作区快照，回合尾出"改动文件卡片"）。
+   直接补上「AI 替我改了什么」这条 —— 平台自己那条"发布 / 复盘"链路可以少造一遍轮子。
+2. 🔴 **`skill-office`：Office 四件套**（docx/pptx/xlsx 创作 + PDF 导出）。
+   社团作业"写份 Word / 做个 PPT"从"AI 给你一段脚本让你自己跑"变成真出文件。**但只有 Python 库，容器里没装**（要另外打进镜像）。
+3. 🟠 **`compaction-tool-result-pruner`：工具结果头尾修剪**（模型无关、可重放）。
+   我们的 token 大头就是"读文件/读日志" —— 这是**省 token 最大的一把**，比任何提示词都硬。
+4. 🟠 **`plan-mode` 真落地**（先出计划、人确认再执行）—— 对零基础学生"别一上来就乱改"有用。
+5. 🟡 **`secret-mask`：对话里露出的 key 打码**（我们一直提醒别打印钥匙，这层是兜底）。
+6. 🟡 **原生设置页：子 Agent / 网页搜索 / shell 超时** —— 省得我们自己写页面。
+7. 🟢 **`ui-settings-account`**（DeepSeek 账号登录）—— 对**平台池子**这个设计**没用**，可以直接关掉，别让它把学生引去"用自己的号"。
+
+### 升级要一起改的文件（版本号是三处，不是一处）
+
+| 文件 | 改什么 |
+|---|---|
+| `deploy/docker/Dockerfile` | `ARG DSH_VERSION=` |
+| `server/instances.mjs:207` | `DOCKER_IMAGE` 的默认值（**漏了这行**：镜像建了新版本，平台仍去找旧镜像，起台失败） |
+| `deploy/docker/smoke.sh:9` | `IMG=` |
+| 宿主 | `npm i -g @deepseek-ai/dsh@<新版本>`（容器是**只读挂宿主那棵树**，所以宿主升完容器跟着变 —— 镜像其实可以只重建一次排版） |
+
+**升级顺序（每一步都能退）**：本机临时实例 → 真机起一台容器冒烟（`deploy/docker/smoke.sh`）→
+灰度一个账号（`PLATFORM_DOCKER_USERS`）→ 看那几个"关掉的东西有没有回来" → 全量。
+回滚 = 版本号改回去 + `npm i -g` 旧版本，**数据（`sessions` / `settings.yaml`）格式没变，不用迁移**。
+
+### 我的建议
+
+**现在先别升全量，但可以先做一件事：在一台临时实例上把 0.2.1 跑起来，只看三样**
+—— ①界面是中文深色不变样 ②人格（中文+精简）还在不在 ③"内测声明"弹窗回来没有。
+这三样确定后，再决定要不要把 `skill-office` / `workspace-changes` / `pruner` 一并收进来。
+理由：现在没人在用（10-23 统计 9 个账号 7 个停了两三周），**此时换底座比以后换便宜**；
+但 rc 版本 + 我们有一堆"按插件名关"的补丁，在没验过之前，不能拿全班的工作台去赌。
 
