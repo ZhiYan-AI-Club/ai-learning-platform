@@ -39,7 +39,9 @@ export const MODEL_PROVIDERS = [
     steps: ["打开 platform.deepseek.com 注册登录", "左边「API Keys」→ 新建", "把那串 sk-… 复制下来（只显示一次）"],
     api: "openai-completions", baseURL: "https://api.deepseek.com",
     models: [
-      { id: "deepseek-v4-flash", name: "DeepSeek V4 Flash", contextWindow: 1000000, maxTokens: 384000, input: "[text]" },
+      // 2026-10-17：官方模型名已统一成 `deepseek-flash`（= V4.1-Flash-1017）；
+      // 旧名 `deepseek-v4-flash` 仍可调用、会被路由到新版，但新填 key 的人应该看到正式名。
+      { id: "deepseek-flash", name: "DeepSeek V4.1 Flash（最新）", contextWindow: 1000000, maxTokens: 384000, input: "[text]" },
       { id: "deepseek-v4-pro", name: "DeepSeek V4 Pro", contextWindow: 1000000, maxTokens: 384000, input: "[text]" },
     ],
   },
@@ -420,10 +422,10 @@ export function applyPoolModel(dshHome, { baseURL, apiKey, model = "pool", setDe
     // `vision` 标记 + `pickChain`（带图的请求只发给实测能看图的通道：modelscope / deepseek）。
     // 两个文件是一对，改一个必须看另一个。
     //
-    // 四条路线**都能声明 image**，因为四条路的候选链里都至少有一条能看图的通道：
+    // 三条路线**都能声明 image**，因为三条路的候选链里都至少有一条能看图的通道：
     //   pool（混合）          = 免费 modelscope ✅ → 付费 deepseek ✅   （zhipu/openrouter 会被网关剔掉）
     //   pool-paid / -think    = 付费 deepseek ✅（它就是学生说的「稳定通道」）
-    //   pool-test             = space-bunny ✅
+    //   （2026-10-18 起没有 pool-test 了：它唯一挂的 space-bunny 已下架，见下面 ④ 那段）
     // ⚠️ 将来换掉 deepseek 或 modelscope 里的任何一条，**先跑 tools/vision-probe.mjs 实测**，
     //    再决定这里的 input 要不要退回 [text] —— 上游会变（openrouter 那条 :free 就这么死过一次）。
     "    input: " + POOL_MODEL_INPUT,
@@ -451,19 +453,15 @@ export function applyPoolModel(dshHome, { baseURL, apiKey, model = "pool", setDe
     // 同样必须写 false：dsh 的档位校验只认"模板块声明的档位"，
     // 开/关思考完全由网关按路线决定（见上面的注释与 llm-gateway 的 routeThinking）。
     "    reasoningEfforts: false",
-    "  - id: pool-test",
-    // 第三条：**测试路**（2026-09-28 他拍板加的）。只放"最新模型"，学生要自己选才会走到。
-    // 为什么单开、不混进免费/付费：这个模型（stealth/space-bunny-alpha）**关不掉思考**
-    // （OpenRouter 400 "Reasoning is mandatory"），而且它是匿名 stealth 模型、
-    // 内容**可能被上游用于测试/模型改进** —— 所以不进默认路，名字里也带提醒。
-    '    name: "🧪 新模型测试（会思考 · 内容可能被上游采用）"',
-    "    contextWindow: " + POOL_CONTEXT_WINDOW,
-    "    maxTokens: 384000",
-    "    input: " + POOL_MODEL_INPUT,      // space-bunny 实测也能看图（⚠️ 测它要把 max_tokens 给足，见 tools/vision-probe.mjs）
-    // ⚠️ 这条实际**关不掉思考**（上游 400 "Reasoning is mandatory"，见上面的注释），
-    //    但**仍然要写 false**：写 false 只是"不再校验档位"，不代表我们能关上游的思考；
-    //    不写的话，选中它 + reasoningEffort 有值 → 同样抛 UNSUPPORTED_REASONING_EFFORT。
-    "    reasoningEfforts: false",
+    // ④ 第三条：**测试路 pool-test** —— 2026-10-18 起**不再写进学生端**（他拍板「全部撤掉」）：
+    //    它唯一挂的模型 space-bunny 已被 OpenRouter 下架（endpoints 为空），撤掉通道后这条路就是空的，
+    //    留在下拉框里 = 学生选了它、每次都收到一句"这条测试线路没有挂模型"。
+    //    ⚠️ 只撤**学生端这一项**，网关那边的 `routes["pool-test"]/["test"]` 原样保留：
+    //       哪天有新模型，在 llm-gateway 的 channels 里加一条 kind:"test" 即可，
+    //       路线表和 `ensurePoolModelInput` 都不用再改。万一还有谁的 settings.yaml 里停在这一项，
+    //       网关会回 503 + 人话（见 llm-gateway 的「整条链为空」那段），不会报 500。
+    //    当初为什么要单开这一条（留着当历史）：space-bunny 是匿名 stealth 模型、**关不掉思考**、
+    //    内容**可能被上游用于测试/模型改进** —— 所以它从来不许进默认路。
   ];
   let settings = fs.existsSync(settingsPath) ? fs.readFileSync(settingsPath, "utf8") : "";
   settings = setUserProvider(settings, POOL_ROUTE, body);

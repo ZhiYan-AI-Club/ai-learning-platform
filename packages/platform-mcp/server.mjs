@@ -175,12 +175,11 @@ const TOOLS = [
       "【怎么选】默认 pool=免费模式：只用免费通道、**绝不会用付费模型**，所以一分钱不花，" +
       "但**慢**一些，而且免费通道扛不住时会直接报错（不会偷偷换成付费的）。" +
       "要快、要稳就用 pool-paid=稳定模式（DeepSeek V4.1，扣你的付费额度）；" +
-      "pool-paid-think=稳定模式·开思考（更慢更贵，难题用）；" +
-      "pool-test=🧪 测试模型（会思考，内容可能被上游采用）。" +
+      "pool-paid-think=稳定模式·开思考（更慢更贵，难题用）。" +
       "【指定通道】想「就用某一家」时，model 写 ch:<通道id>（如 ch:modelscope / ch:zhipu / ch:agnes / ch:deepseek）。" +
       "免费池里有好几家，速度和能力差很多 —— 按**实测**的结论选：" +
       "要处理很长的内容（几万到几十万 token）或要看图，用 **ch:agnes**（实测扛 32 万 token、能看图、约 0.5~0.9 秒）；" +
-      "魔搭（质量好、慢）、智谱（快、做不了多步推理）、OpenRouter（每天只有 50 次，垫底）。" +
+      "魔搭（质量好、慢）、智谱 GLM-4.7-Flash（会调工具，但常回『访问量过大』）、OpenRouter（免费款垫底）。" +
       "不点名就按路线默认的顺序挑。" +
       "【注意】别把它放进循环里刷 —— 那是真的在花额度（每分钟还有次数上限，超了会 429）。",
     inputSchema: {
@@ -204,7 +203,7 @@ const TOOLS = [
           //    所以改成"枚举 + ch:<通道id>"两种写法，枚举部分仍列在 description 里给模型看。
           description: "走哪条路线或哪条通道。路线：pool=免费模式（默认，慢但一分钱不花）；" +
             "pool-free=纯免费；pool-paid=稳定模式 DeepSeek V4.1（快，扣你的额度）；" +
-            "pool-paid-think=稳定+开思考；pool-test=测试模型。" +
+            "pool-paid-think=稳定+开思考。" +
             "也可以点名**具体的通道**：写成 ch:<通道id>，例如 ch:modelscope、ch:zhipu、ch:deepseek —— " +
             "适合「我就想用魔搭试一次」或某家出问题要单独验证时。可用 id 见 /v1/pool 的 namedChannels。" },
         maxTokens: { type: "number", description: "最多生成多少 token（默认 2048）" },

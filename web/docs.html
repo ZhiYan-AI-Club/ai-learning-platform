@@ -146,23 +146,36 @@
           放在标准的 <span class="code-inline">Authorization</span> 头里：</p>
         <pre class="code">Authorization: Bearer sk-你的钥匙</pre>
 
-        <h3>怎么拿到钥匙</h3>
+        <h3>两种钥匙，别拿错</h3>
+        <table>
+          <thead><tr><th>钥匙</th><th>从哪拿</th><th>活多久</th><th>给谁用</th></tr></thead>
+          <tbody>
+            <tr><td><strong>长期 API 钥匙</strong>（推荐）</td>
+              <td><a href="/api.html">API 钥匙</a>页，点一下生成</td>
+              <td>一直有效，直到你停用 / 重新生成</td>
+              <td>你自己的程序、脚本、外部应用</td></tr>
+            <tr><td>工作台钥匙</td>
+              <td>下面的按钮，或工作台里的 <span class="code-inline">platform.token</span></td>
+              <td>工作台一关就失效</td>
+              <td>工作台里的 AI 调用平台工具</td></tr>
+          </tbody>
+        </table>
+
+        <h3>拿工作台钥匙（会失效的那把）</h3>
         <div class="card">
           <button type="button" id="apiKeyBtn"
             style="background:var(--pui-accent);color:var(--pui-on-accent);border:0;border-radius:10px;
-              padding:9px 16px;font-size:14px;font-family:inherit;cursor:pointer">显示我的钥匙</button>
+              padding:9px 16px;font-size:14px;font-family:inherit;cursor:pointer">显示我的工作台钥匙</button>
           <div id="apiKeyOut" style="margin-top:10px"></div>
         </div>
         <p class="why">也可以在工作台里让 AI 帮你取 —— 告诉它「把我的平台钥匙打出来」，
           它读的是 <span class="code-inline">/home/student/.dsh/platform.token</span>。</p>
 
         <div class="warn">
-          <b>⚠️ 钥匙的生命周期 = 工作台的生命周期</b>
-          <p>钥匙<strong>只在你的工作台运行期间有效</strong>。工作台一关（手动关，或闲置 20 分钟被自动回收），
+          <b>⚠️ 工作台钥匙的生命周期 = 工作台的生命周期</b>
+          <p>它<strong>只在你工作台运行期间有效</strong>。工作台一关（手动关，或闲置 20 分钟被自动回收），
             钥匙<strong>立刻作废</strong>，再调接口就是 <span class="code-inline">401</span>。</p>
-          <p>这是故意的：钥匙等于你的身份，不该长期躺在哪份文件里。所以
-            <strong>别把钥匙写死在要跑一整天的程序里</strong> —— 第二天它会失效。
-            要长期跑，就每次启动前重新取一次钥匙。</p>
+          <p>要跑一整天的程序，别用它 —— 去 <a href="/api.html">API 钥匙</a>页生成长期钥匙。</p>
         </div>
 
         <h3>钥匙绝对不能进浏览器</h3>
@@ -175,7 +188,8 @@
 
         <h3>校验方式</h3>
         <p>平台把钥匙做 <span class="code-inline">sha256</span> 后比对，<strong>磁盘上不存明文</strong>。
-          轮换时保留上一代哈希，所以工作台重开的过程中不会突然中断。</p>
+          工作台钥匙轮换时保留上一代哈希，所以重开的过程中不会突然中断；长期钥匙不保留上一代 ——
+          重新生成就是"旧的立刻失效"。</p>
       </section>
 
       <!-- ══════════ chat/completions ══════════ -->
@@ -314,25 +328,32 @@
       <section id="models">
         <h2>model 取值</h2>
         <p><code>model</code> 填的是<strong>路线名</strong>（走哪一类通道）。不填默认 <code>pool</code>。</p>
+        <div class="note">
+          <strong>「免费模式」不会偷偷用付费模型</strong>（2026-10-04 起）：免费通道全挂了会直接报错，
+          不会悄悄升到稳定模型。想用稳定模型请显式选 <code>pool-paid</code>；想要免费又要快，
+          在工作台底部的<strong>「免费模式用」</strong>里挑一家 —— 选了那家优先，坏了会自动换下一家，
+          并在输入框上方告诉你是哪家答的。
+        </div>
         <table>
           <thead><tr><th>model</th><th>走哪些通道</th><th>什么时候用</th></tr></thead>
           <tbody>
-            <tr><td><code>pool</code> <span class="opt">默认</span></td><td>免费 → 付费兜底</td>
-              <td>日常首选。免费扛不住会自动升到稳定模型。</td></tr>
+            <tr><td><code>pool</code> <span class="opt">默认</span></td><td>只走免费（Agnes / 魔搭 / 智谱 / OpenRouter）</td>
+              <td>日常首选。默认自动挑；工作台里可以指定先试哪一家，失败自动换下一家。</td></tr>
             <tr><td><code>auto</code></td><td>同 <code>pool</code></td><td>别名，效果一样。</td></tr>
-            <tr><td><code>pool-free</code></td><td>只走免费</td>
-              <td>明确"一分钱不花"。<strong>免费扛不住会直接报错，不会偷偷升级</strong>。</td></tr>
+            <tr><td><code>pool-free</code></td><td>同 <code>pool</code></td>
+              <td>旧名字，留着兼容。语义仍是"一分钱不花，失败就报错"。</td></tr>
             <tr><td><code>pool-paid</code></td><td>只走付费（DeepSeek V4.1）</td>
-              <td>要快、要准。占你的每日额度。</td></tr>
+              <td>要快、要准。占你的每日额度；额度用完会明说，不会偷偷换小模型。</td></tr>
             <tr><td><code>pool-paid-think</code></td><td>同 <code>pool-paid</code>，但开思考</td>
               <td>难题，愿意多等一会儿、多花一点。</td></tr>
-            <tr><td><code>pool-test</code> / <code>test</code></td><td>只走测试通道</td>
-              <td>试最新模型。⚠️ 内容可能被上游用于测试，别放隐私。</td></tr>
+            <tr><td><code>pool-test</code> / <code>test</code></td><td>目前没有挂模型</td>
+              <td>调用会回 503（测试模型已下架）。不影响其它路线。</td></tr>
             <tr><td><code>ch:&lt;通道id&gt;</code></td><td>只走你点名的这一条</td>
               <td>见下一节。</td></tr>
           </tbody>
         </table>
-        <p class="why">填一个平台不认识的名字时，会按付费兜底处理（保持老行为），不会报 500。</p>
+        <p class="why">填一个平台不认识的名字时，会按付费兜底处理（保持老行为），不会报 500 ——
+          所以别名别拼错，拼错的代价是花你的额度。</p>
       </section>
 
       <!-- ══════════ channels ══════════ -->
@@ -349,6 +370,9 @@
           <strong>点名不会绕过任何限制</strong>：额度、速率、看图能力检查一样生效。
           点一个看不了图的通道、又带了图片，照样会被剔除（平台宁可报错，不假装看得见）。
           点一个不存在或当前不可用的通道，会按"不认识的名字"处理，落到付费兜底。
+          <br><br>
+          <strong>点名 = 只走这一条，不会自动换家。</strong>想要"优先用它、坏了自动换下一家"，
+          用工作台底部的「免费模式用」—— 那是按你的账号存的偏好，接口这边每次请求都会生效。
         </div>
       </section>
 

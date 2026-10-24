@@ -36,11 +36,28 @@ export function rowDay(row) {
   return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
 }
 
-const EMPTY = () => ({ requests: 0, ok: 0, failed: 0, hit: 0, miss: 0, out: 0, reasoning: 0, cost: 0 });
+// 搜索 / 抓取（2026-10-17）：网关把这两样也写进同一份台账，但没有 token，只有**按次**的钱
+// （`cost` 是网关按次算好的美元；`webCall.billed=false` 表示还在官方免费期、这次没记钱）。
+// 它们**不进** hit/miss/out（那三个是 token 三段），单独计 `webCalls` 与 `webCost`，
+// 只把 `webCost` 并进 `cost` —— 这样"估算花费"是**真花了多少**，"额度按 token"仍是原来那个口径。
+const isWeb = (r) => r.kind === "web-search" || r.kind === "web-fetch";
+
+const EMPTY = () => ({ requests: 0, ok: 0, failed: 0, hit: 0, miss: 0, out: 0, reasoning: 0, cost: 0,
+  webCalls: 0, webCost: 0, webSearch: 0, webFetch: 0, webFree: 0 });
 function add(t, r) {
   const s = splitCost(r);
   t.requests++;
   if (r.status === 200) t.ok++; else t.failed++;
+  if (isWeb(r)) {
+    if (r.status === 200) {
+      t.webCalls++;
+      if (r.kind === "web-search") t.webSearch++; else t.webFetch++;
+      if (r.webCall?.billed === false) t.webFree++;
+    }
+    t.webCost += (Number(r.cost) || 0);
+    t.cost += (Number(r.cost) || 0);
+    return t;
+  }
   t.hit += s.hit; t.miss += s.miss; t.out += s.out; t.reasoning += s.reasoning;
   t.cost += s.cost;
   return t;
@@ -70,7 +87,7 @@ export function summarize(rows, { topChannels = 8, topUsers = 30 } = {}) {
 
   // 「钱花在哪」—— 这就是「该省哪一块」的答案
   const shareOf = (t) => {
-    const s = splitCost({ hit: t.hit, miss: t.miss, out: t.out });
+    const s = splitCost({ hit: t.hit, miss: t.miss, out: t.out });   // 只算 token 三段；搜索费用单独列，不搅这一张饼
     const sum = s.hitCost + s.missCost + s.outCost;
     if (!(sum > 0)) return { hit: 0, miss: 0, out: 0 };
     const pct = (x) => Math.round((x / sum) * 100);
@@ -78,6 +95,7 @@ export function summarize(rows, { topChannels = 8, topUsers = 30 } = {}) {
   };
   const fin = (t) => ({
     ...t,
+    webCost: Number(t.webCost.toFixed(6)),
     cost: Number(t.cost.toFixed(6)),
     hitCost: Number(((t.hit / 1e6) * PRICE.hit).toFixed(6)),
     missCost: Number(((t.miss / 1e6) * PRICE.miss).toFixed(6)),
@@ -99,6 +117,8 @@ export function readUserLedger(root, user, days = []) {
   const files = days.length
     ? days.map((d) => path.join(dir, d + '.jsonl'))
     : fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => f.endsWith('.jsonl')).map((f) => path.join(dir, f)) : [];
+  // ⚠️ 一天里可能还有 `*.web.jsonl`（2026-10-17 试过单独的搜索台账，后来并回主台账了）。
+  //    这里**故意不读**：那一版已经回退，线上没产生过这类文件；留着过滤是为了哪天有人再走这条路时不重复计数。
   const rows = [];
   for (const f of files) {
     let text = '';
@@ -109,6 +129,32 @@ export function readUserLedger(root, user, days = []) {
     }
   }
   return rows.sort((a, b) => (a.at ?? 0) - (b.at ?? 0));
+}
+
+/**
+ * 搜索 / 抓取的**按天汇总**（给用量页单独一块用；不进 token 那张饼）。
+ * 只数成功的（官方口径：失败、无结果、超时不计费），失败只给个次数。
+ */
+export function summarizeWeb(rows) {
+  const byDay = new Map();
+  const blank = () => ({ search: 0, fetch: 0, failed: 0, cost: 0, freePeriod: 0 });
+  for (const r of rows) {
+    if (!isWeb(r)) continue;
+    const d = rowDay(r);
+    if (!byDay.has(d)) byDay.set(d, blank());
+    const t = byDay.get(d);
+    if (r.status !== 200) { t.failed++; continue; }
+    if (r.kind === "web-search") t.search++; else t.fetch++;
+    if (r.webCall?.billed === false) t.freePeriod++; else t.cost += Number(r.cost) || 0;
+  }
+  const days = [...byDay.entries()].sort((a, b) => a[0].localeCompare(b[0]))
+    .map(([day, t]) => ({ day, ...t, cost: Number(t.cost.toFixed(6)) }));
+  const total = days.reduce((a, d) => ({
+    search: a.search + d.search, fetch: a.fetch + d.fetch, failed: a.failed + d.failed,
+    cost: a.cost + d.cost, freePeriod: a.freePeriod + d.freePeriod,
+  }), blank());
+  total.cost = Number(total.cost.toFixed(6));
+  return { total, byDay: days };
 }
 
 /** 台账里有记录的账号（有台账就说明走过模型网关） */
