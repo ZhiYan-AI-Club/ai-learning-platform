@@ -360,7 +360,7 @@
   </table>
 
   <details class="more">
-    <summary>每一次代码改动 · 完整记录（自动生成，288 条）</summary>
+    <summary>每一次代码改动 · 完整记录（自动生成<span id="clogTotal"></span>）</summary>
     <p class="mnote" id="clogNote">由 <code>tools/gen-changelog.mjs</code> 从提交历史自动生成，发版前自动跑 —— 所以不会漏记。最新的在最上面。</p>
     <div class="clog" id="clog"></div>
   </details>
@@ -506,6 +506,8 @@ data/derived/ —— 复盘报告</div>
     if (!box || !j || !j.commits) return;
     var note = document.getElementById("clogNote");
     if (note) note.textContent = "共 " + j.total + " 次改动（从提交历史自动生成，最新在最上面）";
+    var totalEl = document.getElementById("clogTotal");
+    if (totalEl) totalEl.textContent = "，" + j.total + " 条";
     box.innerHTML = '<table><thead><tr><th>日期</th><th>改动</th></tr></thead><tbody>'
       + j.commits.map(function(c){
           return '<tr><td>' + esc(c.date) + ' <span style="color:var(--pui-caption)">' + esc(c.sha) + '</span></td>'
