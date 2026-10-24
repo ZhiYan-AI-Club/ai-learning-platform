@@ -163,3 +163,52 @@ body.nav-locked .nav-scrim{opacity:1;visibility:visible;pointer-events:auto;
   .nav-items .nav-extras>*:first-child{border-top:1px solid var(--pui-line);margin-top:10px}
   .nav-items .nav-extras{display:block}
 }
+
+/* ── 平台公告条（2026-10-17）─────────────────────────────────────────
+   挂在导航**上方**、同一个容器里，所以直接复用 .nav-bleed：
+   边框通栏、内容跟正文左右对齐（和导航同一套 50% 数学）。
+   ⚠️ 只写 padding-block —— 写成 `padding: 7px 0` 会盖掉 .nav-bleed 的左右内边距，
+      条子内容就会贴到屏幕最左边（导航当年踩过一模一样的坑，见文件开头）。 */
+.pui-notice{
+  display:flex;align-items:center;gap:var(--pui-sp-2);
+  padding-block:7px;background:var(--pui-bg-raised);
+  border-bottom:1px solid var(--pui-line);
+  margin-bottom:22px;                 /* 原来是导航的上边距，条子挪到它后面后由条子来留 */
+  font-size:var(--pui-fs-sm);color:var(--pui-ink-3);overflow:hidden;
+}
+.nav.nav--notice{margin-bottom:0}
+.pui-notice .pn-ico{flex:none;font-size:15px;line-height:1}
+.pui-notice .pn-body{
+  flex:1;min-width:0;display:flex;align-items:center;gap:var(--pui-sp-2);
+  transition:opacity var(--pui-t-fast) var(--pui-ease),transform var(--pui-t-fast) var(--pui-ease);
+}
+.pui-notice.is-out .pn-body{opacity:0;transform:translateY(-4px)}
+.pui-notice .pn-text{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pui-notice .pn-more{
+  flex:none;color:var(--pui-accent);text-decoration:none;white-space:nowrap;
+  font-size:var(--pui-fs-sm);
+}
+.pui-notice .pn-more:hover{text-decoration:underline}
+.pui-notice .pn-x{
+  flex:none;width:26px;height:26px;display:inline-flex;align-items:center;justify-content:center;
+  background:none;border:0;border-radius:var(--pui-r-sm);color:var(--pui-caption);
+  font-size:16px;line-height:1;cursor:pointer;font-family:inherit;
+}
+.pui-notice .pn-x:hover{color:var(--pui-ink);background:var(--pui-card)}
+
+/* 手机上先保住那句话本身：链接在正文里也能进，别让它把字挤没。
+   一行放不下就给两行（仍是最多两行）—— 比"DeepSeek 新模型 V4.1 Fl…"这种
+   只剩半句的省略号强：公告的全部价值就在那半句里。 */
+@media (max-width:560px){
+  .pui-notice{gap:6px;padding-block:6px}
+  .pui-notice .pn-more{display:none}
+  .pui-notice .pn-text{
+    white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;
+    line-height:1.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce){
+  .pui-notice .pn-body{transition:none}
+  .pui-notice.is-out .pn-body{transform:none}
+}

@@ -27,6 +27,10 @@
     { href: "/code.html", label: "开发中心", note: "协作仓库 / 做项目" },
     { href: "/pool.html", label: "模型与额度", note: "用了多少、还剩多少" },
     { href: "/usage.html", label: "用量", note: "钱花在哪" },
+    // 2026-10-23：长期 API 钥匙 + 接口地址（页面里自己生成）。工作台那把会失效的钥匙不在这页。
+    { href: "/api.html", label: "API 钥匙", note: "生成钥匙、拿接口地址" },
+    // 2026-10-25：远程 MCP —— 社团电脑用设备码登录，连平台工作区
+    { href: "/device.html", label: "接入设备", note: "给社团电脑授权 · 远程 MCP" },
     { href: "/my-feedback.html", label: "我的反馈", note: "我提过什么、管理员回了什么" },
     // 2026-10-05 改版：文档页从「大白话新手文档」重写成 **API 参考**（偏技术向）。
     // 为什么：旧的把「新手怎么用」和「接口参数/错误码」混在一页，两种读者互相拖累；
@@ -53,6 +57,144 @@
   //     · admin:true 的项**先带 .hide**，页面拿到角色后自己摘（和从前一样，不用提前知道角色）。
   // 只在页面显式要的时候才渲染 —— 别的 19 个页面一个字节都不变。
   var EXTRA = window.PLATFORM_NAV_EXTRA || [];
+
+  // ── 平台公告条（2026-10-17 加）───────────────────────────────────────
+  // 位置：导航**底下**、同一个容器里，所以跟导航一样通栏、内容左右对齐（复用 .nav-bleed）。
+  // 为什么数据写在这个文件里、不单独放 JSON：
+  //   ① 平台每个页面都引 nav.js —— 加一条公告只改这里，不用挨个页面写；
+  //   ② 同步渲染。fetch 一个 JSON 的话，条子会在首屏之后才插进来，每页都"往下跳一下"。
+  // 定时规则：每条有自己的 from / to（北京时间，含边界），过期自动不显示；
+  //   同一时刻有多条 → 每 6.5 秒轮换下一条（鼠标悬停/键盘聚焦时暂停，标签页切走时停表）。
+  // 学生点 × 关掉：把**当前这几条**记在本机，就不再出现；以后有新公告照样会冒出来。
+  // ⚠️ 改文案时正文别太长：手机上是"最多两行、放不下才省略"，超过 ~40 个汉字就会被切。
+  var NOTICES = [
+    {
+      id: "flash-1017",
+      from: "2026-10-17T00:00:00+08:00",
+      to: "2026-10-27T23:59:59+08:00",
+      tag: "模型更新",
+      text: "DeepSeek V4.1 Flash（1017）上线：更准更快，稳定模式自动用新版。",
+      href: "/docs.html#models",
+      more: "模型与额度"
+    },
+    {
+      id: "workspace-only",
+      from: "2026-10-17T00:00:00+08:00",
+      to: "2026-12-31T23:59:59+08:00",
+      tag: "提醒",
+      text: "平台随时会有破坏性更新：除了「工作区」，别的地方都可能变。",
+      href: "/about.html",
+      more: "为什么"
+    },
+    {
+      id: "flash-feedback",
+      from: "2026-10-24T00:00:00+08:00",
+      to: "2026-11-07T23:59:59+08:00",
+      tag: "用了一周",
+      text: "新版 AI 用起来怎么样？一句话反馈就行，我们照着改。",
+      href: "/my-feedback.html",
+      more: "去反馈"
+    }
+  ];
+
+  // 给预览页 / 排查用：能看到当前这份时间表（不参与渲染逻辑）
+  window.__PUI_NOTICES = NOTICES;
+
+  function mountNotices(box) {
+    if (!NOTICES.length) return;
+    var off = [];
+    try { off = JSON.parse(localStorage.getItem("pui_notice_off") || "[]"); } catch (e) { off = []; }
+    if (!Array.isArray(off)) off = [];
+    var now = Date.now();
+    var list = NOTICES.filter(function (n) {
+      var a = n.from ? Date.parse(n.from) : 0;
+      var b = n.to ? Date.parse(n.to) : Infinity;
+      return now >= a && now <= b && off.indexOf(n.id) < 0;
+    });
+    if (!list.length) return;
+
+    var bar = document.createElement("div");
+    bar.className = "pui-notice nav-bleed";
+    bar.setAttribute("role", "region");
+    bar.setAttribute("aria-label", "平台公告");
+
+    var ico = document.createElement("span");
+    ico.className = "pn-ico";
+    ico.textContent = "📢";
+    ico.setAttribute("aria-hidden", "true");
+    var body = document.createElement("div");
+    body.className = "pn-body";
+    var text = document.createElement("span");
+    text.className = "pn-text";
+    var more = document.createElement("a");
+    more.className = "pn-more";
+    var x = document.createElement("button");
+    x.type = "button";
+    x.className = "pn-x";
+    x.setAttribute("aria-label", "关闭公告");
+    x.textContent = "×";
+    body.appendChild(text);
+    body.appendChild(more);
+    bar.appendChild(ico);
+    bar.appendChild(body);
+    bar.appendChild(x);
+
+    var i = 0;
+    function paint(n) {
+      text.textContent = n.text;
+      if (n.href) {
+        more.href = n.href;
+        more.textContent = (n.more || "了解详情") + " →";
+        more.style.display = "";
+      } else {
+        more.removeAttribute("href");
+        more.textContent = "";
+        more.style.display = "none";
+      }
+    }
+    paint(list[0]);
+    if (box.parentNode) box.parentNode.insertBefore(bar, box.nextSibling);
+    box.classList.add("nav--notice");
+
+    x.addEventListener("click", function () {
+      stop();                               // 条子都没了，别再让定时器空转
+      if (bar.parentNode) bar.parentNode.removeChild(bar);
+      try {
+        for (var k = 0; k < list.length; k++) if (off.indexOf(list[k].id) < 0) off.push(list[k].id);
+        localStorage.setItem("pui_notice_off", JSON.stringify(off.slice(-20)));
+      } catch (e) {}
+    });
+
+    // 只有一条就不用轮换 —— 也省一个定时器
+    if (list.length < 2) return;
+
+    var reduce = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    var timer = null;
+    var paused = false;
+
+    function step() {
+      if (paused) return;
+      bar.classList.add("is-out");
+      setTimeout(function () {
+        i = (i + 1) % list.length;
+        paint(list[i]);
+        bar.classList.remove("is-out");
+      }, reduce ? 0 : 220);
+    }
+    function start() { if (!timer) timer = setInterval(step, 6500); }
+    function stop() { if (timer) { clearInterval(timer); timer = null; } }
+    function pause() { paused = true; }
+    function resume() { paused = false; }
+
+    bar.addEventListener("mouseenter", pause);
+    bar.addEventListener("mouseleave", resume);
+    bar.addEventListener("focusin", pause);
+    bar.addEventListener("focusout", resume);
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden) stop(); else start();
+    });
+    start();
+  }
 
   var box = document.getElementById("siteNav");
   if (!box) return;
@@ -114,6 +256,7 @@
   // 通栏：导航铺满版心，不跟着正文容器收窄（见 nav.css 里 .nav-bleed 的说明）
   box.className = "nav nav-bleed";
   box.innerHTML = html;
+  mountNotices(box);
 
   // 页面在 EXTRA 里给的 onClick 在这里接上（页面自己用 id 绑定的那些不用管）
   if (EXTRA.length) {

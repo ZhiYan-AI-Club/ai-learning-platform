@@ -998,6 +998,40 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
     return src ? { src, list: null } : { error: "路径不合法", code: 400 };
   }
 
+  /**
+   * 从**一个目录**发布（Git 推送用，2026-10-25）。
+   * 和网页/工作台那条路的差别：来源不是学生工作区，而是仓库某个分支的快照（由 git-host 导出到临时目录）。
+   * 绑定过的仓库带着 projectId 来 → 直接出**新版本**；没有 → 新建作品。
+   * 归属人固定是仓库 owner（组员推也记在组长名下），`by` 记真实推送的人。
+   */
+  function publishFromDir(me, { dir, title, fallbackTitle, desc, type, note, projectId, isPrivate = false } = {}) {
+    if (!me?.username) throw new Error("没有登录身份");
+    if (!dir) throw new Error("没有要发布的目录");
+    let p = projectId ? projectOf(projectId) : null;
+    if (p && p.author !== me.username) throw new Error("这个作品不属于仓库的主人");
+    if (!p) {
+      const id = "p-" + (++db.seq).toString(36) + crypto.randomBytes(2).toString("hex");
+      p = { id, author: me.username, authorName: me.displayName ?? me.username,
+        title: clampText(title, MAX_TITLE) || clampText(fallbackTitle, MAX_TITLE) || "未命名", desc: clampText(desc, MAX_DESC),
+        type: type ?? "run", cover: null, entry: "index.html",
+        version: 0, history: [], publishedAt: Date.now(), updatedAt: Date.now(),
+        views: 0, likes: [], hidden: false, private: isPrivate === true, kind: "static", files: 0, bytes: 0 };
+      try { pushVersion(p, { sourcePath: dir, type }, note || "推送发布", me.username); }
+      catch (e) {
+        fs.rmSync(versionDir(p.id, p.version), { recursive: true, force: true });
+        throw e;
+      }
+      const man = readManifest(versionDir(p.id, p.version));
+      if (!clampText(title, MAX_TITLE) && man?.title) p.title = man.title;
+      if (!clampText(desc, MAX_DESC) && man?.desc) p.desc = man.desc;
+      db.projects.unshift(p);
+    } else {
+      pushVersion(p, { sourcePath: dir, type }, note || "推送更新", me.username);
+    }
+    saveDb();
+    return cardOf(p);
+  }
+
   // ── 路由 ────────────────────────────────────────────────────────────────
   /** 返回 true 表示这个请求已处理 */
   async function handle(req, res, url, me) {
@@ -1529,7 +1563,8 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
 
   // shellHtml 也放进 _test：它是**服务端生成的页面**，静态检查扫不到它（2026-09-27 的
   // 模板字符串转义 bug 就是从这儿溜过去、一路通过 preflight 的）——上线前要能单独渲一遍检查。
-  return { handle, DATA_DIR: DATA, _test: { shellHtml, pinInside, typeOfEntry, pickEntry, pickCover, loadDb, scanUses,
+  return { handle, DATA_DIR: DATA, publishFromDir, projectCard: (id) => { const p = projectOf(id); return p ? cardOf(p) : null; },
+    _test: { shellHtml, pinInside, typeOfEntry, pickEntry, pickCover, loadDb, scanUses,
     projectOf, versionDir, copySnapshot, readSave, writeSave, savesUsageBytes, injectSaveApi,
     usageOf, quotaOf, memQuotaOf, grantOf, grants, storageDir, uploadsDir, listStorage, safeUploadName, db: () => db } };
 }

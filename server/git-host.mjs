@@ -19,10 +19,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
+import os from "node:os";
 import zlib from "node:zlib";
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { userByToken } from "./platform-token.mjs";
+// 长期 API 钥匙（pk_…）：社团电脑不开工作台也能 clone/push，见 api-keys.mjs 顶部
+import { userByApiKey } from "./api-keys.mjs";
 // 组长邀请组员 → 落到收件人自己的消息通知里（见 server/notify.mjs）
 import { pushNotify, markReadByData, dropByData } from "./notify.mjs";
 // 「功能图」是一份**可编辑的结构化数据**：AI 只提建议、人能改、归属由路径现算（见 server/graph.mjs）
@@ -109,6 +112,118 @@ export function reposFor(root, user, isAdmin = false) {
   return loadRepos(root).repos
     .filter((r) => !r.archived && canRead(r, user, isAdmin))
     .map((r) => ({ ...r, role: roleOf(r, user, isAdmin), isMine: r.owner === user }));
+}
+
+// ── 仓库 → 项目广场（2026-10-25）──────────────────────────────────────────
+// 为什么放在 Git 这一侧：推上来的东西要**先变成一份目录树**，广场才能给它出快照；
+// 而只有这里知道怎么从裸仓里安全地取出一棵树（不 checkout、不改仓状态、不跑钩子）。
+let plazaPublisher = null;
+/** app.mjs 注入：({repo, dir, projectId, by, note}) → 广场卡片 */
+export function setPlazaPublisher(fn) { plazaPublisher = fn; }
+
+export const MAX_EXPORT_BYTES = 60 * 1024 * 1024;   // 解包上限（广场自身还有 20MB 的静态项目上限）
+
+/** tar 头里的 C 字符串（以 \0 结尾或到 len 为止） */
+function tarStr(buf, start, len) {
+  const slice = buf.subarray(start, start + len);
+  const end = slice.indexOf(0);
+  return (end >= 0 ? slice.subarray(0, end) : slice).toString("utf8");
+}
+
+/**
+ * 把某个提交的整棵树导出到 dest（`git archive` → 手写 tar 解包）。
+ * 为什么不用 `git worktree add`：裸仓加工作区会改仓库状态，还会和并发的 push 抢锁。
+ * 只收普通文件；软链接、子模块、设备文件一律跳过（广场是静态站点，不需要它们）。
+ */
+export async function exportRepoTree(root, repo, ref, dest) {
+  const dir = bareDir(root, repo.id);
+  const { stdout } = await pexec("git", ["-C", dir, "archive", "--format=tar", ref], { maxBuffer: MAX_EXPORT_BYTES, encoding: "buffer" });
+  const buf = stdout;
+  fs.mkdirSync(dest, { recursive: true });
+  let off = 0, wrote = 0, bytes = 0, pendingName = null;
+  while (off + 512 <= buf.length) {
+    const header = buf.subarray(off, off + 512);
+    if (header.every((b) => b === 0)) break;                  // 两个全零块 = 结束
+    const rawName = tarStr(header, 0, 100);
+    const prefix = tarStr(header, 345, 155);
+    const size = parseInt(tarStr(header, 124, 12).trim() || "0", 8) || 0;
+    const type = String.fromCharCode(header[156] || 48);
+    const dataStart = off + 512;
+    if (dataStart + size > buf.length) throw new Error("仓库打包内容不完整");
+    const data = buf.subarray(dataStart, dataStart + size);
+    off = dataStart + Math.ceil(size / 512) * 512;
+
+    // PAX / GNU 长文件名：真正的路径在下一条记录上
+    if (type === "x" || type === "g") {
+      const text = data.toString("utf8");
+      const m = /(?:^|\n)\d+ path=([^\n]*)\n/.exec(text);
+      if (m && type === "x") pendingName = m[1];
+      continue;
+    }
+    if (type === "L") { pendingName = data.toString("utf8").replace(/\0+$/, ""); continue; }
+
+    const name = (pendingName ?? ((prefix ? prefix + "/" : "") + rawName)).replace(/\\/g, "/");
+    pendingName = null;
+    if (!name || name.startsWith("/") || name.split("/").includes("..")) continue;
+    if (type === "5") { fs.mkdirSync(path.join(dest, name), { recursive: true }); continue; }
+    if (type !== "0" && type !== "\0") continue;               // 软链接/子模块/其它：跳过
+
+    bytes += size;
+    if (bytes > MAX_EXPORT_BYTES) throw new Error("这个仓库太大了，装不进一个广场作品");
+    const out = path.join(dest, name);
+    fs.mkdirSync(path.dirname(out), { recursive: true });
+    fs.writeFileSync(out, data);
+    wrote++;
+  }
+  if (!wrote) throw new Error("这个分支是空的（还没有文件）");
+  return wrote;
+}
+
+/** 同一个仓库的发布串行化：两个人同时 push 时，不能同时往广场写版本 */
+const plazaQueues = new Map();
+
+async function syncPlaza(root, repoId, { by, note } = {}) {
+  if (!plazaPublisher) return null;
+  const repo = findRepo(root, repoId);
+  if (!repo?.plaza?.projectId) return null;
+  const head = await revParse(bareDir(root, repoId), repo.plaza.branch);
+  if (!head) throw new Error("分支「" + repo.plaza.branch + "」不在了");
+  if (head === repo.plaza.lastCommit) return null;            // 没有新提交，不出重复版本
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plaza-"));
+  try {
+    await exportRepoTree(root, repo, head, dir);
+    const card = await plazaPublisher({
+      repo, ref: head, dir, projectId: repo.plaza.projectId, by, note: note || "Git 推送",
+    });
+    const j = loadRepos(root);
+    const r = j.repos.find((x) => x.id === repoId);
+    if (r?.plaza) {
+      r.plaza.lastCommit = head; r.plaza.lastAt = Date.now(); r.plaza.error = null;
+      saveRepos(root, j);
+    }
+    return card;
+  } catch (e) {
+    // 发布失败**不能影响 push**（代码已经安全进仓了），但要让作者在仓库页看得见原因
+    try {
+      const j = loadRepos(root);
+      const r = j.repos.find((x) => x.id === repoId);
+      if (r?.plaza) { r.plaza.error = String(e?.message ?? e).slice(0, 300); saveRepos(root, j); }
+    } catch {}
+    throw e;
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+/** 推成功后调用：不阻塞响应，失败只记日志 + 仓库页提示 */
+export function queuePlazaSync(root, repoId, opts = {}) {
+  const prev = plazaQueues.get(repoId) ?? Promise.resolve();
+  const next = prev
+    .then(() => syncPlaza(root, repoId, opts))
+    .catch((e) => { console.log("[plaza] 自动发布失败（代码本身已进仓）：" + String(e?.message ?? e)); })
+    .finally(() => { if (plazaQueues.get(repoId) === next) plazaQueues.delete(repoId); });
+  plazaQueues.set(repoId, next);
+  return next;
 }
 
 // ── 只读视图（给网页）─────────────────────────────────────────────────────
@@ -246,10 +361,11 @@ export function cloneUrlFor(req, repo) {
  */
 export async function serveGitHttp(root, req, res, { isAdmin = () => false } = {}) {
   const cred = basicToken(req);
-  const user = cred ? userByToken(root, cred.token) : null;
+  // 两种钥匙都认：工作台那把（关台失效）+ 长期 API 钥匙 pk_（社团电脑用，不随工作台开关失效）
+  const user = cred ? (userByToken(root, cred.token) ?? userByApiKey(root, cred.token)?.user ?? null) : null;
   if (!user) {
     res.writeHead(401, { "www-authenticate": 'Basic realm="platform-git"', "content-type": "text/plain; charset=utf-8" });
-    return res.end("需要登录：用户名填你的账号，密码填平台钥匙（在工作台里）。\n");
+    return res.end("需要登录：用户名填你的账号，密码填平台钥匙（/api.html 生成，或工作台里那把）。\n");
   }
   const url = new URL(req.url, "http://x");
   const p = decodeURIComponent(url.pathname);
@@ -313,6 +429,8 @@ export async function serveGitHttp(root, req, res, { isAdmin = () => false } = {
           if (r) { r.lastPushAt = Date.now(); saveRepos(root, j); }
         } catch {}
         ingestTrailers(root, repo).catch((e) => console.error("[git] trailer 解析失败:", e.message));
+        // 绑定过广场的仓库：推到哪个分支都行，真正看的是**绑定分支有没有新提交**（见 syncPlaza）
+        queuePlazaSync(root, repo.id, { by: user, note: "Git 推送" });
       }
       res.writeHead(status, headers);
       res.end(body);
@@ -455,6 +573,57 @@ export async function handleGitApi(root, req, res, url, me, { json, readBody, is
     }
     if (what === "blob" && req.method === "GET") {
       return json(res, 200, await repoBlob(root, repo, url.searchParams.get("ref"), url.searchParams.get("path") || ""));
+    }
+
+    // ── 广场：把仓库绑成一个作品，之后 push 自动出新版本 ──
+    if (what === "plaza" && segs.length === 1 && req.method === "GET") {
+      return json(res, 200, {
+        plaza: repo.plaza ?? null,
+        url: repo.plaza ? "/p/" + repo.plaza.projectId : null,
+        canEdit: canWrite(repo, me.username, adm),
+      });
+    }
+    if (what === "plaza" && segs.length === 1 && req.method === "POST") {
+      if (!canWrite(repo, me.username, adm)) return json(res, 403, { error: "只有项目成员能发布到广场" });
+      if (!plazaPublisher) return json(res, 503, { error: "广场现在没准备好，稍后再试" });
+      let body = {}; try { body = JSON.parse((await readBody(req)) || "{}"); } catch {}
+      const branch = String(body.branch || repo.plaza?.branch || repo.defaultBranch).trim();
+      const head = await revParse(bareDir(root, repo.id), branch);
+      if (!head) return json(res, 400, { error: "分支「" + branch + "」还没有提交 —— 先 push 一次再发布" });
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plaza-"));
+      try {
+        const wrote = await exportRepoTree(root, repo, head, dir);
+        const card = await plazaPublisher({
+          repo, ref: head, dir, projectId: repo.plaza?.projectId ?? null,
+          by: me.username, note: "发布（来自 Git 仓库）",
+          title: body.title, desc: body.desc, type: body.type,
+        });
+        const j = loadRepos(root);
+        const r = j.repos.find((x) => x.id === repo.id);
+        r.plaza = { projectId: card.id, branch, lastCommit: head, at: r.plaza?.at ?? Date.now(), lastAt: Date.now(), error: null };
+        saveRepos(root, j);
+        return json(res, 200, { ok: true, wrote, project: card, plaza: r.plaza, url: "/p/" + card.id });
+      } catch (e) {
+        return json(res, 400, { error: String(e?.message ?? e) });
+      } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+      }
+    }
+    if (what === "plaza" && segs[1] === "sync" && req.method === "POST") {
+      if (!canWrite(repo, me.username, adm)) return json(res, 403, { error: "只有项目成员能同步" });
+      try {
+        const card = await syncPlaza(root, repo.id, { by: me.username, note: "手动同步" });
+        return json(res, 200, { ok: true, updated: Boolean(card), project: card ?? null });
+      } catch (e) {
+        return json(res, 400, { error: String(e?.message ?? e) });
+      }
+    }
+    if (what === "plaza" && segs.length === 1 && req.method === "DELETE") {
+      if (!isMgr && !adm) return json(res, 403, { error: "只有组长能解除广场绑定" });
+      const j = loadRepos(root);
+      const r = j.repos.find((x) => x.id === repo.id);
+      if (r) { delete r.plaza; saveRepos(root, j); }
+      return json(res, 200, { ok: true });
     }
 
     // ── 「功能图」：一份可编辑的结构化数据（graph.json）──

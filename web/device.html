@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>接入设备 · AI 学习平台</title>
+<link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/nav.css">
+<link rel="stylesheet" href="/base.css">
+<style>
+  .codebox { white-space:pre-wrap; word-break:break-word; background:var(--pui-bg-raised); border:1px solid var(--pui-line); border-radius:10px; padding:12px; font-size:12.5px; line-height:1.65; overflow:auto; }
+  .rowline { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  .muted { color:var(--pui-ink-3); font-size:13px; }
+  .code-inline { background:var(--pui-bg-raised); border:1px solid var(--pui-line); border-radius:5px; padding:1px 5px; }
+</style>
+</head>
+<body>
+<div class="pui-page pui-page--read">
+  <div id="siteNav"></div>
+
+  <h1>接入这台电脑</h1>
+  <p class="lede">社团电脑上的 dsh 想连平台工作区，就在这里用你的平台账号授权一次。每台电脑一把钥匙，可以单独撤销。</p>
+
+  <div class="sec-t">当前账号</div>
+  <div class="pui-card" id="whoBox"><p class="muted" style="margin:0">正在读取…</p></div>
+
+  <div class="sec-t">授权代码</div>
+  <div class="pui-card">
+    <p style="margin:0 0 10px" class="muted">在社团电脑上运行登录命令，会显示一个 8 位代码；把它填在这里。代码 10 分钟内有效。</p>
+    <div class="rowline">
+      <input id="code" placeholder="例如 K7QP-3M9X" autocomplete="off" spellcheck="false"
+             style="font:inherit;letter-spacing:.12em;text-transform:uppercase;padding:8px 12px;border-radius:9px;border:1px solid var(--pui-line-strong);background:var(--pui-bg-raised);color:var(--pui-ink);min-width:190px">
+      <button class="pui-btn pui-btn--primary" id="approve" type="button">授权这台电脑</button>
+      <span class="muted" id="msg"></span>
+    </div>
+  </div>
+
+  <div class="sec-t">已授权的电脑</div>
+  <div class="pui-card" id="tokenBox"><p class="muted" style="margin:0">正在读取…</p></div>
+
+  <div class="sec-t">dsh 里怎么填</div>
+  <div class="pui-card">
+    <p class="muted" style="margin:0 0 8px">把这段加进那台电脑的 dsh 配置（<span class="code-inline">settings.yaml</span>），工具名会以 <span class="code-inline">mcp__platform__</span> 开头：</p>
+    <div class="codebox" id="cfg">正在读取…</div>
+    <div class="rowline" style="margin-top:8px"><button class="pui-btn pui-btn--ghost" type="button" data-copy="cfg">复制配置</button></div>
+  </div>
+</div>
+<script src="/nav.js"></script>
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function fmt(t) { return t ? new Date(t).toLocaleString('zh-CN', { hour12: false }) : '还没用过'; }
+  var BASE = location.origin;
+
+  function copy(text, btn) {
+    (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () {
+      var old = btn.textContent; btn.textContent = '已复制';
+      setTimeout(function () { btn.textContent = old; }, 1400);
+    }).catch(function () {});
+  }
+
+  function renderCfg() {
+    $('cfg').textContent =
+      "- id: mcp-platform-remote\n" +
+      "  name: '@deepseek-ai/dsh-mcp-client'\n" +
+      "  config:\n" +
+      "    serverName: platform\n" +
+      "    transport: streamable-http\n" +
+      "    url: " + BASE + "/mcp\n" +
+      "    headers:\n" +
+      "      Authorization: 'Bearer mcp_你的设备钥匙'";
+  }
+
+  function loadMe() {
+    return fetch('/api/me', { cache: 'no-store', credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        if (j && j.user) {
+          $('whoBox').innerHTML = '<div class="rowline"><b>' + esc(j.user.displayName || j.user.username) + '</b>' +
+            '<span class="pui-badge">' + esc(j.user.username) + '</span></div>' +
+            '<p class="muted" style="margin:8px 0 0">授权后，这台电脑能用你的身份**读写工作区文件**；不能做平台管理，也不占模型额度。</p>';
+          return true;
+        }
+        $('whoBox').innerHTML = '<p style="margin:0">先<a href="/">登录平台</a>，再回来填授权代码。' +
+          '（代码 10 分钟内有效，登录完再生成也行。）</p>';
+        $('approve').disabled = true;
+        return false;
+      }).catch(function () { return false; });
+  }
+
+  function loadTokens() {
+    fetch('/api/mcp/tokens', { cache: 'no-store', credentials: 'same-origin' })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        if (!j) { $('tokenBox').innerHTML = '<p class="muted" style="margin:0">登录后才能看。</p>'; return; }
+        var list = j.tokens || [];
+        if (!list.length) { $('tokenBox').innerHTML = '<p class="muted" style="margin:0">还没有授权过电脑。</p>'; return; }
+        $('tokenBox').innerHTML = list.map(function (t) {
+          return '<div class="pui-row" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">' +
+            '<b>' + esc(t.name) + '</b><code>' + esc(t.prefix) + '…</code>' +
+            '<span class="muted">授权于 ' + fmt(t.createdAt) + ' · 最后使用 ' + fmt(t.lastUsedAt) + '</span>' +
+            '<span style="flex:1"></span>' +
+            '<button class="pui-btn pui-btn--ghost" type="button" data-revoke="' + esc(t.id) + '">撤销</button></div>';
+        }).join('');
+        $('tokenBox').querySelectorAll('[data-revoke]').forEach(function (b) {
+          b.onclick = function () {
+            if (!confirm('撤销后这台电脑立刻连不上平台工作区。确定？')) return;
+            fetch('/api/mcp/tokens/revoke', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ id: b.getAttribute('data-revoke') }) })
+              .then(function (r) { return r.json(); }).then(function (x) {
+                $('tokenBox').innerHTML = '<p class="muted" style="margin:0">正在刷新…</p>'; loadTokens();
+              }).catch(function () { alert('网络错误'); });
+          };
+        });
+      }).catch(function () {});
+  }
+
+  $('approve').onclick = function () {
+    var code = $('code').value.trim();
+    if (!code) { $('msg').textContent = '先填代码'; return; }
+    $('approve').disabled = true; $('msg').textContent = '正在授权…';
+    fetch('/api/mcp/device/approve', { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ user_code: code }) })
+      .then(function (r) { return r.json().then(function (x) { return { ok: r.ok, x: x }; }); })
+      .then(function (res) {
+        if (!res.ok) { $('msg').textContent = '❌ ' + ((res.x && res.x.error) || '授权失败'); $('approve').disabled = false; return; }
+        $('msg').textContent = '✅ 已授权：' + (res.x.name || '这台电脑');
+        $('code').value = '';
+        loadTokens();
+      }).catch(function () { $('msg').textContent = '❌ 网络错误'; $('approve').disabled = false; });
+  };
+
+  document.querySelectorAll('[data-copy]').forEach(function (b) {
+    b.onclick = function () { copy($(b.getAttribute('data-copy')).textContent, b); };
+  });
+
+  var pre = new URLSearchParams(location.search).get('code');
+  if (pre) $('code').value = pre;
+  renderCfg();
+  loadMe();
+  loadTokens();
+})();
+</script>
+</body>
+</html>
