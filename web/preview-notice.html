@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>平台公告条（预览）</title>
+<link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/nav.css">
+<link rel="stylesheet" href="/base.css">
+<style>
+  /* 预览页独有：时间表四列；手机上折成两列 */
+  .sched .pui-row{display:grid;grid-template-columns:86px 1fr 172px 64px;gap:var(--pui-sp-2);align-items:center}
+  .sched .when{color:var(--pui-caption);font-size:var(--pui-fs-sm);white-space:nowrap}
+  @media (max-width:640px){
+    .sched .pui-row{display:flex;flex-wrap:wrap;gap:2px 8px}
+    .sched .pui-row>*:nth-child(1){order:1}
+    .sched .pui-row>*:nth-child(4){order:2}
+    .sched .pui-row>*:nth-child(2){order:3;flex-basis:100%}
+    .sched .pui-row>*:nth-child(3){order:4;flex-basis:100%}
+  }
+</style>
+</head>
+<body>
+<div class="pui-page pui-page--read">
+  <div id="siteNav"></div>
+
+  <h1>平台公告条（预览）</h1>
+  <p class="lede">导航栏下面那条是真的 —— 它由 /nav.js 渲染，平台所有页面共用这一份。下面这张表是同一份数据按“现在”算出来的。</p>
+
+  <div class="sec-t">它会怎么动</div>
+  <div class="pui-card">
+    <p style="margin:0">同一时刻有几条生效，就每 <b>6.5 秒</b>轮换一条（淡出 → 换字 → 淡入）。鼠标停在上面、或键盘焦点在里面时暂停；标签页切走时停表。</p>
+    <p style="margin:8px 0 0">每条的 <code>from</code> / <code>to</code> 是北京时间，到点自动上下线。点右边的 × 关掉后，本机记住这几条，不再出现；以后有新公告照样会冒出来。</p>
+    <p style="margin:8px 0 0">手机上最多两行、放不下才省略（先保住那句话本身），“模型与额度”“去反馈”这类链接按钮会先隐藏 —— 正文页面里也能走到。</p>
+  </div>
+
+  <div class="sec-t">时间表（按当前时间算）</div>
+  <div class="pui-card sched" id="sched" style="padding:0"></div>
+
+  <div class="sec-t">想再看一次关闭后的样子</div>
+  <p style="margin:0 0 12px"><button class="pui-btn" id="reset" type="button">清除「已关闭」记录，重新显示</button></p>
+
+  <p class="lede" style="margin-top:22px">改公告只改 <code>web/nav.js</code> 顶上的 <code>NOTICES</code> 数组 —— 不用挨个页面改。</p>
+</div>
+
+<script src="/nav.js"></script>
+<script>
+(function () {
+  function pad(n) { return n < 10 ? "0" + n : "" + n; }
+  function fmt(iso) {
+    if (!iso) return "长期";
+    var d = new Date(iso);
+    return (d.getMonth() + 1) + "-" + pad(d.getDate()) + " " + pad(d.getHours()) + ":" + pad(d.getMinutes());
+  }
+  var list = (window.__PUI_NOTICES || []).slice().sort(function (a, b) {
+    return (a.from ? Date.parse(a.from) : 0) - (b.from ? Date.parse(b.from) : 0);
+  });
+  var box = document.getElementById("sched");
+  var now = Date.now();
+  list.forEach(function (n) {
+    var a = n.from ? Date.parse(n.from) : 0;
+    var b = n.to ? Date.parse(n.to) : Infinity;
+    var st = now < a ? "未开始" : (now > b ? "已结束" : "进行中");
+    var row = document.createElement("div");
+    row.className = "pui-row";
+    row.innerHTML = '<span class="pui-badge"></span><span class="t"></span><span class="when"></span><span class="pui-badge st"></span>';
+    row.children[0].textContent = n.tag || "";
+    row.children[1].textContent = n.text;
+    row.children[2].textContent = fmt(n.from) + " → " + fmt(n.to);
+    row.children[3].textContent = st;
+    if (st !== "进行中") row.children[3].style.color = "var(--pui-caption)";
+    box.appendChild(row);
+  });
+  document.getElementById("reset").onclick = function () {
+    try { localStorage.removeItem("pui_notice_off"); } catch (e) {}
+    location.reload();
+  };
+})();
+</script>
+</body>
+</html>

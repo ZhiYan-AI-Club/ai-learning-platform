@@ -80,6 +80,7 @@
     <button class="tab" data-tab="readme">说明</button>
     <button class="tab" data-tab="contrib">功能图</button>
     <button class="tab" data-tab="members">组员</button>
+    <button class="tab" data-tab="plaza">广场</button>
   </div>
   <div id="view"><div class="empty">正在读…</div></div>
 </div>
@@ -103,6 +104,7 @@
     else if (t === 'commits') showCommits();
     else if (t === 'contrib') showContrib();
     else if (t === 'members') showMembers();
+    else if (t === 'plaza') showPlaza();
     else showReadme();
   }
   document.querySelectorAll('.tab').forEach(function (b) { b.onclick = function () { setTab(b.dataset.tab); }; });
@@ -353,6 +355,64 @@
       '<text x="' + (fx + 2) + '" y="13" font-size="11.5" fill="var(--pui-caption)">功能</text>' +
       '<text x="' + (px + 2) + '" y="13" font-size="11.5" fill="var(--pui-caption)">贡献者</text>' +
       edges + nodes + '</svg></div>';
+  }
+
+  function showPlaza() {
+    $('view').innerHTML = '<div class="empty">正在读…</div>';
+    fetch('/api/repos/' + ID + '/plaza', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (j) {
+      var p = j.plaza, can = j.canEdit;
+      var html = '<div class="card"><div class="row" style="justify-content:space-between">' +
+        '<b>项目广场</b><span class="mnote" style="margin:0">绑定的分支一有新提交，push 完就自动出新版本</span></div>';
+      if (p) {
+        html += '<div class="row" style="margin-top:10px">' +
+          '<a class="btn primary" href="' + esc(j.url) + '" target="_blank" rel="noopener">打开作品</a>' +
+          '<span class="mnote" style="margin:0">分支 <code>' + esc(p.branch) + '</code> · 上次发布 ' + fmt(p.lastAt || p.at) + '</span></div>';
+        if (p.error) html += '<p class="mnote" style="color:var(--pui-danger);margin:8px 0 0">上次自动发布失败：' + esc(p.error) + '</p>';
+        if (can) html += '<div class="row" style="margin-top:10px">' +
+          '<button class="btn" id="plazaSync">立即同步最新提交</button>' +
+          '<button class="btn" id="plazaUnbind">解除绑定</button></div>';
+      } else {
+        var branches = (META && META.branches && META.branches.length) ? META.branches : [REF || 'main'];
+        html += '<div class="row" style="margin-top:10px">' +
+          '<label class="mnote" style="margin:0">用哪个分支</label>' +
+          '<select id="plazaBranch">' + branches.map(function (b) {
+            return '<option' + (b === (REF || 'main') ? ' selected' : '') + '>' + esc(b) + '</option>';
+          }).join('') + '</select>' +
+          (can ? '<button class="btn primary" id="plazaBind">发布到广场</button>' : '<span class="mnote" style="margin:0">只有项目成员能发布</span>') +
+          '</div>' +
+          '<p class="mnote" style="margin:8px 0 0">发布是<b>公开</b>的：广场上谁都能打开。标题默认用仓库名，仓库根目录放一份 <code>project.json</code> 可以改标题、说明和入口。</p>';
+      }
+      html += '</div>';
+      $('view').innerHTML = html;
+
+      var bind = $('plazaBind');
+      if (bind) bind.onclick = function () {
+        bind.disabled = true; bind.textContent = '发布中…';
+        fetch('/api/repos/' + ID + '/plaza', { method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ branch: $('plazaBranch').value }) })
+          .then(function (r) { return r.json().then(function (x) { return { ok: r.ok, x: x }; }); })
+          .then(function (res) {
+            if (!res.ok) { alert((res.x && res.x.error) || '发布失败'); bind.disabled = false; bind.textContent = '发布到广场'; return; }
+            showPlaza();
+          }).catch(function () { alert('网络错误'); bind.disabled = false; bind.textContent = '发布到广场'; });
+      };
+      var sync = $('plazaSync');
+      if (sync) sync.onclick = function () {
+        sync.disabled = true; sync.textContent = '同步中…';
+        fetch('/api/repos/' + ID + '/plaza/sync', { method: 'POST' })
+          .then(function (r) { return r.json().then(function (x) { return { ok: r.ok, x: x }; }); })
+          .then(function (res) {
+            if (!res.ok) { alert((res.x && res.x.error) || '同步失败'); sync.disabled = false; sync.textContent = '立即同步最新提交'; return; }
+            showPlaza();
+          }).catch(function () { alert('网络错误'); sync.disabled = false; sync.textContent = '立即同步最新提交'; });
+      };
+      var unbind = $('plazaUnbind');
+      if (unbind) unbind.onclick = function () {
+        if (!confirm('解除后 push 不再自动发版，已经在广场上的作品会保留。确定？')) return;
+        fetch('/api/repos/' + ID + '/plaza', { method: 'DELETE' })
+          .then(function (r) { return r.json(); }).then(function () { showPlaza(); }).catch(function () { alert('网络错误'); });
+      };
+    }).catch(function () { $('view').innerHTML = '<div class="empty">读不到广场状态。</div>'; });
   }
 
   function start() {

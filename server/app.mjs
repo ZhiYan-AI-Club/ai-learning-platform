@@ -13,13 +13,13 @@ import { decodeFrames, parseEvents } from "../tools/dsh-session-export.mjs";
 import { ensureSecret, loadUsers, saveUsers, findUser, nameTaken, verifyPassword, signSession, verifySession, publicUser, hashPassword } from "./auth.mjs";
 import { consumeInvite, loadInvites, saveInvites, newCode, findInvite } from "./invites.mjs";
 import { applyUserModel, clearUserModel, readUserModel, publicProviders, applyPoolModel, readPoolModel, ensureReasoningEffort, ensurePoolModelInput } from "./mymodel.mjs";
-import { startLlmGateway, quotaView, loadPool } from "./llm-gateway.mjs";
+import { startLlmGateway, quotaView, loadPool, liveChannels, freePreferenceOf, setFreePreference, lastAnswerOf, pendingOf } from "./llm-gateway.mjs";
 // 管理员的「额度管理」（按账号临时加量 + 全平台额度总表）—— 见 server/quota-admin.mjs 顶部说明
 import { quotaBoard, addBonus, clearQuota, setUnlimited } from "./quota-admin.mjs";
 import { poolView } from "./pool-view.mjs";
 // 「测试线路」：管理员在模型池页面点一下，拿真钥匙发一个极小真请求 —— 见 server/pool-test.mjs
 import { probeChannel, writeTestResult, readTestResults } from "./pool-test.mjs";
-import { summarize as usSummarize, readUserLedger as usRead, allUsersWithUsage as usAllUsers } from "./usage-stats.mjs";
+import { summarize as usSummarize, summarizeWeb as usSummarizeWeb, readUserLedger as usRead, allUsersWithUsage as usAllUsers } from "./usage-stats.mjs";
 import { groupProjects } from "./projects.mjs";
 // 一个账号可能有**好几个**工作区（dsh 侧栏能加），平台以前只读默认那个 —— 见 workspaces.mjs 顶部
 import { workspacesFor, pickWorkspace, publicWorkspaces } from "./workspaces.mjs";
@@ -28,14 +28,18 @@ import { start as startInstance, stop as stopInstance, isAlive, adoptOrReap, rea
 import { syncRoutes, waitRouteReady, subdomainEnabled, subdomainOf, legacySubdomainOf } from "./nginx-routes.mjs";
 import { createCommunity } from "./community.mjs";
 // 平台内 Git（社团协作）：裸仓 + 智能 HTTP + 只读 REST —— 见 server/git-host.mjs / doc/多人协作-Git-方案.md
-import { serveGitHttp, handleGitApi } from "./git-host.mjs";
+import { serveGitHttp, handleGitApi, setPlazaPublisher } from "./git-host.mjs";
 // 每人一份的消息通知（项目邀请等）—— 见 server/notify.mjs
 import { handleNotifyApi, pushNotify, listNotify, markReadByData } from "./notify.mjs";
 import { channelsFor, resolveChannel, messages, send, remove, lastAt } from "./chat.mjs";
 import { loadRepos } from "./git-host.mjs";
 import { issueToken, revokeToken, userFromToken, ensureToken } from "./platform-token.mjs";
+// 长期 API 钥匙（每人一把，关台不失效）—— 见 api-keys.mjs 顶部说明
+import { getApiKey, createApiKey, revokeApiKey, listApiKeys, setApiKeyBillTo, userByApiKey } from "./api-keys.mjs";
 // 工作台 AI 的钥匙永远是"学生本人"，不是管理员 —— 见模块开头
 import { scopeToStudent } from "./token-scope.mjs";
+// 远程 MCP + 设备码登录：让平台外的电脑连进工作区（见 server/mcp-remote.mjs）
+import { createRemoteMcp } from "./mcp-remote.mjs";
 import { startWsCompress } from "./ws-compress.mjs";
 
 // 正在运行的实例（内存表：账号 → {pid, port, token, url}）
@@ -297,6 +301,33 @@ function platformKeyOf(username) {
 }
 
 /**
+ * 「免费模式用哪一家」——工作台底部那个小选择器要的数据（2026-10-23 加）。
+ *
+ * 只回**能用的免费通道**（有钥匙 + 没被关掉），加一个"你选的那家现在不可用"的占位项。
+ * 不回钥匙、不回别人的选择；`last` 是网关记的"上一轮由谁回答"（内存，重启就没）。
+ * `managed=false` 表示这台工作台**没被平台接管模型**（学生自带钥匙）—— 界面上就不该出现这个选择器。
+ */
+function freePickView(username) {
+  const pool = loadPool(ROOT);
+  const liveFree = liveChannels(pool, ROOT).filter((c) => c.kind === "free");
+  const pref = freePreferenceOf(ROOT, username);
+  // 下拉里用短名字：把 label 里那串括号说明（"（免费 · 能看图 · 长上下文）"）去掉，
+  // 否则手机上选中项会被截成"Agnes 3.0 Fl…"。完整说明留在 /v1/pool 和管理页。
+  const short = (c) => String(c.label || c.id).replace(/（[^）]*）/g, "").trim() || c.id;
+  const channels = liveFree.map((c) => ({
+    id: c.id, label: short(c), vision: c.vision === true,
+    note: c.dailyQuota ? "每天约 " + c.dailyQuota + " 次（全班共用这一把钥匙）" : null,
+  }));
+  if (pref && pref !== "auto" && !liveFree.some((c) => c.id === pref)) {
+    channels.push({ id: pref, label: pref, vision: false, ready: false, note: "这条现在不可用（没钥匙或被关掉了）" });
+  }
+  let managed = true;
+  try { managed = Boolean(readPoolModel(instancePaths(username).dshHome)); } catch { /* 读不到就别挡着 */ }
+  // 有没有一个请求正挂着等你点头（"你选的 X 满了，要不要换"）—— 见 llm-gateway 的 pendingConsent
+  return { managed, prefer: pref || "auto", channels, last: lastAnswerOf(username), pending: pendingOf(username) };
+}
+
+/**
  * 平台替**广场作品**调一次模型（作品的 `need` 里有 "ai" 时，见 community.mjs 的 projAsk 桥）。
  *
  * 两条边界，改之前先读：
@@ -358,6 +389,28 @@ function hostPort(req) {
   const i = raw.lastIndexOf(":");
   if (i > 0 && /^\d+$/.test(raw.slice(i + 1))) return { host: raw.slice(0, i), port: raw.slice(i + 1) };
   return { host: raw, port: "" };
+}
+
+/**
+ * 给外面用的模型接口地址（`…/v1`）。
+ * ⚠️ 协议要认 `x-forwarded-proto`：线上大概率走 HTTPS，写死 http 会把示例地址弄错
+ *    （2026-10-23 加 API 钥匙页时一起改的；原来 /api/api-key 也写死 http）。
+ */
+function apiBaseURL(req) {
+  const hp = hostPort(req);
+  const host = hp.host || PUBLIC_IP || "127.0.0.1";
+  const proto = String(req.headers["x-forwarded-proto"] ?? "http").split(",")[0].trim() || "http";
+  return proto + "://" + host + (hp.port ? ":" + hp.port : "") + "/v1";
+}
+
+/** 「我的 API 钥匙」页面要的数据（不包含 hash / 明文；明文只在生成那一刻回一次）*/
+function apiKeyView(req, username) {
+  return {
+    baseURL: apiBaseURL(req),
+    key: getApiKey(ROOT, username),
+    usage: quotaView(ROOT, username),
+    admin: false,   // 调用方按 me.role 覆盖
+  };
 }
 
 /**
@@ -836,6 +889,24 @@ const community = createCommunity({
   askAi: askPlatformAi,          // 作品调平台 AI（need:["ai"]，走平台额度）
 });
 
+// 仓库 → 广场：仓库推上来后由这里出快照。作者固定是仓库 owner（组员推也记主人名下），
+// 作品默认公开 —— 点「发布到广场」就是明确要让人看，和仓库自己的可见性是两件事。
+setPlazaPublisher(async ({ repo, dir, projectId, by, note, title, desc, type }) => {
+  const owner = findUser(loadUsers(USERS_FILE), repo.owner) ?? { username: repo.owner, displayName: repo.owner };
+  return community.publishFromDir(owner, {
+    dir, projectId, title, fallbackTitle: repo.name, desc: desc ?? repo.desc,
+    type, note: (note || "Git 推送") + (by ? " · " + by : ""),
+  });
+});
+
+// ── 远程 MCP（社团电脑 / 别的 dsh 连平台工作区）──
+// 它自己管设备 token；这里只把"怎么找到这个人的工作区"这几件平台内部的事交过去。
+const mcp = createRemoteMcp({
+  root: ROOT, usersFile: USERS_FILE, findUser, loadUsers,
+  workspaceRootsOf, safeWorkspacePath, kindOfFile, MIME,
+  collectEntries, buildZip,
+});
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, "http://x");
   // 工作台 AI 手里的"平台钥匙"（Authorization: Bearer …）。惰性求值：静态文件那条路不必为它读盘。
@@ -958,6 +1029,10 @@ const server = http.createServer(async (req, res) => {
       return serveGitHttp(ROOT, req, res, { isAdmin: () => false });
     }
 
+    // ── 远程 MCP：/mcp 自带设备 token，不能走浏览器的登录门 ──
+    //    （设备码生成/轮询、签名下载、同步接口也在这一组，见 server/mcp-remote.mjs）
+    if (await mcp.handlePublic(req, res, url)) return;
+
     // ── 以下都要登录 ─────────────────────────────────────────
     // 登录态两种来源：浏览器 cookie，或工作台 AI 手里的"平台钥匙"（Bearer 令牌）
     // 「是不是管理员」统一由这里判：**平台钥匙永远不算管理员**（见 server/token-scope.mjs）
@@ -977,6 +1052,9 @@ const server = http.createServer(async (req, res) => {
         return json(res, 403, { error: "平台钥匙只能代表学生本人，不能做平台管理操作 —— 管理操作请在浏览器里用管理员账号登录" });
       }
     }
+
+    // ── 远程 MCP / 设备授权（登录之后那部分）：批准设备、查看/撤销已授权电脑 ──
+    if (await mcp.handlePrivate(req, res, url, me)) return;
 
     // ── 协作中心（Git 仓库）：列表 / 建仓 / 文件树 / 提交历史 / 文件内容 / 组员邀请 ──
     if (await handleGitApi(ROOT, req, res, url, me, {
@@ -1190,8 +1268,12 @@ const server = http.createServer(async (req, res) => {
         ? usAllUsers(ROOT).flatMap((u) => usRead(ROOT, u))
         : usRead(ROOT, me.username);
       const stat = usSummarize(rows, { topUsers: 50 });
+      // 搜索 / 抓取（2026-10-17）：网关按次计费写进同一份台账，这里单独给一块 ——
+      // 不进 token 那张饼（它们没有 token），但**花费已经并进 stat.total.cost**。
+      const web = usSummarizeWeb(rows);
       return json(res, 200, {
         me: me.username, admin, days,
+        web,
         // 学生拿到的 byUser 只有他自己那一行 —— 结构不变，前端好画；但看不到别人。
         ...stat,
         byUser: admin ? stat.byUser : stat.byUser.filter((x) => x.user === me.username),
@@ -1208,6 +1290,29 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, quotaView(ROOT, me.username));
     }
 
+    // ── 免费模式用哪一家：学生自己选（2026-10-23 他定的）──
+    // GET  → 能选的免费通道 + 自己选的那条 + 上一轮实际由谁回答
+    // POST → 改自己的选择（{id:"agnes"} 或 {id:"auto"}），下一次请求就生效（不用重开工作台）
+    //
+    // 边界（别放宽）：
+    //   · 只认**当前活着的免费通道**（有钥匙 + 没被关掉）；选一条不存在的 → 400，不静默吞掉；
+    //   · 只写自己的账号（me.username），接口不收"帮谁选"这种参数；
+    //   · 它只影响免费路线，稳定路线一个字不动（见 llm-gateway 的 freePreferenceOf）。
+    if (url.pathname === "/api/pool/free") {
+      if (req.method === "POST") {
+        let body = {}; try { body = JSON.parse((await readBody(req)) || "{}"); } catch {}
+        const id = String(body.id ?? "").trim();
+        const liveFree = liveChannels(loadPool(ROOT), ROOT).filter((c) => c.kind === "free");
+        if (id !== "auto" && !liveFree.some((c) => c.id === id)) {
+          return json(res, 400, { error: "这个免费模型现在不可用（没钥匙 / 被关掉 / 名字不对）", id });
+        }
+        setFreePreference(ROOT, me.username, id === "auto" ? "" : id);
+        console.log("[pool] " + me.username + " 把免费模式选成：" + (id === "auto" ? "自动" : id));
+        return json(res, 200, freePickView(me.username));
+      }
+      return json(res, 200, freePickView(me.username));
+    }
+
     // ── 学生自己写程序时要用的那把「平台钥匙」（2026-10-03 加）──
     // 为什么要有它：网关（9002）现在从 /v1/ 对外开放了，学生能用自己的 Python / 网页调平台模型
     // （走平台额度、进台账），**但得先拿到钥匙**。以前只有一条路：在工作台里让 AI 打印文件内容，
@@ -1222,17 +1327,54 @@ const server = http.createServer(async (req, res) => {
     if (url.pathname === "/api/api-key") {
       const inst = running.get(me.username);
       const key = inst ? platformKeyOf(me.username) : "";
-      const hp = hostPort(req);
-      const host = hp.host || PUBLIC_IP || "127.0.0.1";
       return json(res, 200, {
         key: key || null,
         running: Boolean(inst),
-        baseURL: "http://" + host + (hp.port ? ":" + hp.port : "") + "/v1",
+        baseURL: apiBaseURL(req),
         // 拿不到时要说清"为什么"和"怎么办"，别只回一个 null 让人猜
         why: !inst ? "工作台现在没开着。这把钥匙只在工作台运行期间有效（关台就作废），先打开工作台再回来拿。"
           : !key ? "工作台刚打开，钥匙还没写好 —— 等两秒刷新一次；还不行就把工作台关掉重开。"
             : null,
       });
+    }
+
+    // ── 长期 API 钥匙（2026-10-23 他要求）──
+    //   GET    → 我的钥匙元信息（不含明文）+ 接口地址 + 我的额度
+    //   POST   → 生成 / 轮换（**明文只回这一次**；旧钥匙立刻失效）
+    //   DELETE → 停用
+    // 页面：/api.html；工作台那把会失效的钥匙仍然走 /api/api-key（两者不是一回事）。
+    if (url.pathname === "/api/keys") {
+      if (req.method === "GET") {
+        return json(res, 200, { ...apiKeyView(req, me.username), admin: me.role === "admin" });
+      }
+      if (req.method === "POST") {
+        const made = createApiKey(ROOT, me.username);
+        console.log("[keys] " + me.username + " 生成/轮换了 API 钥匙（" + made.meta.prefix + "…）");
+        return json(res, 200, {
+          ...apiKeyView(req, me.username), admin: me.role === "admin", token: made.token,
+        });
+      }
+      if (req.method === "DELETE") {
+        const had = revokeApiKey(ROOT, me.username);
+        if (had) console.log("[keys] " + me.username + " 停用了 API 钥匙");
+        return json(res, 200, { ...apiKeyView(req, me.username), admin: me.role === "admin", revoked: had });
+      }
+      return json(res, 405, { error: "只支持 GET / POST / DELETE" });
+    }
+
+    // 管理员：所有人的钥匙（仍然只有元信息，看不到明文）+ 改"谁可以记平台账"
+    if (url.pathname === "/api/keys/all" && req.method === "GET") {
+      if (me.role !== "admin") return json(res, 403, { error: "只有管理员能看所有人的钥匙" });
+      return json(res, 200, { keys: listApiKeys(ROOT) });
+    }
+    if (url.pathname === "/api/keys/billto" && req.method === "POST") {
+      if (me.role !== "admin") return json(res, 403, { error: "只有管理员能改计费归属" });
+      let body = {}; try { body = JSON.parse((await readBody(req)) || "{}"); } catch {}
+      const target = String(body.user ?? me.username);
+      const meta = setApiKeyBillTo(ROOT, target, body.billTo === "platform" ? "platform" : "self");
+      if (!meta) return json(res, 404, { error: target + " 还没有生成 API 钥匙，先生成再改" });
+      console.log("[keys] " + me.username + " 把 " + target + " 的 API 钥匙计费改为：" + meta.billTo);
+      return json(res, 200, { ok: true, key: meta });
     }
 
     // ── 学生自带模型：钥匙长期只在**他自己的浏览器**里，平台只在"工作台开着的时候"搬运 ──
@@ -1935,7 +2077,21 @@ const server = http.createServer(async (req, res) => {
 // （实测报 "Cannot access 'ROOT' before initialization"，靠外面那层 try/catch 才没拖垮平台）。
 // 起不来只记日志：网关挂了，AI 用不了池子，但平台本身和已有工作台都照常。
 try {
-  startLlmGateway({ root: ROOT, port: LLM_PORT, auth: (req) => userFromToken(ROOT, req) });
+  startLlmGateway({
+    root: ROOT, port: LLM_PORT,
+    // 两种钥匙都认：工作台那把（platform.token，关台失效）+ 长期 API 钥匙（pk_…）
+    // via 决定"能不能要求平台买单"：长期钥匙默认只能记自己，见 llm-gateway 的 resolveBillTo。
+    auth: (req) => {
+      const u = userFromToken(ROOT, req);
+      if (u) return { user: u, via: "instance" };
+      // ⚠️ 这里要传**令牌字符串**，不是 req —— 2026-10-25 之前写成 userByApiKey(ROOT, req)，
+      // 于是 pk_ 长期钥匙在网关上永远 401（api.html 上说能用，实际只有工作台那把能用）。
+      const m = /^Bearer\s+(.+)$/i.exec(String(req.headers.authorization ?? ""));
+      const k = m ? userByApiKey(ROOT, m[1].trim()) : null;
+      if (k) return { user: k.user, via: "key", billTo: k.billTo };
+      return null;
+    },
+  });
 } catch (e) {
   console.log("[pool] 模型网关没起来（不影响平台）：" + String(e?.message ?? e));
 }
