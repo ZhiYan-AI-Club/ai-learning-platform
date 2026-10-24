@@ -29,8 +29,6 @@
     { href: "/usage.html", label: "用量", note: "钱花在哪" },
     // 2026-10-23：长期 API 钥匙 + 接口地址（页面里自己生成）。工作台那把会失效的钥匙不在这页。
     { href: "/api.html", label: "API 钥匙", note: "生成钥匙、拿接口地址" },
-    // 2026-10-25：远程 MCP —— 社团电脑用设备码登录，连平台工作区
-    { href: "/device.html", label: "接入设备", note: "给社团电脑授权 · 远程 MCP" },
     { href: "/my-feedback.html", label: "我的反馈", note: "我提过什么、管理员回了什么" },
     // 2026-10-05 改版：文档页从「大白话新手文档」重写成 **API 参考**（偏技术向）。
     // 为什么：旧的把「新手怎么用」和「接口参数/错误码」混在一页，两种读者互相拖累；
@@ -43,6 +41,8 @@
       { href: "/docs.html#chat", label: "对话接口", note: "POST /v1/chat/completions" },
       { href: "/docs.html#models", label: "模型与额度", note: "model 填什么、钱怎么算" },
       { href: "/docs.html#tools", label: "MCP 工具", note: "让工作台里的 AI 替你做事" },
+      // 2026-10-25：远程 MCP —— 社团电脑用设备码登录，连平台工作区
+      { href: "/device.html", label: "接入设备", note: "给社团电脑授权 · 远程 MCP" },
       { href: "/docs.html#errors", label: "错误码", note: "报错了对着查" },
     ] },
     { href: "/about.html", label: "关于", note: "这是什么、谁做的" },

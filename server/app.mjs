@@ -894,7 +894,7 @@ const community = createCommunity({
 setPlazaPublisher(async ({ repo, dir, projectId, by, note, title, desc, type }) => {
   const owner = findUser(loadUsers(USERS_FILE), repo.owner) ?? { username: repo.owner, displayName: repo.owner };
   return community.publishFromDir(owner, {
-    dir, projectId, title, fallbackTitle: repo.name, desc: desc ?? repo.desc,
+    dir, projectId, title, fallbackTitle: repo.name, desc, fallbackDesc: repo.desc,
     type, note: (note || "Git 推送") + (by ? " · " + by : ""),
   });
 });
