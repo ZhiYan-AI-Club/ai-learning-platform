@@ -1004,7 +1004,7 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
    * 绑定过的仓库带着 projectId 来 → 直接出**新版本**；没有 → 新建作品。
    * 归属人固定是仓库 owner（组员推也记在组长名下），`by` 记真实推送的人。
    */
-  function publishFromDir(me, { dir, title, fallbackTitle, desc, type, note, projectId, isPrivate = false } = {}) {
+  function publishFromDir(me, { dir, title, fallbackTitle, desc, fallbackDesc, type, note, projectId, isPrivate = false } = {}) {
     if (!me?.username) throw new Error("没有登录身份");
     if (!dir) throw new Error("没有要发布的目录");
     let p = projectId ? projectOf(projectId) : null;
@@ -1012,7 +1012,7 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
     if (!p) {
       const id = "p-" + (++db.seq).toString(36) + crypto.randomBytes(2).toString("hex");
       p = { id, author: me.username, authorName: me.displayName ?? me.username,
-        title: clampText(title, MAX_TITLE) || clampText(fallbackTitle, MAX_TITLE) || "未命名", desc: clampText(desc, MAX_DESC),
+        title: clampText(title, MAX_TITLE) || clampText(fallbackTitle, MAX_TITLE) || "未命名", desc: clampText(desc, MAX_DESC) || clampText(fallbackDesc, MAX_DESC),
         type: type ?? "run", cover: null, entry: "index.html",
         version: 0, history: [], publishedAt: Date.now(), updatedAt: Date.now(),
         views: 0, likes: [], hidden: false, private: isPrivate === true, kind: "static", files: 0, bytes: 0 };

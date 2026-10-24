@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>平台外接入 · 预览 · AI 学习平台</title>
+<link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/nav.css">
+<link rel="stylesheet" href="/base.css">
+<style>
+  .ok { color: var(--pui-ok); }
+  .warn { color: var(--pui-warn); }
+  .mono { font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; }
+  .steps { margin: 8px 0 0; padding-left: 20px; }
+  .steps li { margin: 4px 0; }
+</style>
+</head>
+<body>
+<div class="pui-page pui-page--read">
+  <div id="siteNav"></div>
+
+  <h1>平台外接入 · 预览</h1>
+  <p class="lede">这次把平台从「只能在平台里用」推到平台外：广场能收别的电脑推来的代码、社团电脑能用平台模型、远程 MCP 能读写工作区。下面是三件事各自到了哪一步、怎么试。</p>
+
+  <div class="sec-t">① 开发广场 · Git 推上来就是新版本</div>
+  <div class="pui-card">
+    <p style="margin:0 0 8px"><span class="pui-badge ok">已跑通</span> 在仓库页的「广场」页签点一次<b>发布到广场</b>，之后每次 <span class="mono">git push</span> 到绑定分支，广场上就自动多一个版本。</p>
+    <ul class="steps">
+      <li>社团电脑上用<b>账号 + API 钥匙</b>做 Git 密码（长期有效，关工作台也不失效）。</li>
+      <li>作品标题/说明/入口读仓库里的 <span class="mono">project.json</span>，没有就用仓库名。</li>
+      <li>上限沿用广场：单文件 20MB、整个作品 20MB / 2000 个文件；<b>点发布即公开</b>。</li>
+      <li>发布失败不会影响 push（代码先安全进仓），原因会显示在仓库页。</li>
+    </ul>
+    <p style="margin:10px 0 0"><a href="/code.html">去开发中心 →</a></p>
+  </div>
+
+  <div class="sec-t">② 网关 · 社团电脑的 dsh 直接用平台模型</div>
+  <div class="pui-card">
+    <p style="margin:0 0 8px"><span class="pui-badge ok">已跑通</span> dsh 的 provider 指向 <span class="mono">https://平台域名/v1</span>，钥匙填 <span class="mono">pk_…</span>。账记在<b>钥匙主人</b>的每日额度上，免费通道不占额度。</p>
+    <ul class="steps">
+      <li>顺手修掉一个真 bug：以前网关把 <span class="mono">pk_</span> 长期钥匙当成了「请求对象」，外部调用一直 401 —— 页面写着能用，实际只有工作台那把能用。</li>
+      <li>实测：非流式 200（走免费通道，<span class="mono">x-pool-billed-to</span> 是本人）、流式 SSE 正常。</li>
+      <li>「API 钥匙」页现在直接给出可复制的 <span class="mono">settings.yaml</span> + <span class="mono">.credentials.yaml</span>。</li>
+    </ul>
+    <p style="margin:10px 0 0"><a href="/api.html">去 API 钥匙页 →</a></p>
+  </div>
+
+  <div class="sec-t">③ 远程 MCP · 登录授权后读写工作区</div>
+  <div class="pui-card">
+    <p style="margin:0 0 8px"><span class="pui-badge ok">已跑通</span> 设备码登录：电脑上跑一条命令 → 浏览器确认 → 拿到 <span class="mono">mcp_…</span> 设备钥匙，dsh 用 <span class="mono">streamable-http</span> 连 <span class="mono">/mcp</span>。</p>
+    <ul class="steps">
+      <li>工具：<span class="mono">whoami / workspace_list / workspace_read / workspace_download / workspace_upload / workspace_manifest</span>。</li>
+      <li>大文件不塞进对话：<span class="mono">workspace_download</span> 给 10 分钟签名链接，本机 curl 下载。</li>
+      <li>批量同步用命令行：<span class="mono">node platform.mjs pull / push / status</span>；<b>不自动删、冲突不覆盖</b>，确认后才 <span class="mono">--force</span>。</li>
+      <li>每台电脑一把钥匙，可在「接入设备」页单独撤销。</li>
+    </ul>
+    <p style="margin:10px 0 0"><a href="/device.html">去接入设备 →</a></p>
+  </div>
+
+  <div class="sec-t">验证记录</div>
+  <div class="pui-card">
+    <ul class="steps">
+      <li>广场：用 <span class="mono">pk_</span> 钥匙 clone 空仓 → push 第一版 → 绑定 → 再 push → 广场版本 v1→v2，快照内容逐字节核对。</li>
+      <li>MCP：官方 <span class="mono">@modelcontextprotocol/sdk</span> 客户端直连 <span class="mono">/mcp</span>，initialize / tools/list / tools/call 全过；签名 zip 下载成功。</li>
+      <li>同步：pull 1 个文件 → 本地改 + 新增 → push 2 个 → 平台先改同一文件后再 push，正确报冲突，<span class="mono">--force</span> 才覆盖。</li>
+      <li>门禁：<span class="mono">bash .runtime/preflight.sh</span> 全绿。</li>
+    </ul>
+  </div>
+
+  <p class="lede" style="margin-top:18px">这是<b>本地预览</b>，还没上线。三块都可以在开发中心 / 接入设备 / API 钥匙页直接点。</p>
+</div>
+<script src="/nav.js"></script>
+</body>
+</html>
