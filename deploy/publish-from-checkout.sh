@@ -140,6 +140,14 @@ say "改动 $NCH 个文件，删除 $NDEL 个（基准：${FROM:-无}）"
 if [ -n "$CHANGED" ]; then printf '%s\n' "$CHANGED" | sed 's/^/     /' | head -20; [ "$NCH" -gt 20 ] && echo "     …还有 $((NCH-20)) 个"; fi
 if [ -n "$DELETED" ]; then printf '%s\n' "$DELETED" | sed 's/^/     删 /' | head -10; fi
 
+# 只动了 web/ 就不用重启：nginx 直出，刷新即生效（和 deploy.sh --static 同一条路）。
+# 这样在学校改文案/样式不会把全班的工作台打断。
+NONWEB=$(printf '%s\n%s\n' "$CHANGED" "$DELETED" | sed '/^$/d' | grep -v '^web/' || true)
+if [ "$RESTART" = 1 ] && [ -z "$NONWEB" ] && [ $((NCH + NDEL)) -gt 0 ]; then
+  RESTART=0
+  say "只改了前端 —— 不重启，刷新即生效"
+fi
+
 if [ "$NCH" = 0 ] && [ "$NDEL" = 0 ]; then
   mkdir -p "$STATE"
   echo "$(git rev-parse HEAD)" > "$STATE/last-commit"
