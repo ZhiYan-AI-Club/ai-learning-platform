@@ -1,4 +1,11 @@
-.runtime/
+# 运行时目录：绝大多数是一次性探测脚本和产物，不进仓库。
+# 但**发布链要用**的四个必须跟着仓库走 —— 否则从远端 clone 下来，
+# deploy.sh --static 第一步就找不到 check-html-js.mjs（2026-10-25 定）。
+.runtime/*
+!.runtime/check-html-js.mjs
+!.runtime/check-generated-html.mjs
+!.runtime/test-subdomain.mjs
+!.runtime/render-routes-once.mjs
 
 # 会话数据：含完整对话内容（个人信息、社团规划、备案讨论），绝不进仓库
 data/
