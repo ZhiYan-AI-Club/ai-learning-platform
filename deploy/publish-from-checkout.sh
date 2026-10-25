@@ -124,7 +124,8 @@ fi
 FROM=${FROM:-$(cat "$STATE/last-commit" 2>/dev/null || true)}
 if [ -n "$FROM" ]; then
   git cat-file -e "${FROM}^{commit}" 2>/dev/null || die "找不到上次发布的提交：$FROM"
-  CHANGED=$(git diff --name-only "$FROM" HEAD -- $ROOTS || true)
+  FROM=$(git rev-parse "$FROM")   # 记全 sha，别把 HEAD~1 这种相对写法写进状态文件
+  CHANGED=$(git diff --name-only --diff-filter=AM "$FROM" HEAD -- $ROOTS || true)
   DELETED=$(git diff --name-only --diff-filter=D "$FROM" HEAD -- $ROOTS || true)
 else
   CHANGED=$(git ls-files -- $ROOTS)
