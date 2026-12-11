@@ -51,7 +51,7 @@
       'curl ' + (d.baseURL || "https://…/v1") + '/chat/completions \\\n' +
       '  -H "Authorization: Bearer ' + key + '" \\\n' +
       '  -H "Content-Type: application/json" \\\n' +
-      '  -d \'{"model":"pool","messages":[{"role":"user","content":"你好"}]}\'';
+      '  -d \'{"model":"api-light","messages":[{"role":"user","content":"你好"}]}\'';
     renderDsh(d.baseURL || "https://…/v1", key);
   }
 
@@ -75,8 +75,8 @@
       '      api: openai-completions\n' +
       '      baseURL: ' + base + '\n' +
       '      models:\n' +
-      model('pool', '免费模式（只用免费通道 · 不会用付费模型）') +
-      model('pool-paid', '稳定模式（DeepSeek V4.1 · 每天有额度）') +
+      model('pool', '免费模式 · Agnes 3.0 Flash（魔搭兜底）') +
+      model('pool-paid', '稳定模式 · DeepSeek V4.1 Flash（每天有额度）') +
       'agent-default-model:\n' +
       '  provider: platform\n' +
       '  model: pool';

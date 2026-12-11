@@ -59,3 +59,15 @@
 @media(max-width:720px){#app .support{padding-top:var(--pui-sp-3)}}
 #app [hidden]{display:none!important}
 #app .help a,#app .home-project-actions a,#app #looseLine a{color:var(--pui-accent)}
+
+/* 项目是主内容，工作台操作集中在项目上方，辅助信息不再撑高侧栏。 */
+.home-layout-v2 .welcome{padding-block:var(--pui-sp-5);margin-bottom:var(--pui-sp-3)}
+.home-layout-v2 .welcome h1{font-size:var(--pui-fs-title)}
+.home-layout-v2 .workspace-actions,.home-layout-v2 .workspace-state{display:flex;align-items:center;justify-content:space-between;gap:var(--pui-sp-4);flex-wrap:wrap}
+.home-layout-v2 .workspace-actions{padding-bottom:var(--pui-sp-5);margin-bottom:var(--pui-sp-5);border-bottom:1px solid var(--pui-line)}
+.home-layout-v2 .home-tools,.home-layout-v2 .hero-status{margin:0}
+.home-layout-v2 .workspace-layout{display:block}
+body.pui-refresh:has(#siteNav) #app.home-layout-v2 .home-summary{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:calc(var(--pui-sp-5) * 2);padding-top:var(--pui-sp-5);margin-top:var(--pui-sp-5);border-top:1px solid var(--pui-line)}
+.home-layout-v2 .usage,.home-layout-v2 .help{padding:0;border:0}
+.home-layout-v2 .home-quote{margin-top:var(--pui-sp-5);font-size:var(--pui-fs-caption)}
+@media(max-width:720px){.home-layout-v2 .welcome{gap:var(--pui-sp-4)}.home-layout-v2 .welcome>#openWs{width:100%}.home-layout-v2 .workspace-actions{gap:var(--pui-sp-3)}body.pui-refresh:has(#siteNav) #app.home-layout-v2 .home-summary{grid-template-columns:1fr;gap:var(--pui-sp-5)}}

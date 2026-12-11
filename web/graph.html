@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
 <!--
-  知识星图 · 演示页（预览用，未接后端）
+  知识星图 · 演示页（已上线；内容为占位）
   验证三件事：整张网能拖能缩 / 点节点滑出内容卡 / 下一步按前置算出来。
   数据写死在 preview-graph.js 里，字段与将来 /api/graph 一致。
 -->
@@ -12,7 +12,7 @@
 <link rel="stylesheet" href="theme.css">
 <link rel="stylesheet" href="nav.css">
 <link rel="stylesheet" href="base.css">
-<link rel="stylesheet" href="preview-graph.css">
+<link rel="stylesheet" href="graph.css">
 </head>
 <body class="pui-grad-ambient">
 <div class="pui-page pui-page--full g-page" data-view="map">
@@ -20,8 +20,10 @@
 
   <div class="g-top">
     <div class="g-title">
+      <span class="g-tag">演示版 · 内容为占位</span>
       <h1>AI 星图</h1>
-      <p class="lede">从「什么是 AI」出发，一个节点一个节点往外长。点一个节点，看它要讲什么、要练什么。</p>
+      <p class="lede">从「什么是 AI」出发，一个节点一个节点往外长。点一个节点，看它要讲什么、要练什么。<br>
+        现在这 16 个节点、每节的课、小测和任务<b>都还是示意</b>，不是真课程。</p>
     </div>
     <div class="g-stats">
       <span>练过 <b id="cDone">0</b> · 学过 <b id="cTouched">0</b> / <b id="cAll">0</b></span>
@@ -62,12 +64,12 @@
 
   <div class="sec-t">下一步建议</div>
   <div class="g-next" id="next"></div>
-  <p class="g-note">演示数据：16 个节点、6 个领域，节点里的课、小测、任务都是占位示例。真数据将来从 <code>/api/graph</code> 读，字段与这里一致。按顺序看课去 <a href="/course.html">课程中心</a>。</p>
+  <p class="g-note">这是<b>占位页</b>：16 个节点、6 个领域，节点里的课、小测、任务全是示例，点了「开始学 / 去任务中心」会到还在开发的页面。真数据将来从 <code>/api/graph</code> 读，字段与这里一致。按顺序看课去 <a href="/course.html">课程中心</a>。</p>
 </div>
 
 <div class="g-scrim" id="scrim"></div>
 <aside class="g-panel" id="panel" aria-label="节点详情"></aside>
 
-<script src="preview-graph.js"></script>
+<script src="graph.js"></script>
 </body>
 </html>

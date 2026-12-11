@@ -81,6 +81,22 @@
   @media (max-width:640px){
     h1{font-size:19px} .wrap{padding:14px 13px 70px} .grid{grid-template-columns:1fr} .frame{height:50vh}
   }
+  /* ── 大型项目（2026-11-29）：体积大、不进快照的作品，单独一栏 ── */
+  .sec-h{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;margin:26px 0 0}
+  .sec-h h2{font-size:16px;font-weight:600;margin:0}
+  .grid a.p{color:inherit;text-decoration:none}
+  /* 大作品就一两件，卡片给大一点：默认的 280px 一列会让封面缩成一条 */
+  #bigGrid{grid-template-columns:repeat(auto-fill,minmax(400px,1fr));gap:16px}
+  #bigGrid .badge-row{flex-wrap:wrap;row-gap:6px}
+  #bigGrid .cap{white-space:nowrap}
+  .tag.big{border-color:var(--pui-purple);color:var(--pui-purple)}
+  .p.big .go{color:var(--pui-accent);font-weight:600}
+  @media(max-width:640px){#bigGrid{grid-template-columns:1fr}}
+
+  .plaza-filters .filter-group{display:flex;align-items:center;gap:var(--pui-sp-2);min-width:0}
+  .plaza-filters .filter-group>.cap{white-space:nowrap}
+  .plaza-filters #count{margin-left:auto}
+  @media(max-width:640px){.plaza-filters{align-items:flex-start}.plaza-filters .filter-group{flex-wrap:wrap}.plaza-filters #count{margin-left:0}}
 </style>
 <link rel="stylesheet" href="/nav.css">
 </head>
@@ -95,23 +111,35 @@
     <button class="btn" id="pubBtn">发布我的项目</button>
   </header>
 
-  <p class="note" style="margin:14px 0 0">同学做过的项目都在这里 —— <b>能用的</b>打开就能操作，<b>能读的</b>点开就能读，<b>能看的</b>打开就能看。觉得好可以点个赞、留句话。</p>
-  <p class="cap" id="storLine" style="margin:10px 0 0"></p>
+  <p class="cap" id="storLine" style="margin:14px 0 0"></p>
 
-  <div class="row" style="margin-top:14px">
-    <span class="cap">看哪类</span>
+  <!-- 大型项目：不走广场快照（单项目 ≤20MB 那道坎），直接挂服务器上跑。
+       列表来自 /g/index.json —— 由 tools/gen-large-index.mjs 按 web/g/<slug>/meta.json 生成。 -->
+  <section id="large" style="display:none">
+    <div class="sec-h">
+      <h2>大型项目</h2>
+    </div>
+    <div class="grid" id="bigGrid"></div>
+  </section>
+
+  <div class="sec-h" id="smallHead" style="display:none">
+    <h2>同学的作品</h2>
+  </div>
+
+  <div class="row plaza-filters" style="margin-top:14px">
+    <div class="filter-group"><span class="cap">看哪类</span>
     <span class="seg" id="typeSeg">
       <button data-type="all" aria-current="true">全部</button>
       <button data-type="run">能用的</button>
       <button data-type="read">能读的</button>
       <button data-type="view">能看的</button>
     </span>
-    <span class="cap">排序</span>
+    </div><div class="filter-group"><span class="cap">排序</span>
     <span class="seg" id="sortSeg">
       <button data-sort="new" aria-current="true">最新</button>
       <button data-sort="hot">最热</button>
     </span>
-    <span class="cap" id="count"></span>
+    </div><span class="cap" id="count"></span>
   </div>
 
   <div class="row" id="tagRow" style="margin-top:8px;display:none">
@@ -120,17 +148,6 @@
   </div>
 
   <div class="grid" id="grid"><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
-
-  <details>
-    <summary>广场是怎么运作的（点开看）</summary>
-    <ul>
-      <li><b>发布 = 复制一份</b>：把你在工作台里做好的项目复制一份到广场，别人打开看的是这一份快照。</li>
-      <li><b>更新由你决定</b>：之后你在工作台里改了东西，广场<b>不会自己变</b>；要点项目里的「更新到广场」才会推一个新版本。</li>
-      <li><b>旧版本留着</b>：每次更新都留一版，随时能回滚；点赞、留言、存档<b>一样都不丢</b>。</li>
-      <li><b>能用的项目是"关起来"跑的</b>：跑在沙箱里，读不到平台的登录状态，也调不了平台接口。</li>
-      <li><b>能读的笔记</b>：平台自己排版（marked 解析 → DOMPurify 消毒），笔记里塞脚本也只会被当成文字。</li>
-    </ul>
-  </details>
 </div>
 
 <!-- 项目详情 -->
@@ -241,7 +258,35 @@ async function api(path, opts) {
 }
 const post = (p, body) => api(p, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body || {}) });
 
-let ME = null, ADMIN = false, PROJECTS = [], sort = "new", filter = "all", tag = "", cur = null, sources = [];
+let ME = null, ADMIN = false, PROJECTS = [], BIG = [], sort = "new", filter = "all", tag = "", cur = null, sources = [];
+
+// ── 大型项目 ──────────────────────────────────────────────────────────
+// 它们**不是**广场里的作品：广场发布 = 复制一份快照（单项目 ≤20MB，发布还走 JSON 请求），
+// 几十上百 MB 的 3D / 引擎导出过不去。这类直接躺在服务器 web/g/ 下由 nginx 直出，
+// 广场这边只负责把它们列出来（目录文件 /g/index.json 由 tools/gen-large-index.mjs 生成）。
+async function loadBig() {
+  let j;
+  try { j = await api("/g/index.json"); } catch { return; }   // 一个都没有：静默不显示这一栏
+  BIG = (j.projects || []).filter((p) => p && p.url);
+  if (!BIG.length) return;
+  $("#large").style.display = "";
+  $("#smallHead").style.display = "";
+  $("#bigGrid").innerHTML = BIG.map((p) =>
+    '<a class="p big" href="' + esc(p.url) + '" target="_blank" rel="noopener">' +
+      (p.cover ? '<img class="cv" src="' + esc(p.cover) + '" alt="">' : '<div class="cv"></div>') +
+      '<div class="bd">' +
+        '<div class="badge-row"><span class="tag big">大型</span>' +
+          (p.tags || []).map((t) => '<span class="tag tg">' + esc(t) + "</span>").join("") +
+          '<span class="cap">' + size(p.bytes) + (p.files ? " · " + p.files + " 个文件" : "") + "</span></div>" +
+        '<div class="t">' + esc(p.title) + "</div>" +
+        '<div class="d">' + esc(p.desc || "") + "</div>" +
+        '<div class="m"><span class="go">开始玩 →</span></div>' +
+      "</div></a>").join("");
+  // 从导航点「大型项目」进来（/community.html#large）时滚到这一栏
+  if (location.hash === "#large") {
+    setTimeout(() => $("#large").scrollIntoView({ block: "start", behavior: "smooth" }), 60);
+  }
+}
 
 // ── 列表 ──────────────────────────────────────────────────────────────
 function render() {
@@ -538,12 +583,12 @@ async function loadStorage() {
     const pct = q ? Math.min(100, Math.round(used / q * 100)) : 0;
     const pend = (j.pending || []).length;
     $("#storLine").innerHTML =
-      "静态项目上限 " + size(j.staticLimit) + "（自动）· 我的存储 <b>" + size(used) + "</b> / " + size(q) +
-      "（用掉 " + pct + "% · 快照 " + size(j.used.snapshot) + " · 存档 " + size(j.used.saves) +
-      " · 项目存储 " + size(j.used.storage) + " · 上传 " + size(j.used.uploads || 0) + "） · 运行内存 " +
-      (j.memoryMB ? j.memoryMB + "MB" : "无（静态项目不需要）") +
+      "存储 <b>" + size(used) + "</b> / " + size(q) + " · 用掉 " + pct + "%" +
+      (j.memoryMB ? " · 运行内存 " + j.memoryMB + "MB" : "") +
       (pend ? ' · <span style="color:var(--pui-warn,#c80)">申请审核中</span>'
             : ' <button class="btn ghost sm" id="storAsk">申请动态资源</button>');
+    $("#storLine").title = "单项目上限 " + size(j.staticLimit) + " · 快照 " + size(j.used.snapshot) +
+      " · 存档 " + size(j.used.saves) + " · 项目存储 " + size(j.used.storage) + " · 上传 " + size(j.used.uploads || 0);
     const ask = $("#storAsk");
     if (ask) ask.onclick = askStorage;
   } catch { $("#storLine").textContent = ""; }
@@ -569,6 +614,7 @@ async function askStorage() {
     ME = j.user; ADMIN = j.user.role === "admin";
     $("#who").textContent = "我是 " + (ME.displayName || ME.username) + (ADMIN ? "（管理员）" : "");
     await load();
+    loadBig();
     loadStorage();
     // 从工作台「我的项目」点「发布到项目广场」跳过来：直接摊开发布面板并选中那个项目
     const qs = new URLSearchParams(location.search);

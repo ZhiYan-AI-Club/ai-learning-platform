@@ -121,7 +121,7 @@ await 工作区.写("图.png", blob);                // 也可以写 Blob / Arra
       <span class="ws-write-txt"><b>允许它新建文件</b><small>只新建、不覆盖；最多 20 个 / 8MB；随时可撤销</small></span>
     </label>
     <div class="ws-foot">
-      <span class="ws-note">关掉作品后自动失效</span>
+      <span class="ws-note">一直有效，点「收回」可随时取消</span>
       <button class="ws-btn" id="wsCancel" type="button">取消</button>
     </div>
   </div>
@@ -151,7 +151,7 @@ await 工作区.写("图.png", blob);                // 也可以写 Blob / Arra
   function paint() {
     if (!folder) { bar.classList.remove("show"); card.style.display = "none"; return; }
     text.textContent = "这个作品" + (canWrite ? "能读写" : "能读") + "「" + folder + "」";
-    sub.textContent = canWrite && files.length ? "已写入 " + files.length + " 个文件" : "关掉作品后自动失效";
+    sub.textContent = canWrite && files.length ? "已写入 " + files.length + " 个文件" : "一直有效，点「收回」可随时取消";
     undo.style.display = canWrite && files.length ? "" : "none";
     bar.classList.add("show");
     card.style.display = canWrite && files.length ? "" : "none";

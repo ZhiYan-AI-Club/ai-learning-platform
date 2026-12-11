@@ -4,78 +4,52 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>用量 · 钱花在哪</title>
-<style>
-  /* 颜色不在这里定义：见设计系统 web/theme.css */
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--pui-bg);color:var(--pui-ink);line-height:1.7;
-    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
-  a{color:var(--pui-accent)}
-  .shell{max-width: var(--pui-w-wide);margin:0 auto;padding:0 20px 80px}
-  header{display:flex;align-items:center;gap:14px;padding:18px 0;border-bottom:1px solid var(--pui-line);margin-bottom:22px}
-  .brand{font-size:13.5px;letter-spacing:.1em;color:var(--pui-ink-3)}
-  .brand b{color:var(--pui-ink);font-weight:500}
-  header .sp{flex:1}
-  .lnk{font-size:13.5px;color:var(--pui-ink-3);text-decoration:none;background:none;border:0;cursor:pointer;font-family:inherit}
-  .lnk:hover{color:var(--pui-ink)}
-  h1{font-size:24px;font-weight:300;margin:0 0 6px}
-  h1 b{font-weight:600}
-  .lede{color:var(--pui-ink-3);font-size:13.5px;margin:0 0 4px}
-  .sec-t{font-size:12px;letter-spacing:.16em;color:var(--pui-caption);text-transform:uppercase;margin:32px 0 12px}
-  .card{background:var(--pui-card);border:1px solid var(--pui-line);border-radius:14px;padding:16px 18px}
-  .stats{display:flex;gap:26px;flex-wrap:wrap}
-  .num .k{font-size:12px;color:var(--pui-caption);display:block}
-  .num .v{font-size:20px;font-weight:600}
-  .split{display:flex;flex-direction:column;gap:10px;margin-top:6px}
-  .split .r{display:flex;align-items:center;gap:10px;font-size:13px}
-  .split .nm{width:104px;color:var(--pui-ink-2);flex:0 0 auto}
-  .split .bar{flex:1;height:14px;border-radius:99px;background:var(--pui-bg-raised);overflow:hidden}
-  .split .bar i{display:block;height:100%}
-  .split .pct{width:52px;text-align:right;font-variant-numeric:tabular-nums;flex:0 0 auto}
-  .split .tok{color:var(--pui-caption);font-size:12px;width:104px;text-align:right;flex:0 0 auto}
-  .c-hit{background:var(--pui-ok)}
-  .c-miss{background:var(--pui-warn)}
-  .c-out{background:var(--pui-accent)}
-  table{width:100%;border-collapse:collapse;border:1px solid var(--pui-line);border-radius:12px;overflow:hidden}
-  th,td{text-align:left;padding:8px 11px;border-bottom:1px solid var(--pui-line);font-size:12.5px}
-  th{background:var(--pui-card);color:var(--pui-caption);font-weight:500;font-size:11.5px}
-  tr:last-child td{border-bottom:0}
-  td.n{text-align:right;font-variant-numeric:tabular-nums}
-  .empty{color:var(--pui-caption);padding:22px 4px}
-  .tip{background:var(--pui-card);border:1px solid var(--pui-line);border-radius:12px;padding:12px 14px;font-size:13px;color:var(--pui-ink-2);margin-top:14px}
-  .tip b{color:var(--pui-ink)}
-  @media (max-width:700px){ .shell{padding:0 12px 60px} .split .tok{display:none} table{display:block;overflow-x:auto;white-space:nowrap} }
-</style>
+<link rel="stylesheet" href="/usage.css">
 <link rel="stylesheet" href="/theme.css">
 <link rel="stylesheet" href="/nav.css">
+<link rel="stylesheet" href="/base.css">
 </head>
-<body>
-<div class="shell">
+<body class="pui-refresh">
+<div class="shell pui-page pui-page--wide">
   <div id="siteNav"></div>
 
-  <h1>钱<b>花在哪</b>了</h1>
-  <p style="margin:-4px 0 6px"><button class="pui-btn" id="refresh" type="button">刷新</button></p>
-  <p class="lede">同一个金额，花在完全不同的地方 —— 这张表告诉你该从哪里省。</p>
-  <p class="lede" id="scope"></p>
+  <header class="pui-page-heading usage-heading"><div><h1>钱<b>花在哪</b>了</h1><p class="lede">先看总览，再看花费构成与使用明细。</p><p class="lede" id="scope"></p></div><button class="pui-btn" id="refresh" type="button">刷新</button></header>
 
-  <div class="sec-t">总量</div>
-  <div class="card stats" id="total"></div>
+  <section aria-labelledby="overview-title"><h2 class="usage-section-title" id="overview-title">用量总览</h2><div class="pui-card card stats" id="total"></div></section>
 
-  <div class="sec-t">花在哪（按钱算）</div>
-  <div class="card" id="split"></div>
-  <div class="tip" id="hint"></div>
+  <section class="usage-models" aria-labelledby="models-title">
+    <h2 class="usage-section-title" id="models-title">按模型看</h2>
+    <div class="pui-card card" id="models"></div>
+  </section>
 
-  <div class="sec-t">联网搜索 · 抓取</div>
-  <div class="card" id="web"></div>
+  <div class="usage-breakdown">
+    <section aria-labelledby="cost-title"><h2 class="usage-section-title" id="cost-title">花费构成</h2><div class="pui-card card" id="split"></div><div class="tip" id="hint"></div></section>
+    <section aria-labelledby="web-title"><h2 class="usage-section-title" id="web-title">联网搜索与抓取</h2><div class="pui-card card" id="web"></div></section>
+  </div>
 
-  <div class="sec-t">每天</div>
-  <div id="days"></div>
+  <section class="usage-daily" aria-labelledby="daily-title">
+    <h2 class="usage-section-title" id="daily-title">每天用了多少</h2>
+    <div class="pui-card card" id="trend"></div>
+    <div id="days"></div>
+  </section>
 
-  <div class="sec-t">按线路</div>
-  <div id="channels"></div>
+  <details class="usage-detail"><summary>按线路查看明细</summary><div id="channels"></div></details>
 
   <div id="adminSec" style="display:none">
-    <div class="sec-t">按人（只有管理员看得到）</div>
-    <div id="users"></div>
+    <div class="sec-t">谁在用 · 每人 × 每个模型（只有管理员看得到）</div>
+    <div class="pui-card card" id="matrixCard">
+      <div class="matrix-head">
+        <div class="seg" id="matrixMetric" role="group" aria-label="切换度量">
+          <button type="button" data-m="requests" class="on" aria-pressed="true">请求数</button>
+          <button type="button" data-m="cost" aria-pressed="false">花费</button>
+          <button type="button" data-m="tokens" aria-pressed="false">token</button>
+        </div>
+        <span class="cap" id="matrixCap"></span>
+      </div>
+      <p class="matrix-help" id="matrixHelp">颜色越深，用量越高 · 点账号行查看明细<span class="scroll-hint"> · 左右滑动查看模型 →</span></p>
+      <div id="matrix" tabindex="0" role="region" aria-label="每人每模型用量" aria-describedby="matrixHelp"></div>
+      <div id="matrixDetail" class="matrix-detail"></div>
+    </div>
     <p class="lede">平台一贯不打分、不排名 —— 这段只在管理员登录时显示。</p>
   </div>
 </div>

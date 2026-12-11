@@ -14,8 +14,8 @@
  *   · 同步不自动删、冲突不覆盖（和 platform.mjs 同一套口径）。
  *
  * 用法：
- *   qiao login --url http://平台地址
- *   qiao git repos | clone <id> [目录] | push
+ *   qiao login                 # 不给地址就用默认线上域名
+ *   qiao git create <名字> | repos | clone <id> [目录] | push
  *   qiao sync pull|push|status [目录] [--ws 工作区id] [--force]
  *   qiao dsh config
  *   qiao doctor / status / logout
@@ -36,9 +36,20 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const fail = (msg) => { console.error("✗ " + msg); process.exit(1); };
 const sha = (buf) => crypto.createHash("sha256").update(buf).digest("hex");
 const baseOf = (c) => String(c.base || "").replace(/\/+$/, "");
+// 正式地址。登录时可以不给 --url，就默认用这个（换域名时改这一行，或用 --url 覆盖）。
+const DEFAULT_BASE = process.env.QIAO_URL || "http://43.128.43.12.sslip.io";
 
-// ── 凭据（带一次旧版迁移：~/.platform/credentials.json）──────────────────
+// ── 凭据（CI 用环境变量；本机用 ~/.config/qiao；带一次旧版迁移）────────────
 function loadCred() {
+  // CI：不落盘、不交互。token 建议存 CI secret（一次性在设备页授权得到 mcp_ 开头的那把）。
+  if (process.env.QIAO_TOKEN) {
+    return {
+      base: process.env.QIAO_BASE || DEFAULT_BASE,
+      token: String(process.env.QIAO_TOKEN).trim(),
+      user: process.env.QIAO_USER || "ci",
+      name: "CI",
+    };
+  }
   try { return JSON.parse(fs.readFileSync(CRED, "utf8")); } catch {}
   try {
     const old = JSON.parse(fs.readFileSync(LEGACY, "utf8"));
@@ -57,13 +68,13 @@ function saveCred(c) {
 }
 function needCred() {
   const c = loadCred();
-  if (!c?.token) fail("还没登录：先跑 qiao login --url <平台地址>");
+  if (!c?.token) fail("还没登录：先跑 qiao login");
   return c;
 }
 
-async function api(cred, p, { method = "GET", body } = {}) {
+async function api(cred, p, { method, body } = {}) {
   const r = await fetch(baseOf(cred) + p, {
-    method,
+    method: method || (body ? "POST" : "GET"),
     headers: { authorization: "Bearer " + cred.token, ...(body ? { "content-type": "application/json" } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
@@ -76,8 +87,7 @@ async function api(cred, p, { method = "GET", body } = {}) {
 
 // ── 登录 ──────────────────────────────────────────────────────────────
 async function cmdLogin(opts) {
-  let base = String(opts.url || "").replace(/\/+$/, "");
-  if (!base) fail("用法：qiao login --url http://平台地址");
+  let base = String(opts.url || DEFAULT_BASE).replace(/\/+$/, "");
   if (!/^https?:\/\//.test(base)) base = "http://" + base;
   const name = String(opts.name || os.hostname() || "我的电脑").slice(0, 40);
   const r = await api({ base }, "/api/mcp/device/code", { body: { name } });
@@ -90,8 +100,14 @@ async function cmdLogin(opts) {
   const wait = Math.max(2, r.interval || 2) * 1000;
   while (Date.now() < deadline) {
     await sleep(wait);
-    const t = await api({ base }, "/api/mcp/device/token", { body: { device_code: r.device_code } });
-    if (t.access_token) {
+    // 轮询不能用 api()：没授权时它回 400 authorization_pending，那是正常状态，不是错误。
+    const res = await fetch(base + "/api/mcp/device/token", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ device_code: r.device_code }),
+    });
+    const t = await res.json().catch(() => ({}));
+    if (res.ok && t.access_token) {
       saveCred({ base, token: t.access_token, user: t.user, name: t.name || name });
       console.log("已登录：" + t.user + " @ " + base);
       console.log("\n接下来：\n  qiao git repos\n  qiao sync pull .\n  qiao dsh config");
@@ -100,9 +116,52 @@ async function cmdLogin(opts) {
     const e = t.error;
     if (e === "authorization_pending" || e === "slow_down") continue;
     if (e === "expired_token") break;
-    if (e) fail("登录失败：" + e);
+    fail("登录失败：" + (e || res.status));
   }
   fail("超时或被拒绝。重跑 qiao login。");
+}
+
+// ── 一键接入：登录 + 生成 dsh 补丁（+ 人设）────────────────────────────
+async function cmdSetup(opts) {
+  let c = loadCred();
+  if (!c?.token) {
+    console.log("先登录（浏览器里点一次确认）…\n");
+    await cmdLogin(opts);
+    c = loadCred();
+    if (!c?.token) fail("登录没完成，重跑 qiao setup");
+  }
+  const base = baseOf(c);
+  fs.mkdirSync(HOME, { recursive: true, mode: 0o700 });
+  const patchFile = path.join(HOME, "dsh-mcp.patch.yml");
+  const yaml = "- insert:\n" +
+    "    - id: mcp-platform-remote\n" +
+    "      name: '@deepseek-ai/dsh-mcp-client'\n" +
+    "      config:\n" +
+    "        serverName: platform\n" +
+    "        transport: streamable-http\n" +
+    "        url: " + base + "/mcp\n" +
+    "        headers:\n" +
+    "          Authorization: 'Bearer " + c.token + "'\n";
+  fs.writeFileSync(patchFile, yaml, { mode: 0o600 });
+  console.log("① dsh 补丁：" + patchFile);
+  console.log("   启动时加：dsh --patch " + patchFile);
+
+  if (opts.persona) {
+    try {
+      const r = await fetch(base + "/cli/persona.md");
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const text = (await r.text()).replaceAll("{{BASE}}", base);
+      const p = path.resolve("AGENTS.md");
+      fs.writeFileSync(p, text);
+      console.log("② 人设已写入：" + p);
+    } catch (e) {
+      console.log("② 人设没拉下来（" + e.message + "），稍后跑 qiao persona --out AGENTS.md");
+    }
+  } else {
+    console.log("② 人设：qiao persona --out AGENTS.md（dsh）/ qiao persona（WorkBuddy 贴进「人设」）");
+  }
+  console.log("③ 自检：qiao doctor");
+  console.log("\n补丁里含钥匙，别发群、别进仓库。");
 }
 
 // ── git ───────────────────────────────────────────────────────────────
@@ -127,6 +186,24 @@ async function reposOf(c) {
 
 async function cmdGit(sub, rest, opts) {
   const c = needCred();
+  if (sub === "create") {
+    const name = String(rest[0] || opts.name || path.basename(process.cwd()));
+    if (!name || name === ".") fail("用法：qiao git create <仓库名> [--desc 说明] [--public]");
+    const mine = await reposOf(c).catch(() => []);
+    if (mine.some((r) => r.name === name)) console.error("提示：你已经有一个同名仓库「" + name + "」，开发中心里会看到两个。");
+    const j = await api(c, "/api/repos", { method: "POST", body: {
+      name,
+      desc: typeof opts.desc === "string" ? opts.desc : "",
+      visibility: opts.public ? "public" : "private",
+    } });
+    const repo = j.repo || {};
+    if (!repo.id) fail("建仓库失败：服务器没返回仓库 id");
+    console.log("已建仓库：" + repo.id + "（" + (repo.visibility || "private") + "）");
+    console.log("  开发中心：/code.html");
+    console.log("  克隆：qiao git clone " + repo.id);
+    console.log("  地址：" + baseOf(c) + "/git/" + repo.id + ".git");
+    return;
+  }
   if (sub === "repos") {
     const repos = await reposOf(c);
     if (!repos.length) { console.log("还没有仓库。到平台上建一个，或在平台里发布作品后 push。"); return; }
@@ -299,6 +376,150 @@ async function cmdPublish(opts, rest) {
   console.log("「" + repo.name + "」已绑定到广场；之后 qiao git push 会自动出新版本。");
 }
 
+// ── 上传到项目广场：默认直传（不建仓库），--git 走仓库 ──────────────────
+function fmtBytes(n) { return n > 1048576 ? (n / 1048576).toFixed(1) + "MB" : n > 1024 ? (n / 1024).toFixed(1) + "KB" : n + "B"; }
+
+function walkDir(dir, base = "", out = []) {
+  for (const name of fs.readdirSync(path.join(dir, base)).sort()) {
+    if (name === "node_modules" || name === ".git" || name === ".qiao" || name === ".DS_Store") continue;
+    const rel = base ? base + "/" + name : name;
+    const full = path.join(dir, rel);
+    const st = fs.lstatSync(full);
+    if (st.isSymbolicLink()) continue;
+    if (st.isDirectory()) { walkDir(dir, rel, out); continue; }
+    if (st.isFile()) out.push({ rel, full, size: st.size });
+  }
+  return out;
+}
+
+async function uploadDirect(c, dir, opts) {
+  const name = String(typeof opts.name === "string" ? opts.name : path.basename(dir));
+  const desc = typeof opts.desc === "string" ? opts.desc : "";
+  if (!fs.existsSync(path.join(dir, "index.html"))) {
+    console.error("提示：没有 index.html，广场上可能打不开（会照样上传）。");
+  }
+  const files = walkDir(dir);
+  if (!files.length) fail("文件夹是空的");
+  const total = files.reduce((s, f) => s + f.size, 0);
+  if (total > 12 * 1024 * 1024) fail("太大了：" + fmtBytes(total) + "，直传上限 12MB（大文件用 --git）");
+
+  const stateFile = path.join(dir, ".qiao", "upload.json");
+  let stateId = null;
+  try { stateId = JSON.parse(fs.readFileSync(stateFile, "utf8")).projectId || null; } catch {}
+  // CI 里没有上一轮的 .qiao 文件，用 --project 显式指定同一个作品
+  const projectId = typeof opts.project === "string" ? opts.project : stateId;
+
+  if (!opts.json) console.log("① 上传 " + files.length + " 个文件（" + fmtBytes(total) + "）…");
+  const j = await api(c, "/api/community/upload-project", { method: "POST", body: {
+    title: name, desc, projectId: projectId || undefined,
+    files: files.map((f) => ({ path: f.rel, data: fs.readFileSync(f.full).toString("base64") })),
+  } });
+  fs.mkdirSync(path.dirname(stateFile), { recursive: true });
+  fs.writeFileSync(stateFile, JSON.stringify({ projectId: j.id, at: Date.now() }, null, 2));
+  if (opts.json) {
+    console.log(JSON.stringify({ ok: true, id: j.id, url: baseOf(c) + j.url, version: j.version ?? 1 }));
+    return;
+  }
+  console.log("已发布：" + baseOf(c) + j.url + "（第 " + (j.version ?? 1) + " 版）");
+  if (projectId) console.log("（更新的是同一个作品）");
+  console.log("以后改完再跑 qiao upload . 就会出新版本。");
+}
+
+async function cmdUpload(opts, rest) {
+  const c = needCred();
+  const dir = path.resolve(rest[0] || ".");
+  let st;
+  try { st = fs.statSync(dir); } catch { fail("找不到文件夹：" + dir); }
+  if (!st.isDirectory()) fail("这不是文件夹：" + dir);
+  if (opts.git) return uploadViaGit(c, dir, opts);
+  if (opts["no-publish"]) fail("直传本身就是发布；要只推不发布请用 --git --no-publish");
+  return uploadDirect(c, dir, opts);
+}
+
+// ── 从文件夹直接上传（建仓 + 推送 + 发布一条龙）───────────────────────
+function gitIn(c, dir, list, { allowFail = false } = {}) {
+  const r = spawnSync("git", ["-C", dir, ...list], { encoding: "utf8", env: gitEnv(c) });
+  if (r.status !== 0 && !allowFail) {
+    const msg = (r.stderr || r.stdout || "").trim() || "git 命令失败：" + list.join(" ");
+    throw new Error(msg);
+  }
+  return r;
+}
+
+async function uploadViaGit(c, dir, opts) {
+  const name = String(typeof opts.name === "string" ? opts.name : path.basename(dir));
+  const desc = typeof opts.desc === "string" ? opts.desc : "";
+  const isPublic = Boolean(opts.public);
+
+  if (!fs.existsSync(path.join(dir, "index.html"))) {
+    console.error("提示：这个文件夹里没有 index.html，广场上可能打不开（会照样上传）。");
+  }
+
+  // 已经有平台仓库（remote 指向 /git/r-xxxxxx.git）就沿用，避免每次上传都新建一个仓
+  const old = gitIn(c, dir, ["remote", "get-url", "origin"], { allowFail: true });
+  const originUrl = (old.stdout || "").trim();
+  const hit = /\/git\/(r-[a-z0-9]{6})\.git/.exec(originUrl);
+  // CI 里上传的通常是构建产物目录（dist/）；如果传的是源码仓库，别把它的 origin 改掉
+  if (originUrl && !hit) {
+    fail("这个文件夹的 git origin 指向 " + originUrl + "。为了不弄坏它，请上传构建产物目录（例如 dist/），或改用直传（去掉 --git）。");
+  }
+  let repo;
+  if (hit && hit[1]) {
+    repo = { id: hit[1] };
+    console.log("① 沿用已有仓库 " + repo.id);
+  } else {
+    // CI 每次都是全新 checkout（没有 .git）：同名仓库已存在就沿用，保证流水线可重复跑
+    const mine = await reposOf(c).catch(() => []);
+    const same = mine.find((r) => r.name === name);
+    if (same) {
+      repo = { id: same.id };
+      console.log("① 同名仓库已存在，沿用 " + repo.id);
+    } else {
+      console.log("① 建仓库「" + name + "」…");
+      try {
+        const j = await api(c, "/api/repos", { method: "POST", body: { name, desc, visibility: isPublic ? "public" : "private" } });
+        repo = j.repo;
+      } catch (e) {
+        const hint = /已有|重复|exists|占用/.test(String(e.message)) ? "（换一个名字：--name 别的名字）" : "";
+        fail("建仓库失败：" + e.message + hint);
+      }
+    }
+  }
+
+  console.log("② 提交并推送…");
+  gitIn(c, dir, ["init"], { allowFail: true });
+  if (!gitIn(c, dir, ["config", "user.name"], { allowFail: true }).stdout.trim()) gitIn(c, dir, ["config", "user.name", c.user], { allowFail: true });
+  if (!gitIn(c, dir, ["config", "user.email"], { allowFail: true }).stdout.trim()) gitIn(c, dir, ["config", "user.email", c.user + "@platform.local"], { allowFail: true });
+  gitIn(c, dir, ["add", "-A", "--", ".", ":(exclude)node_modules", ":(exclude).DS_Store", ":(exclude).qiao"], { allowFail: true });
+  gitIn(c, dir, ["commit", "-m", "上传 " + name], { allowFail: true });
+  gitIn(c, dir, ["branch", "-M", "main"], { allowFail: true });
+  const url = baseOf(c) + "/git/" + repo.id + ".git";
+  gitIn(c, dir, ["remote", "remove", "origin"], { allowFail: true });
+  gitIn(c, dir, ["remote", "add", "origin", url], { allowFail: true });
+  const pushArgs = ["-C", dir, "push", "-u", ...(opts.force ? ["--force"] : []), "origin", "main"];
+  const push = spawnSync("git", pushArgs, { encoding: "utf8", env: gitEnv(c) });
+  if (push.status !== 0) {
+    const err = (push.stderr || push.stdout || "").trim() || "git push";
+    fail("推送失败：" + err + (opts.force ? "" : "\n提示：如果是 CI 重新构建的产物（历史对不上），加 --force 再试。"));
+  }
+
+  if (opts["no-publish"]) { console.log("已推送到 " + url); return; }
+  // 已经绑过广场的仓库：push 本身就会自动出新版本，别再手动发一次（否则一次上传会多一版）
+  const bound = await api(c, "/api/repos/" + repo.id + "/plaza").catch(() => null);
+  if (bound?.plaza) {
+    console.log("已更新：" + baseOf(c) + bound.url + "（push 自动出了新版本）");
+    return;
+  }
+  console.log("③ 发布到广场…");
+  try {
+    const j = await api(c, "/api/repos/" + repo.id + "/plaza", { method: "POST", body: { branch: "main" } });
+    console.log("已上传并发布：" + baseOf(c) + j.url);
+    console.log("以后改完再跑 qiao upload .（或 qiao git push）就会出新版本。");
+  } catch (e) {
+    fail("推送成功，但发布失败：" + e.message);
+  }
+}
+
 // ── 给本地 AI 工具配模型（OpenAI 兼容）────────────────────────────────
 function cmdConnect(opts) {
   const c = needCred();
@@ -308,7 +529,8 @@ function cmdConnect(opts) {
   console.log("  baseURL : " + cfg.baseURL);
   console.log("  apiKey  : " + c.token);
   console.log("  model   : pool（免费优先、付费兜底）或 pool-free（只用免费池）");
-  console.log("\n想看有哪些模型：curl -H \"Authorization: Bearer <key>\" " + cfg.baseURL + "/models");
+  console.log("\n平台文档：" + baseOf(c) + "/docs.html");
+  console.log("想看有哪些模型：curl -H \"Authorization: Bearer <key>\" " + cfg.baseURL + "/models");
   console.log("⚠️ 这把 key 等于你本人，别发群；额度记在你自己账号上。");
 }
 
@@ -322,7 +544,7 @@ async function cmdPersona(opts) {
   if (!base) fail("用法：qiao persona [--url 平台地址] [--out AGENTS.md]");
   const r = await fetch(base + "/cli/persona.md");
   if (!r.ok) fail("平台上没有人设文件（" + r.status + "）");
-  const text = await r.text();
+  const text = (await r.text()).replaceAll("{{BASE}}", base);
   if (typeof opts.out === "string") {
     const p = path.resolve(opts.out);
     fs.writeFileSync(p, text);
@@ -336,7 +558,7 @@ async function cmdPersona(opts) {
 // ── 其它 ──────────────────────────────────────────────────────────────
 function cmdStatus() {
   const c = loadCred();
-  if (!c?.token) { console.log("未登录（qiao login --url <平台地址>）"); return; }
+  if (!c?.token) { console.log("未登录（qiao login）"); return; }
   console.log("已登录：" + c.user + " @ " + baseOf(c) + "（设备：" + (c.name || "?") + "）");
 }
 
@@ -384,16 +606,22 @@ function parse(argv) {
 const HELP = `qiao —— 平台连接器（一把钥匙，接上平台的全部能力）
 
 登录
-  qiao login --url <平台地址> [--name 这台电脑的名字]
+  qiao login [--url 平台地址] [--name 这台电脑的名字]
+  qiao setup [--persona]     # 一键：登录 + 生成 dsh 补丁（+ 写人设）
   qiao status | logout | doctor
 
 代码仓库
+  qiao git create <名字> [--desc 说明] [--public]   # 在平台上建仓库（开发中心）
   qiao git repos
   qiao git clone <仓库id或名字> [目录]
   qiao git push [--force]
 
 发布到广场（绑定后 push 自动出新版本）
   qiao publish [仓库id或名字] [--branch 分支] [--title 标题] [--desc 说明]
+
+上传一个文件夹到项目广场
+  qiao upload <文件夹> [--name 名字] [--desc 说明]        # 直传（默认，不建仓库）
+  qiao upload <文件夹> --git [--public] [--no-publish] [--force]   # 建仓库再发布
 
 工作区文件（不自动删、冲突不覆盖）
   qiao sync pull  [目录] [--ws 工作区id]
@@ -419,11 +647,13 @@ const rest = _.slice(2);
 const run = async () => {
   switch (cmd) {
     case "login": return cmdLogin(opts);
+    case "setup": return cmdSetup(opts);
     case "logout": return cmdLogout();
     case "status": return cmdStatus();
     case "doctor": return cmdDoctor();
     case "git": return cmdGit(sub, rest, opts);
     case "publish": return cmdPublish(opts, _.slice(1));
+    case "upload": return cmdUpload(opts, _.slice(1));
     case "repos":
     case "clone":
     case "push": return cmdGit(cmd, _.slice(1), opts);

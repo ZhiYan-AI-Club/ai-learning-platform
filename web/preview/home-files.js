@@ -22,7 +22,7 @@ async function loadHomeUsage() {
   }
 }
 async function loadHomeProjects() {
-  const user = ME, box = document.getElementById('myProj'), loose = document.getElementById('looseLine');
+  const user = ME, box = document.getElementById('myProj');
   try {
     const j = await homeGet('/api/workspace/projects');
     if (ME !== user) return;
@@ -42,17 +42,9 @@ async function loadHomeProjects() {
     }
     box.querySelectorAll('img').forEach(img => { img.onerror = () => img.remove(); });
     box.querySelectorAll('[data-home-workbench]').forEach(b => { b.onclick = openWs; });
-    const n = all.filter(p => p.kind !== 'folder').reduce((sum,p) => sum + (p.count || 1),0);
-    loose.hidden = !(projects.length > 1 || n);
-    loose.replaceChildren();
-    if (projects.length > 1 || n) {
-      loose.append([projects.length ? projects.length + ' 个项目' : '', n ? n + ' 个其他文件' : ''].filter(Boolean).join(' · ') + '，统一在我的文件中管理。');
-      const a = document.createElement('a'); a.href = '/files.html'; a.textContent = '查看我的文件 →'; loose.append(a);
-    }
   } catch {
     if (ME !== user) return;
-    loose.hidden = true;
-    box.innerHTML = '<div class="pui-card home-empty"><p>项目暂时未能读取。</p><button class="pui-btn" id="retryHomeProjects" type="button">重新读取</button> <a href="/files.html">查看我的文件 →</a></div>';
+    box.innerHTML = '<div class="pui-card home-empty"><p>项目暂时未能读取。</p><button class="pui-btn" id="retryHomeProjects" type="button">重新读取</button> <a href="/files.html">我的文件 ↗</a></div>';
     document.getElementById('retryHomeProjects').onclick = loadHomeProjects;
   }
 }

@@ -36,7 +36,10 @@
     </div>
     <p class="knotice" style="margin:8px 0 0">所有请求都要带 <code>Authorization: Bearer &lt;你的钥匙&gt;</code>。
       这个地址是按你**当前访问的网址**算的：用哪个域名打开平台，就显示哪个；换域名打开，这里会跟着变。
-      模型怎么选、额度怎么算，见 <a href="/docs.html#models">API 参考</a>。</p>
+      模型怎么选、额度怎么算，见 <a href="/docs.html#models">API 参考</a>。
+      <br><br>做<strong>日常问答</strong>的小程序：<code>model</code> 填 <code>api-light</code>（API 池，快、免费）；
+      要让 AI <strong>改代码 / 多步任务</strong>：填 <code>pool</code>（开发池，用 Agnes / 魔搭）。
+      不知道能选哪些？<code>GET /v1/models</code> 会列出你这个账号当前能用的模型（含 <code>ch:groq</code> 这类具体通道）。</p>
   </div>
 
   <div class="sec-t">我的钥匙</div>

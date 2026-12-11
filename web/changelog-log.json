@@ -1,8 +1,38 @@
 {
-  "generatedAt": "2026-10-24T20:07:47.448Z",
-  "total": 333,
+  "generatedAt": "2026-11-29T09:34:29.628Z",
+  "total": 339,
   "note": "由 tools/gen-changelog.mjs 从 git 提交历史自动生成，别手改；关于平台的「技术细节」里显示的就是它。",
   "commits": [
+    {
+      "sha": "aa93310",
+      "date": "2026-10-25",
+      "subject": "feat(运维): nginx 主配置从仓库渲染并应用，默认只 diff"
+    },
+    {
+      "sha": "7d44381",
+      "date": "2026-10-25",
+      "subject": "feat(发布): 只改 web/ 时自动不重启"
+    },
+    {
+      "sha": "c803051",
+      "date": "2026-10-25",
+      "subject": "fix(发布): 基准提交记全 sha，改动清单不再混进删除项"
+    },
+    {
+      "sha": "2f1c61b",
+      "date": "2026-10-25",
+      "subject": "feat(发布): 服务器从 checkout 直接发布，不依赖 SSH"
+    },
+    {
+      "sha": "2730b1f",
+      "date": "2026-10-25",
+      "subject": "chore(发布): 把发布链依赖的四个自检脚本纳入 git"
+    },
+    {
+      "sha": "f9a33b7",
+      "date": "2026-10-25",
+      "subject": "fix(关于平台): 完整记录的条数跟着数据走 —— 标题里写死的 288 与底下 332 对不上"
+    },
     {
       "sha": "2a83822",
       "date": "2026-10-25",
@@ -1661,7 +1691,7 @@
     {
       "sha": "7095ad8",
       "date": "2026-09-18",
-      "subject": "feat: 接入真实域名 againqai.888.moe"
+      "subject": "feat: 接入真实域名 （旧域名，已废弃）"
     },
     {
       "sha": "cbaba33",

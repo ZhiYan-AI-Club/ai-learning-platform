@@ -4,171 +4,17 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>零基础 AI 学习平台</title>
-<style>
-    /* 颜色不再在本页定义：见 /theme.css（设计系统） */
-  *{box-sizing:border-box}
-  body{margin:0;background:var(--pui-bg);color:var(--pui-ink);
-    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
-    -webkit-font-smoothing:antialiased;line-height:1.75}
-  a{color:inherit}
-  /* 主页：**容器通栏、文字段落收窄**
-     （2026-10-02 他说"被拉长了、不自然"，根因就在这：
-      整页放宽后，那句"你做的每个东西都会存进自己的文件夹"一行能放 94 个汉字 ——
-      中文超过 45 字/行，眼睛换行会丢行。所以容器宽、但段落自己限宽 46em ≈ 45 字。） */
-  /* 容器通栏，但**内容整体居中留白**，不要贴着屏幕边（贴边看着"没排过版"）。
-     用 --pui-w-full 当"最大内容区"，两侧自动均分剩余空间。 */
-  .shell{max-width: var(--pui-w-full);margin:0 auto;padding:0 var(--pui-pad) 96px}
-  .hello, .lede, .hint, .row, .card > p{max-width: 46em}
-  /* ⚠️ .wsbar 不能跟上面那几个共用 `max-width:46em`：它在 #wsView 这个**通栏 fixed 浮层**里
-     （不在 .shell 版心里），46em 只会把它从屏幕最左边截断在 736px —— 工作台顶栏的
-     「返回 / 我的工作台」缩在左半屏、「重新加载」跑到屏幕中间，整条看着是歪的
-     （2026-10-03 他截图：标题不准歪了）。
-     对齐公式跟 nav.css 的 .nav-bleed 同一个道理，但**要扣掉版心自己的内边距**：
-     导航的 `50%` 参照的是 .shell 的**内容宽**（1560 − 2×32 = 1496），
-     所以它的左留白 = 50vw − 1496/2 = 52px，正好是"屏幕边 → 正文左边缘"。
-     这里写死 50vw − (--pui-w-full − 2×--pui-pad)/2，算出来同样是 52px —— 实测对齐。
-     （一开始漏了 `- 2×--pui-pad`，得到 32px，比正文少 20px，又歪了一档。） */
-  .wsbar{padding-inline: max(var(--pui-pad), calc(50vw - (var(--pui-w-full) - 2 * var(--pui-pad)) / 2))}
-  .proj-grid{grid-template-columns:repeat(auto-fill,minmax(250px,1fr))!important}
 
-  /* 顶栏现在是统一的 /nav.css（见 <div id="siteNav">）——
-     原来这里自己写了一套 header 样式，2026-10-03 删掉（手机上那套会折成三行）。 */
-  .brand{font-size:14.5px;letter-spacing:.14em;color:var(--pui-ink-2);text-transform:uppercase;white-space:nowrap}
-  .brand b{color:var(--pui-ink);letter-spacing:.06em;font-weight:500}
-  header .sp{flex:1;min-width:8px}
-  .lnk{font-size:13.5px;color:var(--pui-ink-3);cursor:pointer;background:none;border:0;padding:5px 0;transition:color .18s;
-    white-space:nowrap}   /* ⚠️ 没有它，窗口一窄按钮就被挤成竖排文字 */
-  .lnk:hover{color:var(--pui-ink)}
-  .sep{color:var(--pui-line-strong)}
-
-  /* 问候区 */
-  .hello{font-size:30px;font-weight:300;letter-spacing:.01em;margin:0 0 10px;line-height:1.45}
-  .hello b{font-weight:600}
-  .lede{color:var(--pui-ink-3);font-size:14.5px;margin:0 0 34px}
-  .lede code{background:var(--pui-card);border:1px solid var(--pui-line);border-radius:5px;padding:1px 7px;font-size:13px;color:var(--pui-ink-2)}
-
-  /* 按钮 */
-  .row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
-  .btn{background:var(--pui-accent);color:#0a0c11;border:0;border-radius:10px;padding:11px 22px;font-size:14.5px;
-    font-weight:500;cursor:pointer;transition:opacity .18s;font-family:inherit}
-  .btn:hover{opacity:.88}
-  .btn.ghost{background:transparent;border:1px solid var(--pui-line-strong);color:var(--pui-ink-2)}
-  .btn.ghost:hover{border-color:var(--pui-caption);color:var(--pui-ink)}
-  .btn:disabled{opacity:.4;cursor:default}
-  .pill{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--pui-ink-3)}
-  .dot{width:6px;height:6px;border-radius:50%;background:var(--pui-caption)}
-  .dot.on{background:var(--pui-ok);box-shadow:0 0 0 3px rgba(79,209,165,.14)}
-
-  /* 区块 */
-
-  /* 统计 */
-  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--pui-line);border:1px solid var(--pui-line);border-radius:14px;overflow:hidden}
-  .stat{background:var(--pui-card);padding:20px 22px}
-  .stat .n{font-size:26px;font-weight:300;letter-spacing:.01em;font-variant-numeric:tabular-nums}
-  .stat .k{font-size:13px;color:var(--pui-ink-3);margin-top:2px}
-
-  /* 示例 */
-  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(212px,1fr));gap:12px}
-  .card{background:var(--pui-card);border:1px solid var(--pui-line);border-radius:14px;padding:17px 18px;cursor:pointer;transition:.18s}
-  .card:hover{border-color:var(--pui-line-strong);background:var(--pui-bg-raised)}
-  .card .t{font-size:14.5px;margin-bottom:4px}
-  .card .d{font-size:13px;color:var(--pui-caption);line-height:1.6}
-  /* 多工作区时，项目名后面缀一个小标签（只有一个工作区时后端压根不下发它，也就不会出现）*/
-  .wstag{font-size:11px;color:var(--pui-caption);border:1px solid var(--pui-line);border-radius:999px;
-    padding:1px 7px;margin-left:7px;vertical-align:1px;white-space:nowrap;font-weight:400}
-
-  /* 文件列表 */
-  .empty{padding:34px 18px;text-align:center;color:var(--pui-caption);font-size:13.5px}
-
-  /* 工作台内嵌：这一屏是"手机上最容易出事"的地方，所以有进度、有兜底、有重试。
-     ⚠️ 只写 padding-block：左右内边距归上面那条 .wsbar 的对齐规则 —— 写成 `12px 18px`
-        简写会把它压回 18px，顶栏又歪回去（nav.css 里同一个坑，别再踩）。 */
-  .wsbar{display:flex;align-items:center;gap:12px;padding-block:12px;border-bottom:1px solid var(--pui-line);flex-wrap:wrap}
-  #wsFrame{flex:1;width:100%;border:0;background:#0a0c11}
-  .wshint{color:var(--pui-ink-3);font-size:12.5px;line-height:1.5}
-  .wshelp{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(470px,92vw);
-    background:var(--pui-card);border:1px solid var(--pui-line-strong);border-radius:16px;padding:22px 22px 18px;
-    font-size:13.5px;color:var(--pui-ink-2);box-shadow:0 18px 60px rgba(0,0,0,.5)}
-  .wshelp .h1{font-size:14.5px;color:var(--pui-ink);margin:0 0 12px}
-  .wshelp p{margin:0 0 9px;line-height:1.7}
-  .wshelp b{color:var(--pui-accent);font-weight:600}
-  .wsrow{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
-
-  /* 登录 */
-  .overlay{position:fixed;top:0;left:0;right:0;bottom:0;background:var(--pui-bg);display:flex;align-items:center;justify-content:center;z-index:30}
-  .login{width:352px;background:var(--pui-card);border:1px solid var(--pui-line);border-radius:18px;padding:34px 30px}
-  .login h1{font-size:19px;font-weight:500;margin:0 0 6px;letter-spacing:.02em}
-  .login p{margin:0 0 26px;color:var(--pui-caption);font-size:13.5px}
-  .login label{display:block;font-size:12px;letter-spacing:.08em;color:var(--pui-caption);margin:16px 0 7px;text-transform:uppercase}
-  .login input{width:100%;background:#0d1016;border:1px solid var(--pui-line-strong);border-radius:10px;padding:11px 13px;color:var(--pui-ink);font-size:14px;font-family:inherit}
-  .login input:focus{outline:none;border-color:var(--pui-accent)}
-  .login .btn{width:100%;margin-top:26px;padding:12px}
-
-  .toast{position:fixed;left:50%;bottom:38px;transform:translateX(-50%);background:var(--pui-bg-raised);
-    border:1px solid var(--pui-line-strong);border-radius:99px;padding:10px 22px;font-size:13.5px;color:var(--pui-ink-2);
-    opacity:0;transition:.25s;pointer-events:none}
-  .toast.on{opacity:1}
-  .hide{display:none!important}
-
-  /* ── 消息通知（每人一份）：铃声 + 面板 ── */
-  .ndot{position:absolute;top:0;right:-4px;background:var(--pui-warn);color:#fff;border-radius:99px;font-size:10px;
-    line-height:15px;min-width:15px;padding:0 4px;text-align:center;font-weight:600}
-  #navNotify{position:relative}
-  #notifyPanel{position:fixed;top:60px;right:18px;width:min(390px,92vw);max-height:72vh;overflow:auto;z-index:60;
-    background:var(--pui-card);border:1px solid var(--pui-line);border-radius:14px;box-shadow:0 14px 44px rgba(0,0,0,.4);padding:8px}
-  .np-i{padding:10px 10px;border-bottom:1px solid var(--pui-line)}
-  .np-i:last-child{border-bottom:0}
-  .np-i.unread{background:var(--pui-bg-raised);border-radius:10px}
-  /* 未读可点：给个手型 + hover 提亮（有 href 的跳走、没 href 的点掉，手感一致） */
-  .np-i.unread{cursor:pointer}
-  .np-i.unread:hover{filter:brightness(1.06)}
-  .np-h{font-size:13.5px;font-weight:600;margin-bottom:3px}
-  .np-b{font-size:12.5px;color:var(--pui-ink-3);line-height:1.6}
-  .np-time{font-size:11.5px;color:var(--pui-caption);margin-top:5px}
-  .np-a{margin-top:8px;display:flex;gap:8px}
-  .np-a button{font:inherit;font-size:12.5px;padding:4px 12px;border-radius:8px;border:1px solid var(--pui-accent);
-    background:var(--pui-accent);color:#fff;cursor:pointer}
-  .np-a button.ghost{background:none;color:var(--pui-ink-2);border-color:var(--pui-line-strong)}
-  .np-empty{font-size:13px;color:var(--pui-ink-3);padding:14px 10px}
-  .np-t{font-size:11.5px;letter-spacing:.16em;color:var(--pui-caption);text-transform:uppercase;padding:6px 10px 2px}
-
-  /* ── 手机端（这是"每个手机都能用"的一半：布局别溢出）──
-     ⚠️ 左右留白一律用 --pui-pad，不许再写死数字（原来这里写 26px / 15px）：
-        --pui-pad 在 ≤1100px 是 24、≤640px 是 15，写死的 26 比它多 2px ——
-        于是首页正文比导航多缩进 2px，工作台顶栏的对齐也跟着对不上（实测差 2px）。
-        要改留白就改 theme.css 里那两档，全站一起动。 */
-  @media (max-width:1100px){
-    .shell{padding:0 var(--pui-pad) 88px}
-  }
-  @media (max-width:640px){
-    .shell{padding:0 var(--pui-pad) 72px}
-    .brand{font-size:12.5px;letter-spacing:.1em}
-    .hello{font-size:23px}
-    .lede{margin-bottom:26px;font-size:13.5px}
-    .stats{grid-template-columns:repeat(2,1fr)}
-    .stat{padding:15px 14px}
-    .stat .n{font-size:20px}
-    .stat .k{font-size:12px}
-    .cards{grid-template-columns:1fr}
-    .login{width:auto;margin:0 15px;padding:26px 20px}
-    .wsbar{gap:8px;padding-block:7px}    /* 手机上这条顶栏越瘦，工作台能用的地方越大（左右仍归对齐规则） */
-    .wsbar b{font-size:13px}
-    .wsbar .btn{padding:7px 12px;font-size:13px;min-height:38px}
-    .wshint{width:100%;order:9}          /* 手机上进度文案另起一行，别把按钮挤没 */
-    .wshelp{width:92vw;padding:18px 16px}
-    .row .btn{padding:10px 16px;font-size:14px}
-    /* 手指点得准：主要按钮给足高度（44px 是移动端的常见下限） */
-    .btn{min-height:44px}
-    .lnk{padding:7px 0}
-  }
-</style>
 <link rel="stylesheet" href="/theme.css">
 <link rel="stylesheet" href="/nav.css">
+<link rel="stylesheet" href="/base.css">
+<link rel="stylesheet" href="/home-legacy.css">
+<link rel="stylesheet" href="/home.css">
 </head>
-<body class="pui-grad-ambient">
+<body class="pui-grad-ambient pui-refresh">
 <noscript><div style="position:fixed;top:0;left:0;right:0;bottom:0;background:#0a0c11;color:#e8ecf3;display:flex;align-items:center;justify-content:center;z-index:99;padding:24px;text-align:center;font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">这个页面需要开启 JavaScript 才能登录。<br>如果你是在微信里打开的，请点右上角「…」→「在浏览器打开」再试一次。</div></noscript>
 
-<div class="shell hide" id="app">
+<main class="pui-page pui-page--wide home-preview home-layout-v2 hide" id="app">
   <!-- 导航统一走 /nav.js（2026-10-03）：原来首页自己写了 8 个按钮的 header，
        手机上折成三行、占掉 18% 的屏幕 —— 现在和另外 19 个页面同一套：
        桌面一行，手机收进左上角 ☰ 抽屉。
@@ -187,26 +33,21 @@
 
   <div id="notifyPanel" class="hide"></div>
 
-  <p class="hello" id="hello">你好</p>
-  <p class="lede" id="lede">正在读取你的工作台…</p>
-
-  <div class="row">
-    <button class="btn" id="openWs">打开工作台</button>
-    <button class="btn ghost" id="uploadWs">上传文件</button>
-    <button class="btn ghost" id="fbBtn">提个反馈</button>
-    <input type="file" id="wsFile" multiple class="hide">
-    <button class="btn ghost" id="stopWs" style="display:none">关掉工作台</button>
-    <span class="pill"><span class="dot" id="stDot"></span><span id="stText">检查中</span></span>
-  </div>
-  <p class="mine" id="mineLine" style="margin:12px 0 0;font-size:13px;color:var(--pui-ink-3)"></p>
-
-  <!-- 我的项目（工作台外只做"一览"：看 + 发布；改代码、聊天都在工作台里） -->
-  <div id="projSec" style="display:none;margin-top:30px">
-    <div style="font-size:12.5px;letter-spacing:.12em;color:var(--pui-caption);margin-bottom:12px">我的项目</div>
-    <div id="myProj" class="cards"></div>
-    <div id="looseLine" class="cap" style="display:none;margin-top:12px"></div>
-  </div>
+<header class="welcome"><div><p class="eyebrow" id="hello">我的学习空间</p><h1>让想法，接着发生。</h1><p class="lede" id="lede">正在读取你的工作台…</p></div><button class="pui-btn pui-btn--primary" id="openWs" type="button">打开工作台 ↗</button></header>
+<section class="workspace-actions" aria-label="工作台操作"><div class="home-tools"><button class="pui-btn" id="startProject" type="button">＋ 开始新项目</button><button class="pui-btn" id="uploadWs" type="button">上传文件</button><input type="file" id="wsFile" multiple hidden></div><div class="workspace-state"><div class="hero-status"><span class="dot" id="stDot"></span><span id="stText">检查中</span></div><button class="pui-btn pui-btn--ghost" id="stopWs" type="button" hidden>关掉工作台</button></div></section>
+<div class="workspace-layout">
+<section class="projects" id="projSec" aria-labelledby="projects-title">
+<div class="section-heading"><h2 id="projects-title">最近项目</h2><a href="/files.html">我的文件 ↗</a></div>
+<div id="myProj" aria-live="polite"><p class="cap">正在读取项目…</p></div>
+</section>
 </div>
+<aside class="support home-summary">
+<section class="usage"><div class="section-heading"><h3>工作台累计用量</h3><a href="/usage.html">详情 ↗</a></div><p class="usage-number"><span id="homeTokens">—</span> <span>tokens</span></p><p id="homeUsageNote">正在读取本人用量…</p><p class="mine" id="mineLine"></p></section>
+<div class="help"><p>还没有想好做什么？</p><a href="/community.html">去项目广场找点灵感 →</a><a href="/community.html#large">玩个大的（3D 作品） →</a><a href="/howto.html">看看如何开始第一个项目 →</a></div>
+</aside>
+<blockquote class="home-quote"><p>“凡是我不能创造的，我就不能理解。”</p><cite>— 理查德·费曼 <a href="https://feynman.com/fun/quotes/" target="_blank" rel="noopener noreferrer" aria-label="查看费曼名言原文与出处">出处 ↗</a></cite></blockquote>
+<footer class="preview-footer"><span>每一次尝试，都在积累。</span><button class="pui-btn pui-btn--ghost" id="fbBtn" type="button">提个反馈 ↗</button></footer>
+</main>
 
 <!-- 反馈通道：卡住了/哪里不对，直接发给管理员（不用去别的地方找入口） -->
 <div class="overlay" id="fbBox" style="display:none">
@@ -265,6 +106,7 @@
 </div>
 <div class="toast" id="toast"></div>
 
+<script src="/home.js"></script>
 <script>
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -321,7 +163,12 @@ loadServerStatus();
 // 只在「还没登录 + 页面在前台」时轮询：登录后没必要一直问（省手机流量和电）
 setInterval(() => { if (!ME && !document.hidden) loadServerStatus(); }, 10000);
 function showLogin(msg) {
-  ME = null; var _b = document.getElementById("boot"); if (_b) _b.style.display = "none";
+  ME = null;
+  $("#myProj").textContent = "正在读取项目…";
+  $("#homeTokens").textContent = "—";
+  $("#navAdmin").classList.add("hide");
+  $("#notifyPanel").classList.add("hide");
+  var _b = document.getElementById("boot"); if (_b) _b.style.display = "none";
     $("#loginBox").style.display = "flex"; $("#app").classList.add("hide");
   if (msg) $("#loginMsg").innerHTML = "<span style=\"color:#e08b8b\">" + esc(msg) + "</span>";
 }
@@ -352,10 +199,10 @@ async function enter(user) {
   var _b2 = document.getElementById("boot"); if (_b2) _b2.style.display = "none";
   $("#loginBox").style.display = "none"; $("#app").classList.remove("hide");
   $("#navUser").textContent = user.displayName || user.username;
-  $("#hello").innerHTML = greet() + "，<b>" + esc(user.displayName || user.username) + "</b>";
-  if (user.role === "admin") { $("#navAdmin").classList.remove("hide"); }
+  $("#hello").textContent = greet() + "，" + (user.displayName || user.username);
+  $("#navAdmin").classList.toggle("hide", user.role !== "admin");
   renderMineLine();
-  await Promise.all([loadInstance()]);
+  await Promise.all([loadInstance(), loadHomeProjects(), loadHomeUsage()]);
   loadNotify();   // 登录完成后再拉消息（邀请等）
 }
 
@@ -365,7 +212,7 @@ async function loadInstance() {
   const running = j.status === "running";
   $("#stDot").className = "dot" + (running ? " on" : "");
   $("#stText").textContent = running ? "工作台开着" : "工作台还没开";
-  $("#stopWs").style.display = running ? "" : "none";
+  $("#stopWs").hidden = !running;
 
   $("#lede").innerHTML = "你做的每个东西都会存进自己的文件夹，随时能接着改。";
 }
@@ -443,7 +290,7 @@ function renderMineLine() {
   if (m && m.apiKey) {
     el.innerHTML = "现在用的是<b>你自己的 AI</b>（" + esc(m.providerId) + "）　·　<a class=\"lnk\" href=\"/model.html\">换一个 / 改回平台默认</a>";
   } else {
-    el.innerHTML = "现在用的是<b>平台自带的 AI</b>　·　<a class=\"lnk\" href=\"/model.html\">换成我自己的（填一把钥匙）</a>";
+    el.innerHTML = '平台提供 AI · <a href="/pool.html">模型与额度说明 ↗</a>';
   }
 }
 
@@ -534,7 +381,9 @@ function toBase64(file) {
 }
 
 $("#openWs").onclick = openWs;
+$("#startProject").onclick = openWs;
 $("#wsBack").onclick = () => {
+  loadHomeProjects(); loadHomeUsage(); loadInstance();
   wsStopTick(); wsWatchStop(); wsLoaded = false; wsHelp(false); $("#wsHint").textContent = "";
   $("#wsView").classList.add("hide"); $("#wsFrame").src = "about:blank";
 };
@@ -633,29 +482,45 @@ function renderNotify(j) {
     b.onclick = function () { const p = b.getAttribute("data-dec").split("/"); answerInvite(p[0], p[1], false); };
   });
 }
+let notifyLoadSeq = 0;
 async function loadNotify() {
+  const seq = ++notifyLoadSeq;
   try {
     const r = await fetch("/api/notifications", { cache: "no-store" });
     if (!r.ok) return;
-    renderNotify(await r.json());
+    const data = await r.json();
+    if (seq === notifyLoadSeq) renderNotify(data);
   } catch {}
 }
+let notifyOpening = false;
 $("#navNotify").onclick = function (e) {
   e.stopPropagation();
   var panel = $("#notifyPanel");
   var opening = panel.classList.contains("hide");     // 现在是要打开吗
   panel.classList.toggle("hide");
-  if (opening) {
-    // 点开铃铛 = 看过了（2026-10-06，他要的"点一次就永久消失"）：
-    //   红点立即清零 + 普通通知从列表里删掉。
-    //   ⚠️ 带「同意/拒绝」的邀请**不删**（服务端按类型判断），否则按钮没了、组员永远进不来。
-    //   ⚠️ 工单对话删的只是"通知"，工单历史在「我的反馈」页里原样留着。
-    var dot = $("#notifyDot");
-    if (dot) { dot.style.display = "none"; dot.textContent = ""; }
-    fetch("/api/notifications/read", { method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ all: true, drop: true }) }).catch(function () {}).then(loadNotify);
-  }
-  loadNotify();
+  if (!opening) return;
+  if (notifyOpening) return;
+  notifyOpening = true;
+  // 先让本次及更早的 GET 失效，避免旧未读数覆盖已读结果。
+  notifyLoadSeq++;
+  (async function () {
+    try {
+      const r = await fetch("/api/notifications/read", { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ all: true, drop: true }) });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const result = await r.json();
+      const dot = $("#notifyDot");
+      if (dot) {
+        if (result.unread > 0) { dot.style.display = ""; dot.textContent = result.unread > 99 ? "99+" : result.unread; }
+        else { dot.style.display = "none"; dot.textContent = ""; }
+      }
+    } catch {
+      toast("消息已打开，但已读状态没保存；请检查网络后重试");
+    } finally {
+      notifyOpening = false;
+      await loadNotify();
+    }
+  })();
 };
 document.addEventListener("click", function (e) {
   const p = $("#notifyPanel");
@@ -679,8 +544,13 @@ $("#wsFile").onchange = async () => {
     if (r.status === 413) { toast("上传失败：文件太大，被服务器门口挡下了（请压缩后再传，或分几次传小文件）"); return; }
     let j = {}; try { j = await r.json(); } catch {}
     if (!r.ok) { toast("上传失败：" + (j.error || ("服务器返回 " + r.status))); return; }
-    toast("已上传 " + (j.saved ? j.saved.length : 0) + " 个文件");
-    $("#wsFile").value = ""; loadOverview(); loadFiles();
+    // ⚠️ 这里以前还跟着 `loadOverview(); loadFiles();` —— 两个函数在首页重构时已经删了，
+    // 上传明明成功、却在最后一步抛 ReferenceError 被下面的 catch 接住，
+    // 页面因此显示"上传失败：Can't find variable: loadOverview"（2026-10-25 他手机上传踩到的）。
+    // 首页本身不列文件，没什么可刷新的：传完给一句去处就行，刷新交给「我的文件」页。
+    $("#wsFile").value = "";
+    loadHomeProjects();
+    toast("已上传 " + (j.saved ? j.saved.length : 0) + " 个文件 —— 在「我的文件」里可以下载");
   } catch (e) { toast("上传失败：" + e.message); }
 };
 $("#logout").onclick = async () => { await fetch("/api/logout", { method: "POST" }); showLogin("已退出"); };
@@ -738,58 +608,6 @@ $("#loginForm").onsubmit = async (e) => {
   showLogin("");
 })().catch(() => showLogin("页面出错了，请刷新重试"));
 
-</script>
-<script>
-/* 我的项目一览：只显示"打包清楚"的项目（文件夹）；散在根目录的折叠成一行提示。
-   为什么这么分：首页是门厅（看 + 发布），不是工作台（改代码、聊天）。 */
-(async function () {
-  function esc(s){return String(s==null?"":s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
-  function fmt(b){return b<1024?b+" B":b<1048576?(b/1024).toFixed(1)+" KB":(b/1048576).toFixed(1)+" MB";}
-  function when(ms){var d=Date.now()-(ms||0);return d<3600e3?Math.max(1,Math.round(d/60e3))+" 分钟前":d<86400e3?Math.round(d/3600e3)+" 小时前":Math.round(d/86400e3)+" 天前";}
-  try {
-    var me = await (await fetch("/api/me", {cache:"no-store"})).json();
-    if (!me || !me.user) return;                       // 没登录就什么都不显示
-    var j = await (await fetch("/api/workspace/projects", {cache:"no-store"})).json();
-    var all = (j && j.projects) || [];
-    // 多工作区（2026-10-03）：一个账号可以有好几个工作区，卡片上要能看出属于哪个 ——
-    // 只有一个工作区时**什么都不显示**，不然人人头上都顶着"workspace"这个没意义的名字。
-    var multi = ((j && j.workspaces) || []).length > 1;
-    function qa(p) { return p.ws ? "&ws=" + encodeURIComponent(p.ws) : ""; }
-    function tag(p) { return multi ? '<span class="wstag">' + esc(p.wsTitle || "工作区") + "</span>" : ""; }
-    var tidy = all.filter(function (p) { return p.kind === "folder"; });
-    var loose = all.filter(function (p) { return p.kind !== "folder"; });
-    var sec = document.getElementById("projSec"), box = document.getElementById("myProj"), line = document.getElementById("looseLine");
-    if (!all.length) return;                            // 一个项目都没有：保持首页干净
-    sec.style.display = "";
-    box.innerHTML = tidy.map(function (p) {
-      var pub = "/community.html?publish=" + encodeURIComponent(p.name + "/") + qa(p);
-      return '<div class="card" data-open="1" data-path="' + esc(p.name) + '" data-ws="' + esc(p.ws || "") + '">' +
-        '<div class="t">📦 ' + esc(p.name) + tag(p) + "</div>" +
-        '<div class="d">' + p.count + " 个文件 · " + fmt(p.bytes) + " · " + when(p.newest) + "</div>" +
-        '<div style="margin-top:10px;display:flex;gap:8px;align-items:center">' +
-          '<button class="lnk" data-act="open">打开工作台 ›</button>' +
-          // 卡片上直接能带走：不用先打开工作台、再摸到"我的文件"页去打包（2026-09-27）
-          '<a class="lnk" href="/api/workspace/download?path=' + encodeURIComponent(p.name) + qa(p) + '" download style="opacity:.8">打包带走</a>' +
-          '<a class="lnk" href="' + pub + '" style="opacity:.8">发布到广场</a>' +
-        "</div></div>";
-    }).join("") || '<div class="cap">还没有"打包好"的项目 —— 在工作台里让 AI 把作品放进一个文件夹，它就会出现在这里。</div>';
-    if (loose.length) {
-      var n = loose.reduce(function (a, p) { return a + (p.count || 1); }, 0);
-      line.style.display = "";
-      line.innerHTML = "还有 " + n + " 个文件散在工作区里（" +
-        esc(loose.slice(0, 4).map(function (p) { return p.name; }).join("、")) + (loose.length > 4 ? " 等" : "") +
-        "）—— 在工作台里说一句「按项目整理进文件夹」，它们就会变成上面的卡片。";
-    }
-    box.addEventListener("click", function (e) {
-      var card = e.target.closest("[data-path]");
-      if (!card) return;
-      if (e.target.closest("[data-act=open]")) { var b = document.getElementById("openWs"); if (b) b.click(); return; }
-      if (e.target.tagName === "A") return;                       // 「打包带走」/「发布到广场」这类链接让它自己走，别当成"点卡片打开项目"
-      location.href = "/project.html?path=" + encodeURIComponent(card.dataset.path + "/") +
-        (card.dataset.ws ? "&ws=" + encodeURIComponent(card.dataset.ws) : "");
-    });
-  } catch (e) { /* 首页不该因为这块坏了整页 */ }
-})();
 </script>
 <script>
 /* 反馈：发到 /api/feedback，带上当前页面地址（管理员一眼知道你在哪卡住） */

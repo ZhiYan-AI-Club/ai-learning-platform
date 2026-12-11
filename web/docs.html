@@ -55,18 +55,21 @@
 </style>
 <link rel="stylesheet" href="/theme.css">
 <link rel="stylesheet" href="/nav.css">
+<link rel="stylesheet" href="/docs-layout.css">
 </head>
 <body>
 <div class="shell">
   <div id="siteNav"></div>
 
   <div class="wrap">
-    <nav class="toc">
+    <details class="docs-directory"><summary>页面目录</summary>
+    <nav class="toc" aria-label="页面目录">
       <div class="g">开始</div>
       <a href="#overview">总览</a>
       <a href="#auth">认证</a>
       <div class="g">HTTP API</div>
       <a href="#chat">POST /chat/completions</a>
+      <a href="#web">联网搜索 /tools</a>
       <a href="#pool">GET /pool</a>
       <a href="#healthz">GET /healthz</a>
       <div class="g">模型</div>
@@ -81,6 +84,7 @@
       <div class="g">做网页</div>
       <a href="#ask-ai">问AI()</a>
       <a href="#storage">存档 / 公共</a>
+      <a href="#guest-files">访客上传 / 读写工作区</a>
       <a href="#runtime">运行时契约 / 怎么搬走</a>
       <a href="#publish">发到广场</a>
       <a href="#inside">容器内 / 省 token</a>
@@ -89,6 +93,7 @@
       <a href="#examples">完整示例</a>
       <a href="#faq">常见问题</a>
     </nav>
+    </details>
 
     <div class="body">
       <h1>API 参考</h1>
@@ -284,6 +289,55 @@
           增量正文在 <code>choices[0].delta.content</code>。</p>
       </section>
 
+      <!-- ══════════ 联网搜索 ══════════ -->
+      <section id="web">
+        <h2>联网搜索：<code>/v1/tools/search</code></h2>
+        <div class="ep">
+          <span class="m">POST</span><code>/v1/tools/search</code>
+          <span class="tag">按次计费</span>
+        </div>
+        <p>让平台替你查一次网页，拿回<strong>标题、链接、摘要、日期</strong>。
+          它返回的是"搜索结果"，不是模型写过的总结 —— 要总结就自己把它喂给
+          <a href="#chat">chat/completions</a>；在作品里更省事的写法见 <a href="#ask-ai">问AI()</a> 的 <code>搜索: true</code>。</p>
+        <pre class="code">curl @@BASE@@/tools/search \
+  -H "Authorization: Bearer sk-你的钥匙" -H "content-type: application/json" \
+  -d '{"query":"dsh 怎么用 web search","count":5}'</pre>
+        <pre class="code">{"results":[
+  {"title":"…", "url":"https://…", "snippet":"…",
+   "date":"2026-10-26T00:00:00Z", "site_name":"…"}
+]}</pre>
+        <table>
+          <thead><tr><th>字段</th><th>类型</th><th>说明</th></tr></thead>
+          <tbody>
+            <tr><td><code>query</code> <span class="req">必填</span></td><td>string</td><td>搜索词。</td></tr>
+            <tr><td><code>count</code> <span class="opt">可选</span></td><td>number</td><td>要几条，1~50，默认 10。</td></tr>
+          </tbody>
+        </table>
+        <p>还有一个 <code>POST /v1/tools/fetch</code>：传 <code>{"url":"https://…"}</code>，
+          把网页正文抓成 Markdown 返回。<strong>摘要不够、要看原文时用它</strong>（模型给的日期/价格/版本号，
+          尤其要打开原文核对）。</p>
+        <div class="warn">
+          <b>⚠️ 这两个是按次计费的，别放在循环里</b>
+          <p>每次<strong>成功</strong> 0.005 元，记在调用者账上；每人每天<strong>搜索 120 次、抓取 60 次</strong>，
+            超了直接 <code>429</code>。失败、无结果、超时不计次也不计费。
+            别写"失败就重试"的死循环 —— 这道次数闸挡的就是它。</p>
+        </div>
+
+        <h3>让模型自己搜：用 <code>问AI({搜索:true})</code></h3>
+        <p>不想自己拼"搜索 + 总结"，就用平台注入的 <a href="#ask-ai"><code>问AI()</code></a>：</p>
+        <pre class="code">const r = await 问AI({ prompt: "今天北京天气怎么样？给出处", 搜索: true });
+r.文字   // 模型读完检索结果写的回答
+r.来源   // [{title, url, snippet, date}, …]</pre>
+        <ul>
+          <li>搜什么由模型决定，可以连着搜几次（默认最多 <strong>3 轮 / 6 次</strong>工具调用，
+            要改就传 <code>最多轮数</code> / <code>最多工具调用</code>）。</li>
+          <li>只支持非流式 —— 工具循环要读完一整条回复才知道要不要再搜。</li>
+          <li>搜索照上面的规矩计次计费；模型多跑的那一两轮也算 token。一句话就够的闲聊<strong>别开</strong>。</li>
+        </ul>
+        <p class="why">想自己写循环（自己的程序、自己的 agent）就用上面的 <code>/tools/search</code>
+          拿结果，自己塞进 <code>chat/completions</code> —— 怎么拼由你，平台不拦。</p>
+      </section>
+
       <!-- ══════════ pool ══════════ -->
       <section id="pool">
         <h2>GET /v1/pool</h2>
@@ -331,14 +385,23 @@
         <div class="note">
           <strong>「免费模式」不会偷偷用付费模型</strong>（2026-10-04 起）：免费通道全挂了会直接报错，
           不会悄悄升到稳定模型。想用稳定模型请显式选 <code>pool-paid</code>；想要免费又要快，
-          在工作台底部的<strong>「免费模式用」</strong>里挑一家 —— 选了那家优先，坏了会自动换下一家，
-          并在输入框上方告诉你是哪家答的。
+          <strong>免费模型由平台自动排队</strong>（先 Agnes 3.0 Flash，满了自动换魔搭 DeepSeek-V4.1-Flash）——
+          工作台里不让你逐家选（2026-11-01 起），省得"界面写着 A、其实 B 答的"。
+          想自己指定走某一条，用下面的 <code>ch:&lt;通道id&gt;</code>（那是 API 的用法）。
+          <br><br>
+          <strong>免费模型分两个池</strong>（2026-11-01 起）：<code>pool</code> 走<strong>开发池</strong>
+          （Agnes / 魔搭，答得准、会调工具、能看图）；<code>api</code> 走<strong>API 池</strong>
+          （Groq / 智谱 / OpenRouter，快、适合日常问答）。两边<strong>互不兜底</strong>：
+          API 池不会偷偷用付费模型，开发池也不会落到 API 池 —— 不然"砍掉"就是假的。
         </div>
         <table>
           <thead><tr><th>model</th><th>走哪些通道</th><th>什么时候用</th></tr></thead>
           <tbody>
-            <tr><td><code>pool</code> <span class="opt">默认</span></td><td>只走免费（Agnes / 魔搭 / 智谱 / OpenRouter）</td>
-              <td>日常首选。默认自动挑；工作台里可以指定先试哪一家，失败自动换下一家。</td></tr>
+            <tr><td><code>pool</code> <span class="opt">默认</span></td><td>只走开发池（Agnes 3.0 Flash → 魔搭 DeepSeek-V4.1-Flash）</td>
+              <td>写代码 / 多步任务的首选。平台自动先 Agnes、满了换魔搭；工作台里不让你逐家选。</td></tr>
+            <tr><td><code>api</code> / <code>api-light</code></td><td>只走 API 池（Groq gpt-oss-20b / 智谱 GLM-4.7-Flash / OpenRouter）</td>
+              <td>做小项目里的<strong>日常问答</strong>：快、免费，但不扛多步 agent、上下文也小（Groq 约 6 千 token）。
+                别拿它改代码或跑长任务 —— 那些用 <code>pool</code>。</td></tr>
             <tr><td><code>auto</code></td><td>同 <code>pool</code></td><td>别名，效果一样。</td></tr>
             <tr><td><code>pool-free</code></td><td>同 <code>pool</code></td>
               <td>旧名字，留着兼容。语义仍是"一分钱不花，失败就报错"。</td></tr>
@@ -354,13 +417,31 @@
         </table>
         <p class="why">填一个平台不认识的名字时，会按付费兜底处理（保持老行为），不会报 500 ——
           所以别名别拼错，拼错的代价是花你的额度。</p>
+
+        <h3 id="list-models">列出可选模型：<code>GET /v1/models</code></h3>
+        <p>学生自己写程序时，可以用这个接口拿到"我这个账号现在能选哪些模型"（OpenAI 兼容格式）。
+          把返回里的 <code>id</code> 直接填进 <code>chat/completions</code> 的 <code>model</code> 即可。</p>
+        <pre class="code">GET /v1/models
+→ {
+    "object": "list",
+    "data": [
+      { "id": "api-light", "owned_by": "platform" },   // 日常问答（API 池）
+      { "id": "pool",      "owned_by": "platform" },   // 写代码 / 多步任务
+      { "id": "ch:groq",   "owned_by": "api",  "name": "Groq gpt-oss-20b…" },
+      { "id": "ch:zhipu",  "owned_by": "api",  "name": "智谱 GLM-4.7-Flash…" }
+    ]
+  }</pre>
+        <p class="why">列表里出现 ≠ 一定能用：没钥匙/被关掉/不在白名单的通道不会列；
+          带图的请求仍会被"看不了图"的通道过滤掉。额度、限速、看图检查都在真正发请求那一层。</p>
       </section>
 
       <!-- ══════════ channels ══════════ -->
       <section id="channels">
         <h2>指定通道：ch:&lt;通道id&gt;</h2>
-        <p>免费池里有好几家，速度和能力差很多。想"就用某一家"时，把 <code>model</code> 写成
-          <code>ch:&lt;通道id&gt;</code>，例如 <code>ch:modelscope</code>、<code>ch:zhipu</code>、<code>ch:deepseek</code>。</p>
+        <p>同一个池子里有好几个模型，速度和能力差很多。想"就用某一个"时，把 <code>model</code> 写成
+          <code>ch:&lt;通道id&gt;</code>：开发池 <code>ch:agnes</code>、<code>ch:modelscope</code>；
+          API 池 <code>ch:groq</code>、<code>ch:zhipu</code>、<code>ch:openrouter</code>；
+          稳定 <code>ch:deepseek</code>。</p>
         <p>可用的 id 从 <code>GET /v1/pool</code> 的 <code>namedChannels</code> 里拿。用途：</p>
         <ul>
           <li>想固定用某一家（而不是让平台按顺序挑）；</li>
@@ -372,7 +453,8 @@
           点一个不存在或当前不可用的通道，会按"不认识的名字"处理，落到付费兜底。
           <br><br>
           <strong>点名 = 只走这一条，不会自动换家。</strong>想要"优先用它、坏了自动换下一家"，
-          用工作台底部的「免费模式用」—— 那是按你的账号存的偏好，接口这边每次请求都会生效。
+          工作台里**不开放**这个选择（平台自己排队）；项目 API 里请直接点名 <code>ch:&lt;通道id&gt;</code>
+          —— 点名的语义是"只走这一条，不会自动换"，想自动换就用 <code>api-light</code>。
         </div>
       </section>
 
@@ -435,6 +517,11 @@
       <section id="tool-ref">
         <h2>工具参数</h2>
 
+        <h3><code>platform_manual</code></h3>
+        <p>把<strong>这一整节</strong>原样读回来（同样是纯文本）。调用任何平台工具前先调它一次，
+          比"凭工具名猜参数"稳；<strong>没有参数</strong>。
+          有些客户端也能通过 MCP resource <code>platform://tools/manual</code> 读同一份内容 —— 读不到就用这个工具。</p>
+
         <h3><code>publish_project</code></h3>
         <p>把工作区里的一个文件或文件夹发布到平台「项目广场」，让同学能打开看。</p>
         <table>
@@ -463,7 +550,8 @@
 }</pre>
         <p class="why">认的 <code>need</code>：<code>save:user</code> / <code>save:shared</code> /
           <code>memory</code>（项目长期存储）/ <code>ai</code>（网页里调 <code>问AI()</code>）/
-          <code>upload</code> / <code>service</code>（后端）/ <code>camera</code> / <code>mic</code> /
+          <code>upload</code> / <code>workspace</code>（读访客工作区）/ <code>workspace:write</code>（读+写）/
+          <code>service</code>（后端）/ <code>camera</code> / <code>mic</code> /
           <code>geo</code> / <code>notify</code> / <code>fullscreen</code> / <code>clipboard</code>。
           写 <code>"mode": "存档"</code> 是 <code>need: ["save:user"]</code> 的简写。
           说明书里的 <code>entry</code>/<code>cover</code> 会先校验文件在不在，写错了自动退回。</p>
@@ -488,7 +576,10 @@
 
         <h3><code>ask_model</code></h3>
         <p>直接问平台的模型池一个问题，把回答拿回来。用途：换个思路、要个第二意见、跑一段长推理，
-          或者验证你自己写的程序调平台接口对不对。</p>
+          或者验证你自己写的程序调平台接口对不对。要它先上网查再答，加 <code>搜索: true</code>。</p>
+        <p class="why">平台会在你这条提问<strong>末尾</strong>补一句<strong>当前日期</strong>（只到天，北京时间），
+          所以问"今年""最新""最近"时它不会拿训练数据里的旧年份瞎猜。
+          <strong>不写进系统提示</strong>：那等于每次请求都改前缀，提示词缓存会全废（历史消息照常命中缓存）。</p>
         <table>
           <thead><tr><th>参数</th><th>类型</th><th>说明</th></tr></thead>
           <tbody>
@@ -500,6 +591,9 @@
             <tr><td><code>maxTokens</code></td><td>number</td><td>最多生成多少 token，默认 2048。</td></tr>
             <tr><td><code>temperature</code></td><td>number</td><td>0~2，越低越稳。默认不传。</td></tr>
             <tr><td><code>system</code></td><td>string</td><td>系统提示词，想给模型定个角色时用。</td></tr>
+            <tr><td><code>搜索</code></td><td>boolean</td><td><code>true</code> = 让模型自己联网搜：
+              它决定搜什么、搜几轮（最多 3 轮 / 6 次），平台把结果回填后再让它答，回答后面附来源。
+              搜索<strong>按次计费</strong>，记在 <code>billTo</code> 那一方；要最新事实、出处、价格时再开。</td></tr>
             <tr><td><code>billTo</code></td><td>string</td>
               <td><code>self</code>=你自己的额度（默认）；<code>platform</code>=平台买单。
                 <strong>只能填这两个值</strong> —— 填别人的账号会被忽略并记回你自己。</td></tr>
@@ -628,13 +722,18 @@
       <!-- ══════════ 完整示例 ══════════ -->
       <section id="examples">
         <h2>完整示例</h2>
+        <div class="note">
+          下面按<strong>日常问答</strong>写：<code>model</code> 用 <code>api-light</code>（API 池，快、免费）。
+          如果这段程序要替你做<strong>改代码、多步任务、读长文档</strong>，把 <code>api-light</code> 换成
+          <code>pool</code>（开发池），否则会又慢又容易错。
+        </div>
 
         <h3>curl</h3>
         <pre class="code">curl <span class="api-base">@@BASE@@</span>/chat/completions \
   -H "Authorization: Bearer sk-平台钥匙" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "pool",
+    "model": "api-light",
     "messages": [{"role":"user","content":"用一句话说明什么是变量"}]
   }'</pre>
 
@@ -647,7 +746,7 @@ client = OpenAI(
 )
 
 r = client.chat.completions.create(
-    model="pool",
+    model="api-light",
     messages=[{"role": "user", "content": "用一句话说明什么是变量"}],
 )
 print(r.choices[0].message.content)</pre>
@@ -660,7 +759,7 @@ print(r.choices[0].message.content)</pre>
     "Content-Type": "application/json",
   },
   body: JSON.stringify({
-    model: "pool",
+    model: "api-light",
     messages: [{ role: "user", content: "用一句话说明什么是变量" }],
   }),
 });
@@ -679,7 +778,7 @@ app.post("/api/ask", async (req, res) =&gt; {
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      model: "pool",
+      model: "api-light",
       messages: [{ role: "user", content: req.body.question }],
     }),
   });
@@ -701,7 +800,7 @@ const { answer } = await r.json();</pre>
         <pre class="code">curl <span class="api-base">@@BASE@@</span>/chat/completions \
   -H "Authorization: Bearer sk-平台钥匙" \
   -H "Content-Type: application/json" \
-  -d '{"model":"pool","stream":true,"messages":[{"role":"user","content":"讲个短故事"}]}'</pre>
+  -d '{"model":"api-light","stream":true,"messages":[{"role":"user","content":"讲个短故事"}]}'</pre>
       </section>
 
       <!-- ══════════ 问AI() ══════════ -->
@@ -711,19 +810,75 @@ const { answer } = await r.json();</pre>
           <strong>不用填钥匙、不用拼请求</strong>，打开页面时自动接好：</p>
         <pre class="code">const r = await 问AI({ prompt: "这题怎么做" });
 document.body.textContent = r.文字;
-// 还能拿到：r.通道（走了哪条） / r.花的是谁 / r.用量</pre>
+// 还能拿到：r.通道（走了哪条） / r.花的是谁 / r.用量
+
+// 让它先上网查一句（内置工具：搜索）
+const 查 = await 问AI({ prompt: "DeepSeek 最新版本是什么，给出处", 搜索: true });
+查.文字    // 答案
+查.来源    // [{title, url, snippet, date}] —— 自己渲染成链接列表最实在
+
+// 内置工具可以点菜：搜索 + 抓网页正文
+await 问AI({ prompt: "查一下官网价格，再打开官网核对", 工具: { 搜索: true, 抓取: true } });
+
+// 把自己写的函数交给模型调（模型决定调哪个、调几次）
+const r2 = await 问AI({
+  prompt: "把三个人的分数算平均，低于 60 的标出来",
+  工具: {
+    读分数: {
+      说明: "读某个人的分数",
+      参数: { 名字: "string" },              // 告诉模型要什么参数
+      执行: ({ 名字 }) => 存档.读("分数:" + 名字, 0)
+    }
+  }
+});
+r2.文字     // "小明 82、小红 55（低于60）…"
+r2.工具记录  // [{名字:"读分数", 参数:{名字:"小明"}, 结果:82}, …]
+
+// 想自己控 agent 循环？直接按 OpenAI 的写法传，平台不拦也不改：
+const r4 = await 问AI({
+  messages: [{ role: "user", content: "查一下明天北京天气" }],
+  tools: [{ type: "function", function: {
+    name: "get_weather", parameters: { type: "object", properties: { city: { type: "string" } } }
+  } }],
+  tool_choice: "auto"
+});
+r4.choices[0].message.tool_calls   // 原样给你；自己执行、自己把 tool 消息塞回去再问一次</pre>
 
         <table>
           <thead><tr><th>参数</th><th>类型</th><th>说明</th></tr></thead>
           <tbody>
             <tr><td><code>prompt</code></td><td>string</td><td>要问的内容。和 <code>messages</code> 二选一。</td></tr>
             <tr><td><code>messages</code></td><td>array</td><td>多轮对话数组，要自己控上下文时用。</td></tr>
-            <tr><td><code>model</code></td><td>string</td><td>默认 <code>pool</code>。取值同 <a href="#models">model 取值</a>。</td></tr>
+            <tr><td><code>model</code></td><td>string</td><td>默认 <code>api-light</code>（日常问答走 API 池）。要更会想 / 长上下文就传 <code>pool</code>。取值同 <a href="#models">model 取值</a>。</td></tr>
             <tr><td><code>maxTokens</code></td><td>number</td><td>最多生成多少 token。</td></tr>
             <tr><td><code>temperature</code></td><td>number</td><td>0~2，越低越稳。</td></tr>
             <tr><td><code>system</code></td><td>string</td><td>系统提示词。</td></tr>
+            <tr><td><code>搜索</code></td><td>boolean</td><td><code>true</code> 等价于 <code>工具: { 搜索: true }</code> 的简写。
+              按次计费；不是每句都值得开。</td></tr>
+            <tr><td><code>工具</code></td><td>object | array</td><td>给模型用的工具。两种写法：<br>
+              ① 内置工具：<code>{ 搜索: true, 抓取: true }</code>（或 <code>["搜索","抓取"]</code>）—— 平台已经有的，写一行就开；<br>
+              ② 你自己的函数：<code>{ 读分数: { 说明, 参数, 执行 } }</code>，<code>执行</code> 可以是 async 函数。</td></tr>
+            <tr><td><code>tools</code> / <code>tool_choice</code> 等</td><td>—</td><td>标准 OpenAI 字段，
+              <strong>除了下面几个平台参数，其余全部原样转发</strong>（<code>response_format</code>、<code>top_p</code>、
+              <code>stop</code>、<code>seed</code>… 都能带）。传了 <code>tools</code> 又不给 <code>工具</code> 时，
+              平台<strong>不替你跑循环</strong>：<code>tool_calls</code> 原样交回，你自己决定怎么接着调。</td></tr>
+            <tr><td><code>最多轮数</code></td><td>number</td><td>内置/自定义工具最多自动跑几轮，默认 3。</td></tr>
+            <tr><td><code>最多工具调用</code></td><td>number</td><td>一次 <code>问AI()</code> 最多执行几次工具，默认 6。</td></tr>
           </tbody>
         </table>
+
+        <h3>工具是怎么跑的</h3>
+        <ul>
+          <li><strong>模型自己决定叫哪个、叫几次</strong>：它返回"要调 读分数(名字=小明)"，平台把结果塞回去，再让它接着答 ——
+            默认最多 <strong>3 轮</strong>、<strong>6 次</strong>工具调用（<code>最多轮数</code> / <code>最多工具调用</code> 可改）。</li>
+          <li><strong>你的函数在你自己的页面里跑</strong>：平台上只做"转交"，模型看不到你的钥匙，也碰不到平台内部。广场里同理，函数在作品沙箱里执行。</li>
+          <li><strong>名字可以写中文</strong>：发给模型时会自动换成符合规范的英文名（<code>tool_1</code> /
+            <code>web_search</code>），拿回来平台再换回你写的名字 —— <code>工具记录</code> 里还是「读分数」。
+            （OpenAI 那套规范只允许字母/数字/下划线/短横线，中文名会被 Groq 这类严格的上游直接拒掉。）</li>
+          <li><strong>每次调用都留痕</strong>：<code>r.工具记录</code> 里有名字、参数、结果（各截断），调试时直接看它到底查了什么。</li>
+          <li><strong>结果会被截断</strong>：单条结果最多 4000 字符回填给模型（长了会吃光上下文），所以抓网页别指望它整篇读完。</li>
+          <li><strong>收费</strong>：每一轮都是一次真实模型请求（按 token 计）；内置的<strong>搜索/抓取另按次计费</strong>（见 <a href="#web">联网搜索</a>）。</li>
+        </ul>
         <div class="note">
           <strong>钥匙由平台填，但"花谁的钱"分两种场合</strong>：
           你自己在工作台里<strong>预览</strong>时，花你本人的额度；
@@ -731,6 +886,13 @@ document.body.textContent = r.文字;
           作品要发广场，记得在 <code>project.json</code> 的 <code>need</code> 里写 <code>"ai"</code>，否则不会注入这个函数。
           （广场里的 <code>问AI()</code> 现在<strong>先只对管理员账号开</strong>，试点稳了再放开。）
           网页里<strong>千万别自己写 <code>sk-</code> 开头的钥匙</strong> —— 既没必要，发到广场还会泄露。
+          <br><br>
+          <strong>和直接调 API 的关系</strong>：<code>问AI()</code> 就是把"带钥匙发一次 chat/completions"
+          包了一层 —— 除了 <code>prompt</code> / <code>system</code> / <code>messages</code> / <code>maxTokens</code>
+          / <code>搜索</code> / <code>工具</code> / <code>最多轮数</code> / <code>最多工具调用</code> 这几个平台参数，
+          其余字段（<code>tools</code>、<code>tool_choice</code>、<code>response_format</code>、<code>top_p</code>…）
+          <strong>原样转给模型</strong>，返回里的 <code>choices</code> 也原样保留。
+          目前<strong>只支持非流式</strong>（传 <code>stream:true</code> 会直接报错）；要流式请用平台模型接口。
         </div>
       </section>
 
@@ -754,6 +916,42 @@ document.body.textContent = r.文字;
           </tbody>
         </table>
         <p class="why">两个参数：键名、默认值。键不存在时返回默认值。</p>
+      </section>
+
+      <!-- ══════════ 访客上传 / 读·写访客工作区（2026-11-01 从学生说明书搬来） ══════════ -->
+      <section id="guest-files">
+        <h2>作品要访客的文件：<code>上传</code> / <code>工作区</code></h2>
+        <p>作品可以让<strong>打开它的人</strong>传文件，或者（经他当场同意）读、写他工作区里的一个文件夹。
+          两样都要先在 <code>project.json</code> 的 <code>need</code> 里申请，没申请就没有对应的函数。</p>
+
+        <h3>访客上传：<code>need: ["upload"]</code></h3>
+        <pre class="code">const r = await 上传.选();        // 弹文件选择框；返回 { 网址, 字节 }
+document.body.innerHTML = '<img src="' + r.网址 + '">';
+// 手上已经有 File 对象时：await 上传.送(file)</pre>
+        <ul>
+          <li>文件存在<strong>项目自己的目录</strong>里，算<strong>作者</strong>的磁盘额度。</li>
+          <li>只收图片 / 音视频 / 文本 / PDF / 压缩包；<strong>不收 html、svg</strong>（防止上传一个能执行脚本的页面）。</li>
+          <li>单个 ≤4MB，一个项目最多 50 个。</li>
+        </ul>
+
+        <h3>读/写访客的工作区：<code>need: ["workspace"]</code> / <code>["workspace:write"]</code></h3>
+        <pre class="code">await 工作区.选();                            // 访客当场选一个文件夹；选不选、选哪个，由他决定
+const r = await 工作区.读("示例.txt");         // 读：返回 { 文字 } 或 { 数据网址 }
+const w = await 工作区.写("结果.txt", "内容"); // 写：只有 need 里有 workspace:write 才有这个函数
+await 工作区.写("截图.png", blob);             // 也可以写 Blob / ArrayBuffer（≤4MB）
+await 工作区.收回();                           // 随时收回</pre>
+        <ul>
+          <li>访客没点之前，作品<strong>一个字节都读不到</strong>（会报错，别硬试）。</li>
+          <li><b>写</b>要两把钥匙：<code>need</code> 里写 <code>workspace:write</code>，<strong>并且</strong>访客在弹窗里勾上「允许新建文件」—— 默认只读。</li>
+          <li>写<strong>只新建、不覆盖</strong>：同名自动变成 <code>名字 (2).txt</code>；隐藏文件、<code>AGENTS.md</code>、可执行/脚本类一律拒。</li>
+          <li>一次授权最多 20 个文件 / 8MB（单个 ≤4MB）；壳页面右下角的条上有「撤销写入」，只删这次新建的。</li>
+          <li>授权<strong>只在内存里</strong>：作品开着才有效，关掉就作废，下次要重新点 —— 别当长期权限用。</li>
+          <li>只能碰他选的那个文件夹里面的东西，<code>../</code> 越界会被挡。</li>
+          <li>界面：桌面是居中弹窗、手机从底部升起；授权后右下角常驻状态条，写过后出现「撤销写入」。</li>
+        </ul>
+
+        <p class="why">两者都走平台壳页面 <code>postMessage</code> 转发、由服务端认人，页面里拿不到任何钥匙 ——
+          原理同下面的「运行时契约」。</p>
       </section>
 
       <!-- ══════════ 运行时契约（2026-10-16 加） ══════════ -->
@@ -979,6 +1177,14 @@ window.问AI = window.问AI || (参数 => fetch("https://你的模型地址/v1/c
       '<div class="why" style="margin-top:6px">接口地址：' + j.baseURL + '</div>';
   };
 })();
+</script>
+<script>
+const directory = document.querySelector('.docs-directory');
+const compactDocs = matchMedia('(max-width:760px)');
+function syncDirectory(){directory.open = !compactDocs.matches;directory.classList.add('ready');}
+compactDocs.addEventListener('change',syncDirectory);syncDirectory();
+directory.addEventListener('click',event=>{if(compactDocs.matches && event.target.closest('a'))directory.open=false;});
+document.querySelectorAll('.body table').forEach(table=>{const region=document.createElement('div');region.className='docs-table-scroll';region.tabIndex=0;region.setAttribute('role','region');region.setAttribute('aria-label','可横向滚动的参考表格');table.before(region);region.append(table);});
 </script>
 </body>
 </html>

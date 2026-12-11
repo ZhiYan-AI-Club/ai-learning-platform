@@ -38,19 +38,23 @@
 </style>
 <link rel="stylesheet" href="/theme.css">
 <link rel="stylesheet" href="/nav.css">
+<link rel="stylesheet" href="/base.css">
 </head>
-<body>
-<div class="wrap">
+<body class="pui-refresh">
+<div class="wrap pui-page pui-page--read">
 <div id="siteNav"></div>
+  <header class="pui-page-heading">
   <h1>怎么让你的想法变成真的</h1>
-  <p class="sub">不用会写代码，不用背命令。<b>你只要会说人话。</b></p>
+  <p class="sub lede">不用会写代码，不用背命令。<b>你只要会说人话。</b></p>
+  </header>
+
 
   <div class="big">
     把它当成一个<b>特别听话、什么都会做的搭子</b>：<br>
     你说清楚想要什么，它就动手做出来；做得不对，你说一声，它接着改。
   </div>
 
-  <div class="card" id="wherefirst">
+  <div class="pui-card card" id="wherefirst">
     <h3>📍 先说清楚：哪件事在这儿做，哪件事回自己电脑做</h3>
     <p>这里的 AI 用的是一台<b>服务器上的电脑</b>，它看不见你自己电脑里的东西（你的相册、聊天记录、桌面上的表格、游戏存档、浏览器收藏夹，它一个都读不到）。所以：</p>
     <ul>
@@ -60,37 +64,37 @@
     <div class="tip">一句话：<b>做出来是给别人用的，在这儿做；只给你自己电脑/你自己数据用的，在自己电脑上做。</b>拿不准就问工作台里的 AI 一句"这个是不是得在我本地做"。</div>
   </div>
 
-  <div class="step"><div class="n">1</div><div>
+  <div class="pui-card step"><div class="n">1</div><div>
     <h3>开口就行，说人话</h3>
     <p>不用想"该怎么问"。就像跟同学说话一样，把你的想法说出来。</p>
     <span class="e good"><i>这样说就行</i>「我想做一个能在手机上玩的小游戏」</span>
   </div></div>
 
-  <div class="step"><div class="n">2</div><div>
+  <div class="pui-card step"><div class="n">2</div><div>
     <h3>多说三件事，它会做得好很多</h3>
     <p><b>给谁用 · 什么感觉 · 怎样算做好了</b>。多这 10 秒，能省掉来回好几轮。</p>
     <span class="e bad"><i>太笼统</i>「做个游戏」</span>
     <span class="e good"><i>清楚多了</i>「做一个贪吃蛇，给我和同学在课间玩，手指滑着控制，速度别太快，输一局只要半分钟」</span>
   </div></div>
 
-  <div class="step"><div class="n">3</div><div>
+  <div class="pui-card step"><div class="n">3</div><div>
     <h3>它做，你在旁边看着</h3>
     <p>它会一边做一边告诉你它在干什么。看不懂没关系，<b>看结果就行</b>：做出来长什么样、能不能用。</p>
   </div></div>
 
-  <div class="step"><div class="n">4</div><div>
+  <div class="pui-card step"><div class="n">4</div><div>
     <h3>不满意，说"哪里不对"，别说"坏了"</h3>
     <p>把<span>你看到的现象</span>说出来，它就能直接找到地方改。</p>
     <span class="e bad"><i>它只能猜</i>「不行，重做」</span>
     <span class="e good"><i>它马上知道去改哪</i>「点了开始没反应」／「字太小了，手机上看不清」／「太快了，根本来不及反应」</span>
   </div></div>
 
-  <div class="step"><div class="n">5</div><div>
+  <div class="pui-card step"><div class="n">5</div><div>
     <h3>做出来了，就是你的项目</h3>
     <p>它会被收进<b>「我的项目」</b>里。以后随时能打开，也能拿给同学、老师看。</p>
   </div></div>
 
-  <div class="card">
+  <div class="pui-card card">
     <h3>🎒 三句万能句式（背下来就够用）</h3>
     <ol>
       <li><b>「我想要一个……」</b>——开头永远这么说。</li>
@@ -100,13 +104,30 @@
     <div class="tip">想不出来做什么？点一张给你的卡片就行，它会帮你起个头。</div>
   </div>
 
-  <div class="card">
+  <div class="pui-card card" id="search">
+    <h3>🔎 让它上网查东西</h3>
+    <p>它不是"什么都知道"：训练数据有截止时间，<b>今天的事、最新的价格/版本/公告，它可能记错</b>。要它查，直接说：</p>
+    <ol>
+      <li><b>「帮我搜一下……」</b> —— 它会自己上网搜，再拿搜到的东西回答你。</li>
+      <li><b>「这个是最新的吗？去网上确认一下，给我链接」</b> —— 核对时间、价格、版本号时这么说。</li>
+      <li><b>「只信官方和论文，别的先别算」</b> —— 它会优先看官网、公告、论文原文。</li>
+    </ol>
+    <p>它每次搜完，会把<b>来源链接</b>一起给你。做作业、写报告要贴出处的时候，直接用它给的链接。</p>
+    <div class="tip">
+      两件事：① 搜一次就是一次真实开销（平台按次计费，每人每天 120 次），<b>别让它循环搜着玩</b>；
+      ② 链接<b>自己点开看一眼</b> —— 搜到的网页也会写错，尤其是时间、价格、版本号。
+      想让它查得更准，就把话说具体：「2026 年 10 月之后的」「官网的」「带 site:arxiv.org 的」。
+    </div>
+  </div>
+
+  <div class="pui-card card">
     <h3>🙋 常见问题</h3>
     <ol>
       <li><b>我什么都不会，能做出来吗？</b> → 能。你要会的只有"把想要的说清楚"。</li>
       <li><b>做坏了怎么办？</b> → 不会坏。这是你自己的空间，随便试，影响到不别人。</li>
       <li><b>想不出来做什么？</b> → 点卡片，或者先说"我想做点好玩的"。</li>
       <li><b>要装什么软件吗？</b> → 不用。打开网页就能用，教室的电脑、手机都行。</li>
+      <li><b>它知道今天发生的事吗？</b> → 不一定。让它搜一下（见上面 🔎），别直接信它凭记忆说的"最新"。</li>
       <li><b>能让它看看我电脑里的文件吗？</b> → 不能，它读不到你电脑里的任何东西（只看得见平台这边的工作区）。要分析你本机的数据，就在自己电脑上做。</li>
     </ol>
   </div>

@@ -3,42 +3,31 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>独立作品 · 零基础 AI 学习平台</title>
+<title>大型项目 · 零基础 AI 学习平台</title>
+<!-- 2026-11-29：这一页并进了「项目广场」的「大型项目」一栏（锚点 #large）。
+     为什么留这个文件而不是删掉：聊天记录、收藏、别人发的链接里还有 /games.html，
+     直接删就是 404 —— 留一页跳转，旧链接照样能用。
+     内容只有一个真相：web/community.html 的 #large（数据来自 /g/index.json）。 -->
+<meta http-equiv="refresh" content="0; url=/community.html#large">
+<link rel="canonical" href="/community.html">
 <link rel="stylesheet" href="/theme.css">
 <link rel="stylesheet" href="/nav.css">
 <link rel="stylesheet" href="/base.css">
 <style>
-  .g-card{padding:0;overflow:hidden}
-  .g-card img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;background:var(--pui-card-on)}
-  .g-card .bd{padding:var(--pui-sp-3)}
-  .g-card .t{font-size:var(--pui-fs-md);font-weight:600}
-  .g-card .d{color:var(--pui-ink-3);font-size:var(--pui-fs-sm)}
-  .g-card .m{display:flex;gap:var(--pui-sp-2);align-items:center;flex-wrap:wrap;margin-top:var(--pui-sp-2)}
-  .g-card .m a{margin-left:auto}
+  .jump{max-width:560px;margin:12vh auto 0;text-align:center}
+  .jump .big{font-size:15px;font-weight:600;margin-bottom:6px}
 </style>
 </head>
 <body>
-<div class="pui-page pui-page--wide">
+<div class="pui-page">
   <div id="siteNav"></div>
-
-  <h1>独立作品</h1>
-  <p class="lede">体积大、跑得重的作品，直接放在服务器上跑（不占项目广场的 20MB 额度）。点开就能玩；第一次要下载，慢一点是正常的。</p>
-
-  <div class="sec-t">能玩的</div>
-  <div class="pui-card pui-fx-lift g-card">
-    <img src="/g/no8school/data/No8school0.3.png" alt="E栋 · 归途" loading="lazy">
-    <div class="bd">
-      <div class="t">E栋 · 归途</div>
-      <div class="d">Godot 4.7 做的 3D 宿舍剧情：走、看、线索都藏在宿舍里。约 112MB，第一次打开要等下载，点一下画面才能移动鼠标视角。</div>
-      <div class="m">
-        <span class="pui-badge">3D</span><span class="pui-badge">剧情</span><span class="pui-badge">电脑体验更好</span>
-        <a class="pui-btn pui-btn--primary" href="/g/no8school/run.html">开始玩 →</a>
-      </div>
-    </div>
+  <div class="jump">
+    <div class="big">大型项目现在在「项目广场」里</div>
+    <p class="lede">几十上百 MB 的 3D 作品并到了广场的「大型项目」一栏。正在带你过去…</p>
+    <p><a class="pui-btn pui-btn--primary" href="/community.html#large">没跳过去？点这里 →</a></p>
   </div>
-
-  <p class="lede" style="margin-top:var(--pui-sp-4)">想看别的同学的小项目？去 <a href="/community.html">项目广场</a>。</p>
 </div>
+<script>location.replace("/community.html#large");</script>
 <script src="/nav.js"></script>
 </body>
 </html>

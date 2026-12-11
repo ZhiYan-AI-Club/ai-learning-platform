@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="zh-CN">
+<!--
+  社团对外展示页（预览版，素材全部占位）。将来根路径 / 会路由到这页：
+  未登录访客看展示，点「进入学习平台」才去登录。
+
+  从 _template.html 复制改写，和别的页面不同的两点：
+    · 面向访客：不放 #siteNav、不引 nav.js，所以 theme.css 里 `body:has(#siteNav)` 那层自动规则不生效，
+      深色底靠 base.css 的 body 背景色 + body.pui-grad-ambient；
+    · 首屏两行字是 canvas 粒子拼出来的，DOM 里那两行是透明占位（给读屏软件，也用来给粒子定位）。
+-->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>智衍 AI 社 · ZhiYan-AI-Club（展示页预览）</title>
+<link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/nav.css">
+<link rel="stylesheet" href="/base.css">
+<style>
+  /* 本页独有：首屏（字在 canvas 里，DOM 只占位）+ 现有类覆盖不到的两处网格和一条时间线。颜色/间距/圆角全走 token。 */
+  .hero{position:relative;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--pui-sp-5);padding:var(--pui-sp-5) var(--pui-pad);overflow:hidden;text-align:center}
+  .hero canvas{position:absolute;inset:0;width:100%;height:100%}
+  .hero h1{margin:0;line-height:1.2;font-weight:800;color:transparent;user-select:none;pointer-events:none}
+  .hero h1 span{display:block}
+  .hero h1 span:first-child{font-size:clamp(14px,2.6vw,34px);font-weight:600}
+  .hero h1 span:last-child{font-size:clamp(26px,9vw,132px)}
+  .hero .lede{margin:0;color:var(--pui-ink-2)}
+  .hero .pui-btn{padding:var(--pui-sp-3) var(--pui-sp-5);font-size:var(--pui-fs-lg);text-decoration:none}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:var(--pui-sp-2)}
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--pui-sp-2)}
+  @media (max-width:720px){.stats{grid-template-columns:repeat(2,1fr)}}
+  .num{display:block;font-size:var(--pui-fs-xl);font-weight:700;line-height:1.5}
+  .tl{list-style:none;margin:0;padding:0 0 0 var(--pui-sp-5);border-left:1px solid var(--pui-line);display:grid;gap:var(--pui-sp-3)}
+  .tl li{position:relative}
+  .tl li::before{content:"";position:absolute;left:calc(var(--pui-sp-5) * -1 - 4.5px);top:var(--pui-sp-4);width:7px;height:7px;border-radius:50%;background:var(--pui-accent)}
+</style>
+</head>
+<body class="pui-grad-ambient">
+
+<header class="hero" id="hero">
+  <canvas id="fx" aria-hidden="true"></canvas>
+  <h1 id="heroT"><span>Welcome to</span><span>ZhiYan-AI-Club</span></h1>
+  <p class="lede pui-fx-in" style="--pui-delay:2200ms">占位：副标题占位句，一句话说清智衍 AI 社是做什么的。</p>
+  <a class="pui-btn pui-btn--primary pui-fx-in pui-fx-press" style="--pui-delay:2800ms" href="/index.html">进入学习平台</a>
+</header>
+
+<main class="pui-page pui-page--wide">
+
+  <section class="pui-fx-reveal">
+    <div class="sec-t">技术力展示 · 占位</div>
+    <div class="cards">
+      <div class="pui-card pui-fx-lift pui-grad-surface"><span class="pui-idea">占位 · 技术方向一</span><span class="pui-idea-sub">占位：这里之后放作品截图和一句话说明。</span></div>
+      <div class="pui-card pui-fx-lift pui-grad-surface"><span class="pui-idea">占位 · 技术方向二</span><span class="pui-idea-sub">占位：这里之后放作品截图和一句话说明。</span></div>
+      <div class="pui-card pui-fx-lift pui-grad-surface"><span class="pui-idea">占位 · 技术方向三</span><span class="pui-idea-sub">占位：这里之后放作品截图和一句话说明。</span></div>
+    </div>
+  </section>
+
+  <section class="pui-fx-reveal">
+    <div class="sec-t">数据条 · 占位</div>
+    <div class="stats">
+      <div class="pui-card pui-fx-lift"><b class="num pui-grad-text">000</b><span class="pui-idea-sub">社团成员 · 占位</span></div>
+      <div class="pui-card pui-fx-lift"><b class="num pui-grad-text">000</b><span class="pui-idea-sub">作品数 · 占位</span></div>
+      <div class="pui-card pui-fx-lift"><b class="num pui-grad-text">000</b><span class="pui-idea-sub">累计对话 · 占位</span></div>
+      <div class="pui-card pui-fx-lift"><b class="num pui-grad-text">000</b><span class="pui-idea-sub">学习时长 · 占位</span></div>
+    </div>
+  </section>
+
+  <section class="pui-fx-reveal">
+    <div class="sec-t">成果时间线 · 占位</div>
+    <ol class="tl">
+      <li class="pui-card"><span class="pui-badge">占位 · 时间</span><b class="pui-idea">占位：成果标题一</b><span class="pui-idea-sub">占位：一句话说清这条成果是什么。</span></li>
+      <li class="pui-card"><span class="pui-badge">占位 · 时间</span><b class="pui-idea">占位：成果标题二</b><span class="pui-idea-sub">占位：一句话说清这条成果是什么。</span></li>
+      <li class="pui-card"><span class="pui-badge">占位 · 时间</span><b class="pui-idea">占位：成果标题三</b><span class="pui-idea-sub">占位：一句话说清这条成果是什么。</span></li>
+      <li class="pui-card"><span class="pui-badge">占位 · 时间</span><b class="pui-idea">占位：成果标题四</b><span class="pui-idea-sub">占位：一句话说清这条成果是什么。</span></li>
+    </ol>
+  </section>
+
+  <section class="pui-fx-reveal">
+    <div class="pui-card pui-grad-surface" style="text-align:center;padding:var(--pui-sp-5)">
+      <b class="pui-idea">占位 · 尾部 CTA</b>
+      <p class="lede" style="margin:var(--pui-sp-2) auto var(--pui-sp-4)">占位：一句邀请语，招呼访客进来看看。</p>
+      <a class="pui-btn pui-btn--primary pui-fx-press" href="/index.html">进入学习平台</a>
+    </div>
+  </section>
+
+  <p class="sec-t" style="text-align:center">智衍 AI 社 · 展示页预览 · 全部内容占位</p>
+
+</main>
+
+<script>
+(() => {
+  const hero = document.getElementById('hero'), cv = document.getElementById('fx'), ctx = cv.getContext('2d');
+  const lines = [...document.querySelectorAll('#heroT span')];
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  // canvas 不认 var()：借一个探针元素把 token 解析成 rgb()，画布里的颜色一律从 token 读
+  const probe = document.createElement('i');
+  document.body.appendChild(probe);
+  const tok = n => (probe.style.color = `var(${n})`, getComputedStyle(probe).color.match(/[\d.]+/g).slice(0, 3).map(Number));
+  const INK = tok('--pui-ink'), ACC = tok('--pui-accent');
+  probe.remove();
+  const FONT = getComputedStyle(document.documentElement).getPropertyValue('--pui-font').trim();
+  const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+  const sprite = c => {
+    const s = document.createElement('canvas'); s.width = s.height = 32;
+    const g = s.getContext('2d'), gr = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+    gr.addColorStop(0, rgba(c, 1)); gr.addColorStop(.5, rgba(c, .85)); gr.addColorStop(1, rgba(c, 0));
+    g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
+    return s;
+  };
+  const SPR = [sprite(INK), sprite(ACC)];
+
+  let W = 0, H = 0, N = 0, nT = 0, txt = [], pulse = null;
+  let x, y, z, ph, ci, tx, ty, sx, sy, dl, on, sd, rad;
+
+  // 量画布、量两行字落在哪 —— 只在启动和 resize 时读 layout，raf 里不读
+  function measure() {
+    W = hero.clientWidth; H = hero.clientHeight;
+    const d = Math.min(window.devicePixelRatio || 1, 2);
+    cv.width = Math.round(W * d); cv.height = Math.round(H * d);
+    ctx.setTransform(d, 0, 0, d, 0, 0);
+    const c = cv.getBoundingClientRect();
+    txt = lines.map(el => {
+      const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
+      let fs = parseFloat(cs.fontSize);
+      const font = () => `${cs.fontWeight} ${fs}px ${FONT}`;
+      ctx.font = font();
+      const over = ctx.measureText(el.textContent).width / (W * .92);   // 窄屏碰上宽字体：超出九成屏宽就缩字号
+      if (over > 1) fs /= over;
+      return { s: el.textContent, font: font(), x: r.left - c.left + r.width / 2, y: r.top - c.top + r.height / 2 };
+    });
+    const cy = (txt[0].y + txt[1].y) / 2;
+    pulse = ctx.createRadialGradient(W / 2, cy, 0, W / 2, cy, Math.max(W, H) * .6);
+    pulse.addColorStop(0, rgba(INK, .5)); pulse.addColorStop(.22, rgba(ACC, .22)); pulse.addColorStop(1, rgba(ACC, 0));
+  }
+
+  // 离屏 canvas 画两行字 → getImageData 采样目标点
+  function sample() {
+    const oc = document.createElement('canvas'); oc.width = W; oc.height = H;
+    const o = oc.getContext('2d');
+    o.fillStyle = rgba(INK, 1); o.textAlign = 'center'; o.textBaseline = 'middle';
+    for (const t of txt) { o.font = t.font; o.fillText(t.s, t.x, t.y); }
+    const img = o.getImageData(0, 0, W, H).data;
+    const split = Math.round(lines[1].getBoundingClientRect().top - cv.getBoundingClientRect().top);
+    const ink = [0, 0];
+    for (let yy = 0; yy < H; yy++) for (let xx = 0; xx < W; xx++) if (img[(yy * W + xx) * 4 + 3] > 128) ink[yy < split ? 0 : 1]++;
+    // 两行分开采样：小字行步长跟字号走；大字行步长 = √(墨迹面积 / 粒子数)，保证每颗粒子都有点可落
+    const want = Math.round(N * .7);
+    const n0 = Math.min(Math.round(ink[0] / clamp(parseFloat(getComputedStyle(lines[0]).fontSize) * .13, 2, 4) ** 2), Math.round(want * .35));
+    const st = [Math.sqrt(ink[0] / Math.max(1, n0)), Math.max(2, Math.sqrt(ink[1] / Math.max(1, want - n0)))];
+    const pts = [];
+    for (let k = 0; k < 2; k++) for (let yy = (k ? split : 0) + st[k] / 2, y1 = k ? H : split; yy < y1; yy += st[k]) for (let xx = st[k] / 2; xx < W; xx += st[k]) if (img[(Math.floor(yy) * W + Math.floor(xx)) * 4 + 3] > 128) pts.push(xx, yy);
+    const half = pts.length / 2;
+    if (half > want) {   // 采多了就随机抽掉
+      for (let i = half - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; for (let q = 0; q < 2; q++) { const a = i * 2 + q, b = j * 2 + q, v = pts[a]; pts[a] = pts[b]; pts[b] = v; } }
+      pts.length = want * 2;
+    }
+    return { pts, split, st };
+  }
+
+  function seed() {
+    N = clamp(Math.round(W * H / 1400), 420, 900);   // 粒子总数按视口面积自适应
+    const { pts, split, st } = sample(), had = on;
+    nT = pts.length / 2;
+    [x, y, z, ph, ci, tx, ty, sx, sy, dl, on, sd, rad] = Array.from({ length: 13 }, () => new Float32Array(N));
+    for (let i = 0; i < N; i++) {
+      x[i] = Math.random() * W; y[i] = Math.random() * H; ph[i] = Math.random() * 6.283; ci[i] = Math.random() < .35 ? 1 : 0;
+      if (i < nT) {
+        tx[i] = pts[i * 2]; ty[i] = pts[i * 2 + 1]; dl[i] = Math.random() * 250; sd[i] = Math.random() < .5 ? -1 : 1;
+        z[i] = .55 + Math.random() * .45; rad[i] = clamp(st[ty[i] < split ? 0 : 1] * .42, 1.2, 3.4);
+        if (had && had[i]) { on[i] = 1; x[i] = sx[i] = tx[i]; y[i] = sy[i] = ty[i]; }   // 已经成形的：改了窗口尺寸就直接落到新目标点，不重播
+      } else z[i] = Math.random() ** 1.7;
+    }
+  }
+
+  let t0 = 0, last = 0, vis = true, queued = false;
+  const kick = () => { if (!queued) { queued = true; requestAnimationFrame(frame); } };
+  // 时间线（ms）：0 流动 → 500 起受文字引力汇聚 → 1600 成形 + 光脉冲 → 2200 副标题 → 2800 按钮（后两步是 CSS 延迟）
+  function frame(now) {
+    queued = false;
+    if (!vis) return;
+    if (!t0) t0 = last = now;
+    const t = now - t0, dt = Math.min(50, now - last) / 1000; last = now;
+    ctx.clearRect(0, 0, W, H);
+    ctx.globalCompositeOperation = 'lighter';
+    const ua = clamp((t - 1250) / 350, 0, 1) * .2;   // 成形时垫一层很淡的字底，粒子仍是主角
+    if (ua > 0) {
+      ctx.globalAlpha = ua; ctx.fillStyle = rgba(ACC, 1); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (const l of txt) { ctx.font = l.font; ctx.fillText(l.s, l.x, l.y); }
+    }
+    for (let i = 0; i < N; i++) {
+      const s = t - 500 - dl[i], tw = .78 + .22 * Math.sin(t * .002 + ph[i]);
+      let a = .1 + .75 * z[i] * z[i], r = .7 + 1.5 * z[i];
+      if (i < nT && s >= 0) {
+        // 汇聚：0.85s 缓出飞向目标点，走一道弧线；到位后只留轻微抖动，字保持"活着"
+        if (!on[i]) { on[i] = 1; sx[i] = x[i]; sy[i] = y[i]; }
+        const k = Math.min(1, s / 850), e = 1 - (1 - k) ** 3, ax = tx[i] - sx[i], ay = ty[i] - sy[i], arc = Math.sin(Math.PI * e) * .22 * sd[i], j = e * Math.max(.45, rad[i] * .3);
+        x[i] = sx[i] + ax * e - ay * arc + Math.sin(t * .004 + ph[i]) * j;
+        y[i] = sy[i] + ay * e + ax * arc + Math.cos(t * .0033 + ph[i] * 1.7) * j;
+        a = a * tw * (1 - e) + (.84 + .16 * Math.sin(t * .003 + ph[i])) * e;
+        r += (rad[i] - r) * e;
+      } else {
+        // 流场：三个正弦叠出来的伪噪声角度；深度越近漂得越快、越亮、越大（近亮远暗）
+        const ang = Math.sin(x[i] * .0021 + t * .00013) * 2.4 + Math.sin(y[i] * .0027 - t * .00017) * 2.4 + Math.sin((x[i] + y[i]) * .0011) * 1.6, v = (6 + 30 * z[i]) * dt;
+        x[i] += Math.cos(ang) * v; y[i] += Math.sin(ang) * v;
+        if (x[i] < -8) x[i] += W + 16; else if (x[i] > W + 8) x[i] -= W + 16;
+        if (y[i] < -8) y[i] += H + 16; else if (y[i] > H + 8) y[i] -= H + 16;
+        a *= tw;
+      }
+      ctx.globalAlpha = a;
+      ctx.drawImage(SPR[ci[i]], x[i] - r, y[i] - r, r * 2, r * 2);
+    }
+    // 成形瞬间的光脉冲：1.5s 起、1.6s 到顶、约 0.2s 衰减完
+    if (t > 1500 && t < 2400) {
+      ctx.globalAlpha = t < 1600 ? ((t - 1500) / 100) ** 2 : Math.exp(-(t - 1600) / 180);
+      ctx.fillStyle = pulse; ctx.fillRect(0, 0, W, H);
+    }
+    ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over';
+    kick();
+  }
+
+  // 静态一帧：直接 fillText 画字 + 一把稀疏粒子（减弱动态效果时用）
+  function still() {
+    ctx.clearRect(0, 0, W, H);
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    txt.forEach((l, i) => { ctx.font = l.font; ctx.fillStyle = rgba(INK, i ? .92 : .7); ctx.fillText(l.s, l.x, l.y); });
+    const n = clamp(Math.round(W * H / 9000), 60, 160);
+    for (let i = 0; i < n; i++) { const d = Math.random() ** 1.7, r = .9 + 1.6 * d; ctx.globalAlpha = .12 + .7 * d * d; ctx.drawImage(SPR[i % 3 ? 0 : 1], Math.random() * W - r, Math.random() * H - r, r * 2, r * 2); }
+  }
+
+  measure();
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    // 系统开了"减弱动态效果"：完全不跑动画，画一次就停；副标题/按钮的入场由 theme.css 末尾那段关掉
+    addEventListener('resize', () => { measure(); still(); });
+    still();
+    return;
+  }
+  seed();
+  kick();
+  new IntersectionObserver(([e]) => { vis = e.isIntersecting; kick(); }).observe(hero);   // 滚过首屏就停掉画布，省电
+  let rz = 0;
+  addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { measure(); seed(); }, 150); });
+})();
+</script>
+</body>
+</html>

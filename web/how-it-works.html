@@ -8,12 +8,12 @@
     /* 颜色不再在本页定义：见设计系统（web/theme.css） */
   *{box-sizing:border-box}
   body{
-    margin:0; background:radial-gradient(1200px 600px at 50% -10%, #16243a 0%, var(--pui-bg) 60%);
+    margin:0; background-color:var(--pui-bg);
     color:var(--pui-ink); font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
-    line-height:1.75; -webkit-font-smoothing:antialiased; padding:48px 20px 80px;
+    line-height:1.75; -webkit-font-smoothing:antialiased; padding:0;
   }
-  .wrap{max-width: var(--pui-w-read);margin:0 auto}
-  h1{font-size:34px;line-height:1.3;margin:0 0 10px;letter-spacing:-.5px}
+  .wrap{max-width: var(--pui-w-read);margin:0 auto;padding:0 var(--pui-pad) 80px}
+  h1{font-size:34px;line-height:1.3;margin:0 0 10px;letter-spacing:-.5px;margin-top:var(--pui-sp-5);}
   h1 .em{background:linear-gradient(90deg,var(--pui-ok),var(--pui-accent));-webkit-background-clip:text;background-clip:text;color:transparent}
   .sub{color:var(--pui-ink-3);font-size:16px;margin:0 0 44px}
   h2{font-size:21px;margin:52px 0 6px;display:flex;align-items:center;gap:10px}

@@ -19,9 +19,13 @@
     { key: "learn", label: "学习中心", children: [
       { href: "/course.html", label: "课程中心", note: "跟着课走：从零学 AI", todo: true },
       { href: "/tasks.html", label: "任务中心", note: "每周小任务 + AI 评语", todo: true },
+      { href: "/graph.html", label: "知识地图", note: "演示版：从「什么是 AI」长出去的网" },
       { href: "/howto.html", label: "怎么让想法变成真的", note: "从一句话到能玩的东西" },
     ] },
     { href: "/community.html", label: "项目广场", note: "同学做的作品，点开就能玩" },
+    // 2026-11-29 改：原来是单独一页 /games.html。后来发现"作品在哪"只能有一个答案 ——
+    // 广场才是那个答案，所以大型作品改成**广场里的一栏**（锚点 #large），不再单开一页。
+    { href: "/community.html#large", label: "大型项目", note: "体积大的 3D 作品（就在广场里）" },
     { href: "/chat.html", label: "聊天室", note: "大厅大家聊，小组只在开发组里" },
     { href: "/files.html", label: "我的文件", note: "工作台里做出来的东西，按目录列出来" },
     { href: "/code.html", label: "开发中心", note: "协作仓库 / 做项目" },
@@ -43,10 +47,29 @@
       { href: "/docs.html#tools", label: "MCP 工具", note: "让工作台里的 AI 替你做事" },
       // 2026-10-25：远程 MCP —— 社团电脑用设备码登录，连平台工作区
       { href: "/device.html", label: "接入设备", note: "给社团电脑授权 · 远程 MCP" },
+      // 2026-11-13：qiao CLI —— 用自己的电脑 clone/push，设备钥匙可单独吊销
+      { href: "/device.html#qiao", label: "命令行工具 qiao", note: "登录一次：仓库 / 同步 / dsh" },
       { href: "/docs.html#errors", label: "错误码", note: "报错了对着查" },
     ] },
     { href: "/about.html", label: "关于", note: "这是什么、谁做的" },
   ];
+
+  // 按用途分组；入口信息仍以 CENTERS 为唯一来源。
+  {
+    var originals = CENTERS;
+    function entries(paths) { return paths.map(function (path) { return originals.find(function (c) { return c.href === path; }); }); }
+    CENTERS = [
+      { href: window.PLATFORM_NAV_PREVIEW ? "/preview/home-layout.html" : "/", label: "我的空间" },
+      originals[0],
+      // 2026-11-29：大体积作品（3D）不进广场快照（单个项目 ≤20MB），但**入口在广场里**（#large 那一栏）
+      { label: "作品与交流", children: entries(["/community.html", "/community.html#large", "/chat.html"]) },
+      { label: "工具与资源", groups: [
+        { label: "日常使用", children: entries(["/files.html", "/pool.html", "/usage.html"]) },
+        { label: "开发与接入", children: entries(["/code.html", "/api.html"]).concat(originals.find(function (c) { return c.key === "docs"; }).children.filter(function (c) { return c.href.indexOf("/device.html") === 0; })) },
+        { label: "帮助与支持", children: originals.find(function (c) { return c.key === "docs"; }).children.filter(function (c) { return c.href === "/docs.html"; }).concat(entries(["/my-feedback.html", "/about.html"])) }
+      ] }
+    ];
+  }
 
   // ── 页面自己的入口（可选）──────────────────────────────────────────
   // 统一导航管"去哪"；下面这几个是"跟这个人有关"的操作（首页的通知 / 管理 / 用户名 / 退出）。
@@ -208,7 +231,7 @@
   function link(c) {
     if (c.todo) return '<a class="todo" href="' + c.href + '">' + c.label +
       '<small>' + (c.note || "") + ' · 正在开发</small></a>';
-    return '<a href="' + c.href + '"' + (ME === c.href ? ' class="on"' : "") + '>' + c.label +
+    return '<a href="' + c.href + '"' + ((ME === c.href || (c.href === "/" && ME === "/index.html")) ? ' class="on"' : "") + '>' + c.label +
       (c.note ? '<small>' + c.note + '</small>' : "") + '</a>';
   }
 
@@ -228,11 +251,16 @@
   for (var i = 0; i < CENTERS.length; i++) {
     var c = CENTERS[i];
     if (c.admin && !admin) continue;
-    if (c.children) {
+    if (c.groups) {
+      var groups = c.groups.map(function (group) {
+        return '<section class="nav-resource-group"><h3>' + group.label + '</h3>' + group.children.map(link).join("") + '</section>';
+      }).join("");
+      inner += '<div class="dp nav-resources"><button type="button" aria-expanded="false">' + c.label + '</button><div class="menu nav-resource-menu">' + groups + '</div></div>';
+    } else if (c.children) {
       var kids = c.children.filter(function (k) { return !k.admin || admin; }).map(link).join("");
       inner += '<div class="dp"><button type="button">' + c.label + '</button><div class="menu">' + kids + '</div></div>';
     } else {
-      inner += '<a href="' + c.href + '"' + (ME === c.href ? ' class="on"' : "") + '>' + c.label + '</a>';
+      inner += '<a href="' + c.href + '"' + ((ME === c.href || (c.href === "/" && ME === "/index.html")) ? ' class="on"' : "") + '>' + c.label + '</a>';
     }
   }
   // 页面自己的入口排在抽屉最下面（手机）/ 最右边（桌面，靠 nav.css 的 order）
@@ -252,7 +280,7 @@
   // 首页是"回工作台"的落点，给自己一个「← 我的工作台」是废话 —— 那一页不渲染它。
   var isHome = location.pathname === "/" || /\/index\.html$/.test(location.pathname);
   html += '<span class="sp"></span>';
-  if (!isHome) html += '<a href="/" class="back"><span class="b-long">← 我的工作台</span><span class="b-short">工作台</span></a>';
+  if (!isHome && !window.PLATFORM_NAV_PREVIEW) html += '<a href="/" class="back"><span class="b-long">← 我的工作台</span><span class="b-short">工作台</span></a>';
   // 通栏：导航铺满版心，不跟着正文容器收窄（见 nav.css 里 .nav-bleed 的说明）
   box.className = "nav nav-bleed";
   box.innerHTML = html;
@@ -276,13 +304,20 @@
       dp.querySelector("button").addEventListener("click", function (e) {
         e.stopPropagation();
         var open = dp.classList.contains("open");
-        for (var k = 0; k < dps.length; k++) dps[k].classList.remove("open");
+        for (var k = 0; k < dps.length; k++) {
+          dps[k].classList.remove("open");
+          dps[k].querySelector("button").setAttribute("aria-expanded", "false");
+        }
         if (!open) dp.classList.add("open");
+        dp.querySelector("button").setAttribute("aria-expanded", String(!open));
       });
     })(dps[j]);
   }
   document.addEventListener("click", function () {
-    for (var k = 0; k < dps.length; k++) dps[k].classList.remove("open");
+    for (var k = 0; k < dps.length; k++) {
+      dps[k].classList.remove("open");
+      dps[k].querySelector("button").setAttribute("aria-expanded", "false");
+    }
   });
 
   // ── 手机：汉堡 → 左侧抽屉 ─────────────────────────────────────────
