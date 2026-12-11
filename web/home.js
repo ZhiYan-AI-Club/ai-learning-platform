@@ -22,7 +22,7 @@ async function loadHomeUsage() {
   }
 }
 async function loadHomeProjects() {
-  const user = ME, box = document.getElementById('myProj'), loose = document.getElementById('looseLine');
+  const user = ME, box = document.getElementById('myProj');
   try {
     const j = await homeGet('/api/workspace/projects');
     if (ME !== user) return;
@@ -31,29 +31,20 @@ async function loadHomeProjects() {
     const query = p => p.ws ? '&ws=' + encodeURIComponent(p.ws) : '';
     const view = p => '/project.html?path=' + encodeURIComponent(p.name + '/') + query(p);
     const meta = p => [multi ? p.wsTitle || '工作区' : '', (p.count || 0) + ' 个文件', fmtSize(p.bytes), p.newest ? fmtTime(p.newest) + ' 更新' : ''].filter(Boolean).join(' · ');
-    const actions = p => '<div class="home-project-actions"><button type="button" class="pui-btn" data-home-workbench>打开工作台</button><a href="/api/workspace/download?path=' + encodeURIComponent(p.name) + query(p) + '" download>打包带走</a><a href="/community.html?publish=' + encodeURIComponent(p.name + '/') + query(p) + '">发布到广场</a></div>';
+    const actions = () => '<div class="home-project-actions"><button type="button" class="pui-btn" data-home-workbench>打开工作台</button></div>';
     const p = projects[0];
     if (!p) {
       box.innerHTML = '<div class="pui-card home-empty"><h2>从第一个想法开始</h2><p>在工作台里和 AI 做一个项目，整理进文件夹后就会出现在这里。</p><button class="pui-btn pui-btn--primary" type="button" data-home-workbench>打开工作台 →</button></div>';
     } else {
       const cover = (p.files || []).find(f => new RegExp('^' + p.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/cover\\.(png|jpe?g|webp)$', 'i').test(f.name));
       const src = cover ? '/w/' + (p.ws ? '@' + encodeURIComponent(p.ws) + '/' : '') + cover.name.split('/').map(encodeURIComponent).join('/') : '';
-      box.innerHTML = '<article class="pui-card featured pui-grad-surface"><a class="project-cover" href="' + homeEscape(view(p)) + '" aria-label="查看项目：' + homeEscape(p.name) + '"><span class="math-symbol">' + homeEscape(p.name) + '</span><span class="cover-caption">我的创作</span>' + (src ? '<img src="' + homeEscape(src) + '" alt="" loading="lazy">' : '') + '</a><div class="project-detail"><span class="pui-badge">最近编辑</span><h2>' + homeEscape(p.name) + '</h2><p>' + homeEscape(meta(p)) + '</p><div class="project-footer"><a class="pui-btn pui-btn--primary" href="' + homeEscape(view(p)) + '">打开项目 →</a></div>' + actions(p) + '</div></article>';
-      if (projects.length > 1) box.innerHTML += '<div class="section-heading secondary-heading"><h3>其他项目</h3><span>' + (projects.length - 1) + ' 个项目</span></div>' + projects.slice(1).map((p,i) => '<div class="pui-row project-row"><span class="project-icon">' + String(i+1).padStart(2,'0') + '</span><div class="project-info"><a href="' + homeEscape(view(p)) + '"><b>' + homeEscape(p.name) + '</b></a><small>' + homeEscape(meta(p)) + '</small>' + actions(p) + '</div><a class="row-arrow" href="' + homeEscape(view(p)) + '" aria-label="查看项目：' + homeEscape(p.name) + '">↗</a></div>').join('');
+      box.innerHTML = '<article class="pui-card featured pui-grad-surface"><a class="project-cover" href="' + homeEscape(view(p)) + '" aria-label="查看项目：' + homeEscape(p.name) + '"><span class="math-symbol">' + homeEscape(p.name) + '</span><span class="cover-caption">我的创作</span>' + (src ? '<img src="' + homeEscape(src) + '" alt="" loading="lazy">' : '') + '</a><div class="project-detail"><span class="pui-badge">最近编辑</span><h2>' + homeEscape(p.name) + '</h2><p>' + homeEscape(meta(p)) + '</p><div class="project-footer"><a class="pui-btn pui-btn--primary" href="' + homeEscape(view(p)) + '">打开项目 →</a></div>' + '</div></article>' + projects.slice(1, 5).map(item => '<a class="pui-row project-row" href="' + homeEscape(view(item)) + '"><span class="project-info"><b>' + homeEscape(item.name) + '</b><small>' + homeEscape(meta(item)) + '</small></span><span class="row-arrow">↗</span></a>').join('');
     }
     box.querySelectorAll('img').forEach(img => { img.onerror = () => img.remove(); });
     box.querySelectorAll('[data-home-workbench]').forEach(b => { b.onclick = openWs; });
-    const n = all.filter(p => p.kind !== 'folder').reduce((sum,p) => sum + (p.count || 1),0);
-    loose.hidden = !n;
-    loose.replaceChildren();
-    if (n) {
-      loose.append('还有 ' + n + ' 个文件未整理进项目文件夹。');
-      const a = document.createElement('a'); a.href = '/files.html'; a.textContent = '查看我的文件 →'; loose.append(a);
-    }
   } catch {
     if (ME !== user) return;
-    loose.hidden = true;
-    box.innerHTML = '<div class="pui-card home-empty"><p>项目暂时未能读取。</p><button class="pui-btn" id="retryHomeProjects" type="button">重新读取</button> <a href="/files.html">查看我的文件 →</a></div>';
+    box.innerHTML = '<div class="pui-card home-empty"><p>项目暂时未能读取。</p><button class="pui-btn" id="retryHomeProjects" type="button">重新读取</button> <a href="/files.html">我的文件 ↗</a></div>';
     document.getElementById('retryHomeProjects').onclick = loadHomeProjects;
   }
 }

@@ -57,7 +57,11 @@
       { href: "/preview/home-layout.html", label: "我的空间" },
       originals[0],
       { label: "作品与交流", children: entries(["/community.html", "/chat.html"]) },
-      { label: "工具与资源", children: entries(["/files.html", "/code.html", "/pool.html", "/usage.html", "/api.html"]).concat(originals.find(function (c) { return c.key === "docs"; }).children, entries(["/my-feedback.html", "/about.html"])) }
+      { label: "工具与资源", groups: [
+        { label: "日常使用", children: entries(["/files.html", "/pool.html", "/usage.html"]) },
+        { label: "开发与接入", children: entries(["/code.html", "/api.html"]).concat(originals.find(function (c) { return c.key === "docs"; }).children.filter(function (c) { return c.href === "/device.html"; })) },
+        { label: "帮助与支持", children: originals.find(function (c) { return c.key === "docs"; }).children.filter(function (c) { return c.href === "/docs.html"; }).concat(entries(["/my-feedback.html", "/about.html"])) }
+      ] }
     ];
   }
 
@@ -241,7 +245,12 @@
   for (var i = 0; i < CENTERS.length; i++) {
     var c = CENTERS[i];
     if (c.admin && !admin) continue;
-    if (c.children) {
+    if (c.groups) {
+      var groups = c.groups.map(function (group) {
+        return '<section class="nav-resource-group"><h3>' + group.label + '</h3>' + group.children.map(link).join("") + '</section>';
+      }).join("");
+      inner += '<div class="dp nav-resources"><button type="button" aria-expanded="false">' + c.label + '</button><div class="menu nav-resource-menu">' + groups + '</div></div>';
+    } else if (c.children) {
       var kids = c.children.filter(function (k) { return !k.admin || admin; }).map(link).join("");
       inner += '<div class="dp"><button type="button">' + c.label + '</button><div class="menu">' + kids + '</div></div>';
     } else {
@@ -289,13 +298,20 @@
       dp.querySelector("button").addEventListener("click", function (e) {
         e.stopPropagation();
         var open = dp.classList.contains("open");
-        for (var k = 0; k < dps.length; k++) dps[k].classList.remove("open");
+        for (var k = 0; k < dps.length; k++) {
+          dps[k].classList.remove("open");
+          dps[k].querySelector("button").setAttribute("aria-expanded", "false");
+        }
         if (!open) dp.classList.add("open");
+        dp.querySelector("button").setAttribute("aria-expanded", String(!open));
       });
     })(dps[j]);
   }
   document.addEventListener("click", function () {
-    for (var k = 0; k < dps.length; k++) dps[k].classList.remove("open");
+    for (var k = 0; k < dps.length; k++) {
+      dps[k].classList.remove("open");
+      dps[k].querySelector("button").setAttribute("aria-expanded", "false");
+    }
   });
 
   // ── 手机：汉堡 → 左侧抽屉 ─────────────────────────────────────────

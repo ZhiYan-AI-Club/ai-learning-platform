@@ -145,7 +145,7 @@ function openFile(p) {
   const k = FILE_KIND(p);
   const st = $("#stage");
   if (k === "image") { st.innerHTML = '<img src="' + raw(p) + '" alt="">'; return; }
-  if (k === "html") { st.innerHTML = '<iframe sandbox="allow-scripts allow-popups allow-forms allow-modals" referrerpolicy="no-referrer" src="' + raw(p) + '"></iframe>'; return; }
+  if (k === "html") { st.innerHTML = '<iframe sandbox="allow-scripts allow-popups allow-forms allow-modals allow-downloads allow-pointer-lock allow-fullscreen" referrerpolicy="no-referrer" src="' + raw(p) + '"></iframe>'; return; }
   st.innerHTML = '<div class="cap">读取中…</div>';
   fetch("/api/workspace/file?path=" + encodeURIComponent(p) + (wsQ ? "&" + wsQ : ""), { cache: "no-store" }).then((r) => r.json()).then((d) => {
     if (d.error) { st.innerHTML = '<div class="cap">' + esc(d.error) + "</div>"; return; }

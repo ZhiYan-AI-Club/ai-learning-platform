@@ -212,3 +212,14 @@ body.nav-locked .nav-scrim{opacity:1;visibility:visible;pointer-events:auto;
   .pui-notice .pn-body{transition:none}
   .pui-notice.is-out .pn-body{transform:none}
 }
+
+/* 首页改版的分组导航：各页复用，手机仍使用原抽屉。 */
+.nav .dp .nav-resource-menu{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:min(640px,calc(100vw - var(--pui-pad) * 2));left:auto;right:0;padding:var(--pui-sp-4);gap:var(--pui-sp-3)}
+.nav-resource-group h3{margin:0;padding:var(--pui-sp-2) 11px;font-size:var(--pui-fs-caption);font-weight:500;color:var(--pui-ink-3);letter-spacing:.04em}
+.nav-resource-menu a{white-space:normal}.nav-resource-menu a small{line-height:1.6}
+.nav-resource-group+.nav-resource-group{border-left:1px solid var(--pui-line);padding-left:var(--pui-sp-2)}
+@media(max-width:720px){.nav .dp .nav-resource-menu{display:block;width:auto;padding:0}.nav-resource-group+.nav-resource-group{border-left:0;padding-left:0}.nav-resource-group h3{padding:var(--pui-sp-3) 22px var(--pui-sp-1)}.nav-resources>button{display:none}}
+@media(min-width:721px) and (max-width:1050px){.nav{position:relative}.nav .dp.nav-resources{position:static}.nav .dp .nav-resource-menu{left:var(--pui-pad);right:auto}}
+@media(min-width:721px){.nav .dp .menu::before{content:"";position:absolute;inset-inline:0;top:-6px;height:6px}}
+@media(min-width:721px) and (max-width:1050px){.nav .dp .nav-resource-menu{top:calc(100% - 4px);margin-top:0}.nav .dp .nav-resource-menu::before{top:-28px;height:28px}}
+.nav a:hover{text-decoration:none}

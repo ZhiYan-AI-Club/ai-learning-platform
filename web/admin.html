@@ -152,6 +152,16 @@
     </p>
     <div class="msg" id="qMsg"></div>
   </div>
+
+  <h2>实验 key 的白名单（GPT-6 Luna）</h2>
+  <div class="card">
+    <p class="cap" id="expCap">读取中…</p>
+    <p class="cap">这条实验通道烧的是<b>自己的 OpenAI key</b>（走中转、随时可能被封），所以只对勾选的账号开放。
+      勾上 = 他的工作台模型下拉里看得到「实验：GPT-6 Luna」，也才调得到；没勾的人整条看不到，网站上也不列。</p>
+    <div id="expList"><div class="cap">读取中…</div></div>
+    <p class="cap" id="expNote"></p>
+    <div class="msg" id="expMsg"></div>
+  </div>
   </div><!-- /模块：模型与额度 -->
 
   <!-- ── 模块 4：反馈 ───────────────────────────────────────────── -->
@@ -323,7 +333,7 @@ $("#csvBtn").onclick = function () { location.href = "/api/admin/users-stats.csv
 var LOAD = {
   overview: function () { loadOverview(); },
   students: function () { loadStudents(); },
-  quota: function () { loadQuota(); },
+  quota: function () { loadQuota(); loadExperiment(); },
   feedback: function () { loadFeedback(); },
   plaza: function () { loadPlaza(); },
   accounts: function () { loadAccounts(); },
@@ -455,6 +465,80 @@ $("#qClear").onclick = function () {
   if (!confirm("清掉 " + who + " 今天临时加的额度？（他的基础额度不动，只是不再多给）")) return;
   postQuota({ username: who, action: "clearBonus" }, "已清掉 " + who + " 今天的临时额度");
 };
+
+
+/* ── 实验 key 的白名单（2026-11-01 他要求「我能在管理页选择让谁用」）──
+   数据来自 GET /api/admin/experiment，保存走 POST 同一路径（整份覆盖某条通道的名单）。
+   为什么是「整份覆盖」而不是「加一个人 / 删一个人」：页面本来就是勾选框，提交的就是他看到的那个集合；
+   服务端只认「这张纸」，不会再有两种写法（"我加了人"和"名单是什么"）对不上的情况。
+   ⚠️ 这一块**不跟 15 秒自动刷新**：刷新会把正在勾、还没保存的选择冲掉（额度表可以刷，勾选框不行）。
+   切到「模型与额度」时才拉一次；要最新点上面的「刷新」。 */
+var EXP = null;
+async function loadExperiment() {
+  try {
+    var r = await fetch("/api/admin/experiment", { cache: "no-store" });
+    var j = await r.json();
+    if (!r.ok) { $("#expList").innerHTML = '<div class="cap">' + esc(j.error || "读取失败") + "</div>"; return; }
+    EXP = j; renderExperiment();
+  } catch (e) { $("#expList").innerHTML = '<div class="cap">读取失败：' + esc(e.message) + "</div>"; }
+}
+function renderExperiment() {
+  var j = EXP; if (!j) return;
+  var chs = j.channels || [];
+  if (!chs.length) {
+    $("#expList").innerHTML = '<div class="cap">没有实验通道（网关的池子里没有标 experiment 的通道）。</div>';
+    $("#expCap").textContent = ""; $("#expNote").textContent = ""; return;
+  }
+  $("#expCap").innerHTML = "共 <b>" + chs.length + "</b> 条实验通道 ｜ 名单存在 <b>" + esc(j.file || "data/platform/experiment-whitelist.json") + "</b>";
+  $("#expNote").textContent = j.note || "";
+  $("#expList").innerHTML = chs.map(function (c) {
+    var sel = c.allowUsers || [];
+    var users = (j.users || []).map(function (u) {
+      var on = sel.indexOf(u.username) >= 0;
+      return '<label style="display:inline-flex;align-items:center;gap:6px;margin:0 14px 8px 0;font-size:13.5px;text-transform:none;letter-spacing:0;color:var(--pui-ink-2)">' +
+        '<input type="checkbox" data-exp-user="' + esc(c.id) + '" value="' + esc(u.username) + '"' + (on ? " checked" : "") + ">" +
+        esc(u.displayName) + ' <span style="color:var(--pui-caption);font-family:ui-monospace,Menlo,monospace">' + esc(u.username) + "</span></label>";
+    }).join("");
+    return '<div style="border-top:1px solid var(--pui-line);padding:12px 0">' +
+      '<div style="font-size:14.5px"><b>' + esc(c.label) + "</b> " +
+        (c.enabled ? "" : '<span class="tag">配置里关着</span> ') +
+        (c.hasKey ? "" : '<span class="tag" style="border-color:var(--pui-warn);color:var(--pui-warn)">没有钥匙</span> ') +
+        (c.edited ? '<span class="tag on">管理页改过</span>' : '<span class="tag off">出厂默认</span>') + "</div>" +
+      '<div class="cap" style="margin:4px 0 8px">工作台下拉里的模型 id：<b>' + esc(c.dshModel) + "</b> ｜ 上游模型：" + esc(c.model || "—") +
+        " ｜ 现在 <b>" + sel.length + "</b> 个账号能用" + (sel.length ? "" : "（<b>谁都没有</b>，等于这条通道关着）") + "</div>" +
+      "<div>" + users + "</div>" +
+      '<div style="margin-top:6px"><button class="pui-btn pui-btn--primary" data-exp-save="' + esc(c.id) + '">保存名单</button> ' +
+        '<button class="pui-btn" data-exp-none="' + esc(c.id) + '">全都不给</button></div>' +
+      "</div>";
+  }).join("");
+  $("#expList").querySelectorAll("[data-exp-save]").forEach(function (b) {
+    b.onclick = function () { saveExperiment(b.dataset.expSave, collectExperiment(b.dataset.expSave)); };
+  });
+  $("#expList").querySelectorAll("[data-exp-none]").forEach(function (b) {
+    b.onclick = function () {
+      // 清空 = 谁都调不到（包括他自己）。这条自费 key 的通道，误点一次比留着更贵，所以先问一句。
+      if (!confirm("把这条实验通道的白名单清空？清空后**谁都调不到**（要恢复得重新勾人），确定？")) return;
+      saveExperiment(b.dataset.expNone, []);
+    };
+  });
+}
+function collectExperiment(channelId) {
+  var out = [];
+  document.querySelectorAll('[data-exp-user="' + channelId + '"]').forEach(function (el) { if (el.checked) out.push(el.value); });
+  return out;
+}
+async function saveExperiment(channelId, users) {
+  $("#expMsg").textContent = "保存中…";
+  try {
+    var r = await fetch("/api/admin/experiment", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ channel: channelId, users: users }) });
+    var j = await r.json();
+    if (!r.ok) { $("#expMsg").innerHTML = '<span class="bad">' + esc(j.error || "保存失败") + "</span>"; return; }
+    EXP = j; renderExperiment();
+    $("#expMsg").innerHTML = '<span class="ok">已保存：' + esc(users.length ? users.join("、") : "谁都不可用") +
+      "。网关这边立刻生效；已经开着的工作台要重开一次，下拉里才会出现这一项。</span>";
+  } catch (e) { $("#expMsg").innerHTML = '<span class="bad">保存失败：' + esc(e.message) + "</span>"; }
+}
 
 /* ── 数据源：**一个模块一个** ──────────────────────────────────────
    以前这些全塞在一个 load() 里，进页面就全拉（7 个接口），现在按模块拆开。

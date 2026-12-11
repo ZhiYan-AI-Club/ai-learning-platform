@@ -31,7 +31,10 @@
   .ch{background:var(--pui-card);border:1px solid var(--pui-line);border-radius:14px;padding:14px 16px}
   .ch.on{border-color:var(--pui-accent);box-shadow:0 0 0 3px rgba(91,140,255,.1)}
   .ch.off{opacity:.72}
-  .ch .t{display:flex;align-items:center;gap:8px;font-size:14.5px;font-weight:600}
+  /* 实验通道的 label 很长（"GPT-6 Luna（实验 · 经中转 · 仅指定账号）"）+ 两个标签 → 会挤成三行。
+     标签一律不换行、标题行允许折行（2026-11-01）。 */
+  .ch .t{display:flex;align-items:center;gap:8px;font-size:14.5px;font-weight:600;flex-wrap:wrap}
+  .ch .t .tag{flex:0 0 auto;white-space:nowrap}
   .dot{width:9px;height:9px;border-radius:50%;background:var(--pui-ok);flex:0 0 auto}
   .dot.no{background:var(--pui-caption)}
   .tag{font-size:11.5px;border:1px solid var(--pui-line-strong);border-radius:999px;padding:0 8px;color:var(--pui-ink-3)}
@@ -72,7 +75,7 @@
   <div class="sec-t">今天</div>
   <div class="card row" id="summary"></div>
 
-  <div class="sec-t">线路（从上往下试，前面挂了才用后面的）
+  <div class="sec-t">线路（开发池从上往下试；API 池单独一条路，不参与开发排队）
     <button class="tbtn" id="refresh" style="margin-left:10px" type="button">刷新</button>
     <button class="tbtn" id="testAll" style="margin-left:6px;display:none" title="对每条填了模型的线路真发一次极小请求；付费线路会产生极少量费用">全部测一遍</button></div>
   <div class="grid" id="channels"></div>
@@ -172,7 +175,10 @@ sudo -u aiplatform -H node /opt/ai-platform/tools/pool-bench.mjs      # 实测�
     fetch('/api/pool', { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
       if (!j) { $('oneline').textContent = '读不到数据（可能没登录），刷新页面试试。'; return; }
       var liveCh = j.channels.filter(function (c) { return c.ready; });
-      $('oneline').textContent = '现在有 ' + liveCh.length + ' 条线路可用：AI 的请求先走免费线路，前面挂了才换后面的，全挂了才用付费兜底。';
+      var devN = j.channels.filter(function (c) { return c.ready && (c.kind === 'free' || c.kind === 'paid'); }).length;
+      var apiN = j.channels.filter(function (c) { return c.ready && c.kind === 'api'; }).length;
+      $('oneline').textContent = '现在有 ' + liveCh.length + ' 条线路可用：开发池 ' + devN + ' 条（Agnes / 魔搭，先免费后付费），' +
+        'API 池 ' + apiN + ' 条（给小程序做日常问答，不参与开发排队）。';
       $('asof').textContent = '数据是 ' + j.date + ' 的（服务器时间；每次进入页面自动刷新）。';
 
       var s = j.summary;
@@ -186,10 +192,22 @@ sudo -u aiplatform -H node /opt/ai-platform/tools/pool-bench.mjs      # 实测�
       ].map(function (x) { return '<div class="num"><span class="k">' + x[0] + '</span><span class="v">' + x[1] + '</span></div>'; }).join('');
 
       $('channels').innerHTML = j.channels.map(function (c) {
+        // kind 的文字：2026-11-01 加了实验档（luna），别再让未知档默认显示成"付费兜底"——
+        // 一律用表查，认不出来的原样显示（比猜错好）。
+        var KIND = { free: '开发池', api: 'API 池', test: '测试', luna: '实验', paid: '付费兜底' };
         return '<div class="ch ' + (c.ready ? 'on' : 'off') + '">' +
           '<div class="t"><span class="dot' + (c.ready ? '' : ' no') + '"></span>' + esc(c.label) +
-            '<span class="tag ' + (c.kind === 'free' ? 'free' : '') + '">' + (c.kind === 'free' ? '免费' : c.kind === 'test' ? '测试' : '付费兜底') + '</span></div>' +
+            '<span class="tag ' + (c.kind === 'free' || c.kind === 'api' ? 'free' : '') + '">' + esc(KIND[c.kind] || c.kind) + '</span>' +
+            // 实验通道：只有白名单账号看得到这张卡。
+            // 自己就在名单里 → 标「仅当前账号可用」（他 2026-11-01 要的措辞：一看就知道这条不是人人有份）；
+            // 管理员看别人的名单 → 写「仅 谁、谁」，别让他以为这条是全员可用。
+            (c.mine ? '<span class="tag free" title="这条实验通道只对白名单开放，你的账号在名单里">仅当前账号可用</span>' : '') +
+            (c.restricted && !c.mine ? '<span class="tag" title="只对指定账号开放">仅 ' + esc((c.allowUsers || []).join('、') || '名单为空') + '</span>' : '') +
+          '</div>' +
           '<div class="m">' + esc(c.model || '(还没选模型)') + '</div>' +
+          // 名单里的账号：把"这是实验通道、只有名单里的人能用"说清楚 ——
+          // 不然他会在工作台下拉里看到一项陌生的模型，以为平台换了新的。
+          (c.mine ? '<div class="s" style="color:var(--pui-ok)">实验通道 · 只对白名单开放：只有名单里的账号（含你）能用，别人看不到。工作台下拉里叫「实验：GPT-6 Luna」。</div>' : '') +
           '<div class="s">今天 ' + c.requests + ' 次 · 平均 ' + ms(c.msAvg) +
             (c.failed ? ' · 失败 ' + c.failed : '') +
             (c.fellBack ? ' · 救场 ' + c.fellBack : '') + '</div>' +

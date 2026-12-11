@@ -433,6 +433,7 @@
         '<span class="g-chip g-chip--static" data-dom="' + n.dom + '"><span class="d"></span>' + esc(DOMS[n.dom]) + '</span>' +
         '<span class="pui-badge">' + esc(n.level) + '</span>' +
         '<span class="pui-badge">' + STATUS_TXT[n.status] + '</span>' +
+        '<span class="pui-badge g-badge-demo">演示</span>' +
         '<button class="g-p-x" data-close aria-label="关闭">✕</button>' +
       '</div>' +
       '<h2>' + esc(n.name) + '</h2>' +
@@ -447,7 +448,7 @@
       (missing.length ? '<p class="g-lock">前置还没学过：' + missing.map(function (p) { return esc(byId[p].name); }).join('、') + '。也可以直接进，但可能会卡。</p>' : '') +
       '<div class="g-task">' +
         '<div class="t">练一练 · ' + esc(n.task) + '</div>' +
-        '<div class="m">约 ' + n.min + ' 分钟 · 提交后 AI 给一份评语，不打分</div>' +
+        '<div class="m">约 ' + n.min + ' 分钟 · 演示任务，还没发布；真上线后提交会拿到 AI 评语（不打分）</div>' +
         '<a class="pui-btn pui-btn--primary" href="/tasks.html?task=' + n.id + '">去任务中心做这个</a>' +
         (n.taskDone ? ' <span class="pui-badge">已完成</span>' : '') +
       '</div>' +

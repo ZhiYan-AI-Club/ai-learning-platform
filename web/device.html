@@ -19,7 +19,7 @@
   <div id="siteNav"></div>
 
   <h1>接入这台电脑</h1>
-  <p class="lede">社团电脑上的 dsh 想连平台工作区，就在这里用你的平台账号授权一次。每台电脑一把钥匙，可以单独撤销。</p>
+  <p class="lede">社团电脑上的 dsh 想用平台的工作区和模型，就在这里用你的平台账号授权一次。每台电脑一把钥匙，可以单独撤销。</p>
 
   <div class="sec-t">当前账号</div>
   <div class="pui-card" id="whoBox"><p class="muted" style="margin:0">正在读取…</p></div>
@@ -38,15 +38,34 @@
   <div class="sec-t">已授权的电脑</div>
   <div class="pui-card" id="tokenBox"><p class="muted" style="margin:0">正在读取…</p></div>
 
-  <div class="sec-t">在社团电脑上怎么接</div>
+  <div class="sec-t" id="qiao">在社团电脑上怎么接（qiao）</div>
   <div class="pui-card">
-    <p class="muted" style="margin:0 0 8px">① 在那台电脑上下载命令行并登录（只要装了 Node，不需要别的）：</p>
+    <p class="muted" style="margin:0 0 10px">需要 Node 18+ 和 git（Windows 也能用，见下面的说明）。</p>
+    <p class="muted" style="margin:14px 0 8px">① 安装并接入（macOS / Linux 一条命令；Windows 点右边直接下载，用 <code>node qiao.mjs</code> 跑）：</p>
     <div class="codebox" id="loginCmd">正在读取…</div>
-    <div class="rowline" style="margin-top:8px"><button class="pui-btn pui-btn--ghost" type="button" data-copy="loginCmd">复制命令</button></div>
-    <p class="muted" style="margin:14px 0 8px">② 浏览器里点授权后，命令会打印一段 dsh 配置（<b>含钥匙，只打印这一次</b>）。把 <code>mcp-platform-remote</code> 那段加进那台电脑的 <code>settings.yaml</code>，工具名会以 <code>mcp__platform__</code> 开头。</p>
-    <div class="codebox" id="cfg">正在读取…</div>
-    <div class="rowline" style="margin-top:8px"><button class="pui-btn pui-btn--ghost" type="button" data-copy="cfg">复制模板</button></div>
-    <p class="muted" style="margin:12px 0 0">③ 批量同步文件用命令行：<code>node platform.mjs pull</code>（拉下来）、<code>push</code>（推上去）、<code>status</code>（看差异）。冲突不会自动覆盖。</p>
+    <div class="rowline" style="margin-top:8px">
+      <button class="pui-btn pui-btn--ghost" type="button" data-copy="loginCmd">复制命令</button>
+      <a class="muted" href="/cli/qiao.mjs" download>或直接下载 qiao.mjs</a>
+    </div>
+    <p class="muted" style="margin:14px 0 8px">跑 <code>setup</code> 时终端会给一个 8 位代码，回到上面「授权代码」填一下；它接着会生成 dsh 补丁（<code>~/.config/qiao/dsh-mcp.patch.yml</code>），dsh 启动时加 <code>--patch</code> 那个文件就行。加 <code>--persona</code> 还会顺手写一份 <code>AGENTS.md</code>。</p>
+    <p class="muted" style="margin:14px 0 8px">想手动配 dsh：运行 <code>qiao dsh config</code>，把输出贴进 <code>settings.yaml</code>（<b>含钥匙，只打印这一次</b>），工具名会以 <code>mcp__platform__</code> 开头。</p>
+    <p class="muted" style="margin:14px 0 8px">用 Cursor / Continue 或任何 OpenAI SDK：运行 <code>qiao connect</code>，把打印的 baseURL 和 key 填进去就行（额度记在你自己账号）。</p>
+    <p class="muted" style="margin:14px 0 8px">让 dsh / WorkBuddy 变成平台搭子：运行 <code>qiao persona --out AGENTS.md</code>（dsh 会自己读），WorkBuddy 就把 <code>qiao persona</code> 打印的内容整段贴进「人设」。</p>
+    <p class="muted" style="margin:14px 0 8px">③ 工作区文件同步（不自动删、冲突不覆盖）：</p>
+    <div class="codebox" id="syncCmd">正在读取…</div>
+    <div class="rowline" style="margin-top:8px"><button class="pui-btn pui-btn--ghost" type="button" data-copy="syncCmd">复制命令</button></div>
+    <p class="muted" style="margin:14px 0 8px">④ 上传作品到项目广场（两条路，按需要选）：</p>
+    <div class="codebox" id="gitCmd">正在读取…</div>
+    <div class="rowline" style="margin-top:8px"><button class="pui-btn pui-btn--ghost" type="button" data-copy="gitCmd">复制命令</button></div>
+    <p class="muted" style="margin:14px 0 0">旧的 <code>platform.mjs</code> 正在并入 qiao，现有命令暂时还能用；新同学直接用 qiao 就行。Windows 没有 <code>sh</code>，下载 qiao.mjs 后用 <code>node qiao.mjs</code> 跑同样的命令。</p>
+  </div>
+
+  <div class="sec-t">在 CI 里自动发布</div>
+  <div class="pui-card">
+    <p class="muted" style="margin:0 0 8px">一次性：到「API 钥匙」页生成一把，存进 CI 的 secret（变量名 <code>QIAO_TOKEN</code>），别写进仓库。</p>
+    <div class="codebox" id="ciCmd">正在读取…</div>
+    <div class="rowline" style="margin-top:8px"><button class="pui-btn pui-btn--ghost" type="button" data-copy="ciCmd">复制命令</button></div>
+    <p class="muted" style="margin:14px 0 0">第一次发布后，把返回的 <code>id</code> 填进 <code>--project</code>，以后每次更新同一个作品。<code>--git</code> 在 CI 里要加 <code>--force</code>（每次都是全新构建，历史对不上）。</p>
   </div>
 </div>
 <script src="/nav.js"></script>
@@ -65,18 +84,27 @@
   }
 
   function renderCfg() {
-    document.getElementById('loginCmd').textContent =
-      'curl -o platform.mjs ' + BASE + '/cli/platform.mjs\n' +
-      'node platform.mjs login --url ' + BASE;
-    $('cfg').textContent =
-      "- id: mcp-platform-remote\n" +
-      "  name: '@deepseek-ai/dsh-mcp-client'\n" +
-      "  config:\n" +
-      "    serverName: platform\n" +
-      "    transport: streamable-http\n" +
-      "    url: " + BASE + "/mcp\n" +
-      "    headers:\n" +
-      "      Authorization: 'Bearer mcp_…（看登录命令打印的那一行）'";
+    $('loginCmd').textContent =
+      'curl -fsSL ' + BASE + '/cli/install.sh | sh -s -- ' + BASE + '\n' +
+      'qiao setup --persona';
+    $('syncCmd').textContent =
+      'qiao sync pull .      # 拉下来\n' +
+      'qiao sync push .      # 推上去\n' +
+      'qiao sync status .    # 看差异';
+    $('gitCmd').textContent =
+      'qiao upload ./我的游戏        # 直传：不建仓库，直接进项目广场\n' +
+      'qiao upload ./我的游戏 --git  # 建仓库再发布（版本历史 / 能 clone）\n' +
+      'qiao git create 我的仓库 --desc "说明"   # 只建仓库（开发中心能看到）\n' +
+      'qiao git repos\n' +
+      'qiao git clone r-xxxxxx 我的项目\n' +
+      'cd 我的项目 && git commit -am "改了什么"\n' +
+      'qiao git push';
+    $('ciCmd').textContent =
+      'export QIAO_BASE=' + BASE + '\n' +
+      'export QIAO_TOKEN=***          # 存 CI secret，别写进仓库\n' +
+      'qiao upload ./dist --json\n' +
+      'qiao upload ./dist --json --project p-xxxxx   # 固定更新同一个作品\n' +
+      'qiao upload ./dist --git --name 我的游戏 --force';
   }
 
   function loadMe() {
@@ -86,7 +114,7 @@
         if (j && j.user) {
           $('whoBox').innerHTML = '<div class="rowline"><b>' + esc(j.user.displayName || j.user.username) + '</b>' +
             '<span class="pui-badge">' + esc(j.user.username) + '</span></div>' +
-            '<p class="muted" style="margin:8px 0 0">授权后，这台电脑能用你的身份**读写工作区文件**；不能做平台管理，也不占模型额度。</p>';
+            '<p class="muted" style="margin:8px 0 0">授权后，这台电脑能用你的身份**读写工作区文件**，并**消耗你自己的模型额度**；仍然不能做平台管理。随时可以在这里撤销。</p>';
           return true;
         }
         $('whoBox').innerHTML = '<p style="margin:0">先<a href="/">登录平台</a>，再回来填授权代码。' +

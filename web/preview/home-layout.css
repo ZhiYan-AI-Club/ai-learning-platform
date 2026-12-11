@@ -31,3 +31,16 @@
 @media(min-width:721px){.home-preview .nav{min-height:76px}.home-preview .nav .brand{margin-right:var(--pui-sp-5)}.home-preview .nav .on{background:var(--pui-accent-dim);color:var(--pui-accent)}}
 @media(max-width:900px){.workspace-layout{grid-template-columns:minmax(0,1fr) 230px;gap:var(--pui-sp-4)}.featured{grid-template-columns:1fr}.project-cover{min-height:140px;border-right:0;border-bottom:1px solid var(--pui-line)}}
 @media(max-width:720px){.welcome{align-items:flex-start;flex-direction:column;padding-block:var(--pui-sp-5)}.workspace-layout{grid-template-columns:1fr}.support{padding-top:var(--pui-sp-3)}.featured{grid-template-columns:1fr}.project-cover{min-height:150px}.preview-note{align-items:flex-start}.preview-note>span:last-child{max-width:8em;text-align:right}.preview-footer{align-items:flex-start}.home-preview .nav .back{display:none}}
+.home-quote{margin:var(--pui-sp-5) 0 0;padding-left:var(--pui-sp-3);border-left:2px solid var(--pui-line-strong);color:var(--pui-ink-2);font-size:var(--pui-fs-md)}
+.home-quote p{margin:0}.home-quote cite{display:block;margin-top:var(--pui-sp-1);font-size:var(--pui-fs-caption);font-style:normal;color:var(--pui-ink-3)}.home-quote cite a{margin-left:var(--pui-sp-2);color:var(--pui-ink-3)}
+.home-preview .nav .dp .nav-resource-menu{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));width:min(640px,calc(100vw - var(--pui-pad) * 2));left:auto;right:0;padding:var(--pui-sp-4);gap:var(--pui-sp-3)}
+.nav-resource-group h3{margin:0;padding:var(--pui-sp-2) 11px;font-size:var(--pui-fs-caption);font-weight:500;color:var(--pui-ink-3);letter-spacing:.04em}
+.home-preview .nav-resource-menu a{white-space:normal}.home-preview .nav-resource-menu a small{line-height:1.6}
+.nav-resource-group+.nav-resource-group{border-left:1px solid var(--pui-line);padding-left:var(--pui-sp-2)}
+
+@media(max-width:720px){.home-preview .nav .dp .nav-resource-menu{display:block;width:auto;padding:0}.nav-resource-group+.nav-resource-group{border-left:0;padding-left:0}.nav-resource-group h3{padding:var(--pui-sp-3) 22px var(--pui-sp-1)}.home-preview .nav-resources>button{display:none}.home-quote{margin-top:var(--pui-sp-4)}}
+@media(min-width:721px) and (max-width:1050px){.home-preview .nav{position:relative}.home-preview .nav .dp.nav-resources{position:static}.home-preview .nav .dp .nav-resource-menu{left:var(--pui-pad);right:auto}}
+/* 透明区域接住按钮与面板之间的鼠标路径，不能只延迟视觉隐藏。 */
+@media(min-width:721px){.home-preview .nav .dp .menu::before{content:"";position:absolute;inset-inline:0;top:-6px;height:6px}}
+@media(min-width:721px) and (max-width:1050px){.home-preview .nav .dp .nav-resource-menu{top:calc(100% - 4px);margin-top:0}.home-preview .nav .dp .nav-resource-menu::before{top:-28px;height:28px}}
+.home-preview .nav a:hover{text-decoration:none}

@@ -34,3 +34,12 @@ p  { margin: 0 0 14px; }
 /* 分区小标题 */
 .sec-t { font-size: var(--pui-fs-caption); letter-spacing: .16em; color: var(--pui-caption);
          text-transform: uppercase; margin: 36px 0 14px; }
+
+/* 渐进接入：只整理已验收页面的元素排版，不影响旧页。 */
+body.pui-refresh:has(#siteNav) { font: 15px/1.75 var(--pui-font); }
+body.pui-refresh:has(#siteNav) .pui-page { padding: 0 var(--pui-pad) 80px; }
+body.pui-refresh:has(#siteNav) .pui-page-heading h1,
+body.pui-refresh:has(#siteNav) .files-heading h1 { font-size: var(--pui-fs-title); font-weight: 600; line-height: 1.3; letter-spacing: -.03em; margin: 0 0 var(--pui-sp-3); }
+body.pui-refresh:has(#siteNav) .pui-page-heading .lede,
+body.pui-refresh:has(#siteNav) .files-heading .lede,
+body.pui-refresh:has(#siteNav) #app .welcome .lede { font-size: var(--pui-fs-md); color: var(--pui-ink-2); margin: 0; }

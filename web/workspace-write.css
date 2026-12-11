@@ -65,6 +65,12 @@
 .ws-bar-btn{font:inherit;font-size:11.5px;padding:4px 9px;border-radius:8px;white-space:nowrap;cursor:pointer;
   border:1px solid var(--pui-line-strong);background:transparent;color:var(--pui-ink-2)}
 .ws-bar-btn:hover{background:var(--pui-bg-raised);color:var(--pui-ink)}
+/* 收起的「×」：条让开，作品高度不动（2026-11-08 他要求；压缩作品会让整块布局变矮，不接受） */
+.ws-bar-x{font:inherit;font-size:16px;line-height:1;padding:2px 6px;border-radius:7px;cursor:pointer;
+  border:0;background:transparent;color:var(--pui-caption)}
+.ws-bar-x:hover{background:var(--pui-bg-raised);color:var(--pui-ink)}
+/* 收起后落在壳顶栏里的「已授权」小按钮 —— 不影响作品本身 */
+.bar button.ws-mini{font-size:12.5px;color:var(--pui-ink-2)}
 @keyframes ws-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 @media (max-width:520px){
   .ws-modal{align-items:flex-end;padding:0}

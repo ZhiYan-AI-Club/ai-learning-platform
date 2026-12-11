@@ -496,3 +496,35 @@ body:has(#siteNav) select {
   body:has(#siteNav) .wrap { padding-left: var(--pui-pad); padding-right: var(--pui-pad); }
 }
 
+
+/* 首轮视觉整理只接入六页；变量不放 :root，避免改变工作台及未验收页。 */
+body.pui-refresh:has(#siteNav) {
+  --pui-fs-caption: 13px;
+  --pui-fs-sm: 14px;
+  --pui-fs-md: 15px;
+  --pui-fs-lg: 17px;
+  --pui-fs-xl: 20px;
+  --pui-fs-title: clamp(28px, 3vw, 36px);
+}
+body.pui-refresh:has(#siteNav) .pui-page-heading { display: block; padding: var(--pui-sp-5) 0; margin: 0 0 var(--pui-sp-4); border: 0; }
+body.pui-refresh:has(#siteNav) .pui-page-heading .tag { margin-bottom: var(--pui-sp-3); }
+body.pui-refresh:has(#siteNav) .files-heading { margin-bottom: var(--pui-sp-4); }
+body.pui-refresh:has(#siteNav) .pui-card { border-radius: var(--pui-r-md); padding: var(--pui-sp-5); font-size: var(--pui-fs-md); }
+body.pui-refresh:has(#siteNav) .pui-card.card,
+body.pui-refresh:has(#siteNav) .pui-card.step { margin: 0 0 var(--pui-sp-4); }
+body.pui-refresh:has(#siteNav) .pui-card .d,
+body.pui-refresh:has(#siteNav) .pui-card p { font-size: var(--pui-fs-md); }
+body.pui-refresh:has(#siteNav) .pui-card .t { font-size: var(--pui-fs-lg); }
+body.pui-refresh:has(#siteNav) .why,
+body.pui-refresh:has(#siteNav) .tip,
+body.pui-refresh:has(#siteNav) .sec-t { font-size: var(--pui-fs-caption); }
+body.pui-refresh:has(#siteNav) .pui-btn { min-height: 40px; justify-content: center; }
+body.pui-refresh:has(#siteNav) .pui-btn--ghost { min-height: 0; }
+body.pui-refresh:has(#siteNav) .featured { padding: 0; }
+body.pui-refresh:has(#siteNav) th,
+body.pui-refresh:has(#siteNav) td { font-size: var(--pui-fs-caption); }
+@media (max-width: 720px) {
+  body.pui-refresh:has(#siteNav) .pui-card { padding: var(--pui-sp-4); }
+  body.pui-refresh:has(#siteNav) .featured { padding: 0; }
+  body.pui-refresh:has(#siteNav) .pui-btn:not(.pui-btn--ghost) { min-height: 44px; }
+}
