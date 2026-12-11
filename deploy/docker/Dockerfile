@@ -7,7 +7,7 @@
 #  3. 镜像里**不放** server/、data/、任何凭据 —— 学生只能看见挂进来的 dsh-home 与 workspace。
 FROM node:22-bookworm-slim
 
-ARG DSH_VERSION=0.1.5-rc.2
+ARG DSH_VERSION=0.2.1-rc.5
 ARG PNPM_VERSION=12.4.2
 
 # 工具链必须与宿主机对齐 —— 缺一样 dsh 可能就起不来：

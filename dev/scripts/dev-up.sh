@@ -54,4 +54,4 @@ else
 fi
 echo "[dev-up] 平台主页： http://127.0.0.1.sslip.io:8080/"
 echo "[dev-up] 工作台将是： http://<账号>.127.0.0.1.sslip.io:8080/"
-echo "[dev-up] 验证域名链路： curl --resolve againqai.888.moe:8080:127.0.0.1 http://againqai.888.moe:8080/"
+echo "[dev-up] 验证域名链路： curl --resolve 127.0.0.1.sslip.io:8080:127.0.0.1 http://127.0.0.1.sslip.io:8080/"

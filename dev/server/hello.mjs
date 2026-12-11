@@ -3,7 +3,7 @@
 import { createServer } from "node:http";
 
 const PORT = Number(process.env.PORT ?? 9000);
-const DOMAIN = process.env.DEV_DOMAIN ?? "againqai.888.moe";
+const DOMAIN = process.env.DEV_DOMAIN ?? "127.0.0.1.sslip.io";
 
 const server = createServer((req, res) => {
   const html = `<!doctype html>

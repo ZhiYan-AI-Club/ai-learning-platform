@@ -8,7 +8,7 @@
 #   所以：仓库里放脚本，服务器上跑一遍，配置就长出来了。
 #
 # 用法：
-#   sudo DOMAIN=againqai.888.moe DSH_DOMAIN=dsh.againqai.888.moe \
+#   sudo DOMAIN=platform.example.com DSH_DOMAIN=dsh.platform.example.com \
 #        MODEL_API_KEY=sk-xxx ./deploy/install.sh
 #
 #   ./deploy/install.sh --dry-run     # 只体检、不动手（macOS 上也能跑）
