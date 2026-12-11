@@ -28,7 +28,7 @@
 |---|---|
 | 服务器 | 腾讯云 CVM · 中国香港 · `43.128.43.12`（2026-09-19 起） |
 | 现在怎么访问 | http://43.128.43.12.sslip.io |
-| 跑法 | docker；镜像 `platform-dsh:0.1.5-rc.2`；4 个实例槽 |
+| 跑法 | docker；镜像 `platform-dsh:0.2.1-rc.5`；4 个实例槽 |
 | 部署 | `bash deploy/deploy.sh --dry-run` 先看要上什么 → `--when-idle` 等空档 → `--static` 只更前端（不重启、不踢人） |
 | 门禁 | `bash .runtime/preflight.sh`（约 28 项，全绿才能发版） |
 
@@ -50,22 +50,20 @@ data/        运行时数据：用户 / 实例 / 项目 / 用量（已 gitignore
 
 ```bash
 dev/scripts/dev-up.sh                  # 拉起后端 + nginx
-open http://againqai.888.moe:8080      # 域名已写进 /etc/hosts
+open http://127.0.0.1.sslip.io:8080    # sslip.io 自动解析到本机，不用改 /etc/hosts
 dev/scripts/dev-down.sh                # 停掉
 ```
 
-curl 验证「域名 → nginx → 后端」不用改 `/etc/hosts`：
-`curl --resolve againqai.888.moe:8080:127.0.0.1 http://againqai.888.moe:8080/`
+工作台子域是 `<账号>.127.0.0.1.sslip.io`，所以本地别用 `localhost`。
 
 ## 域名
 
-**againqai.888.moe**（2026-09-18 申请，到期 2027-09-18；DNS 托管在 Cloudflare）
+现在只用临时地址：
 
-- **本地**：已写进 `/etc/hosts`（`127.0.0.1 againqai.888.moe`）→ `http://againqai.888.moe:8080`
-- **线上**：**还没配 DNS A 记录**（实测 `dig` 无结果），所以线上暂时用 `43.128.43.12.sslip.io` 访问
-- ⚠️ **备案可行性待核实**：它是二级域名（主域 `888.moe` 不在自己手里），ICP 备案按主域名走
-  → 可能无法用于国内服务器的正式备案上线。香港节点不需要备案，本地开发也不受影响。
-  真要走校内正式上线，需先问清学校以什么主体、什么域名备案。
+- **线上**：`http://43.128.43.12.sslip.io`
+- **本地**：`http://127.0.0.1.sslip.io:8080`
+
+正式域名还没定。走校内上线之前，先定清楚用什么主体、什么域名、怎么备案 —— 定下来再写进这里。
 
 ## 待办
 
