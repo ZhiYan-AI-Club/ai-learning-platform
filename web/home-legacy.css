@@ -1,0 +1,157 @@
+
+    /* 颜色不再在本页定义：见 /theme.css（设计系统） */
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--pui-bg);color:var(--pui-ink);
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;
+    -webkit-font-smoothing:antialiased;line-height:1.75}
+  a{color:inherit}
+  /* 主页：**容器通栏、文字段落收窄**
+     （2026-10-02 他说"被拉长了、不自然"，根因就在这：
+      整页放宽后，那句"你做的每个东西都会存进自己的文件夹"一行能放 94 个汉字 ——
+      中文超过 45 字/行，眼睛换行会丢行。所以容器宽、但段落自己限宽 46em ≈ 45 字。） */
+  /* 容器通栏，但**内容整体居中留白**，不要贴着屏幕边（贴边看着"没排过版"）。
+     用 --pui-w-full 当"最大内容区"，两侧自动均分剩余空间。 */
+  .shell{max-width: var(--pui-w-full);margin:0 auto;padding:0 var(--pui-pad) 96px}
+  .hello, .lede, .hint, .row, .card > p{max-width: 46em}
+  /* ⚠️ .wsbar 不能跟上面那几个共用 `max-width:46em`：它在 #wsView 这个**通栏 fixed 浮层**里
+     （不在 .shell 版心里），46em 只会把它从屏幕最左边截断在 736px —— 工作台顶栏的
+     「返回 / 我的工作台」缩在左半屏、「重新加载」跑到屏幕中间，整条看着是歪的
+     （2026-10-03 他截图：标题不准歪了）。
+     对齐公式跟 nav.css 的 .nav-bleed 同一个道理，但**要扣掉版心自己的内边距**：
+     导航的 `50%` 参照的是 .shell 的**内容宽**（1560 − 2×32 = 1496），
+     所以它的左留白 = 50vw − 1496/2 = 52px，正好是"屏幕边 → 正文左边缘"。
+     这里写死 50vw − (--pui-w-full − 2×--pui-pad)/2，算出来同样是 52px —— 实测对齐。
+     （一开始漏了 `- 2×--pui-pad`，得到 32px，比正文少 20px，又歪了一档。） */
+  .wsbar{padding-inline: max(var(--pui-pad), calc(50vw - (var(--pui-w-full) - 2 * var(--pui-pad)) / 2))}
+  .proj-grid{grid-template-columns:repeat(auto-fill,minmax(250px,1fr))!important}
+
+  /* 顶栏现在是统一的 /nav.css（见 <div id="siteNav">）——
+     原来这里自己写了一套 header 样式，2026-10-03 删掉（手机上那套会折成三行）。 */
+  .brand{font-size:14.5px;letter-spacing:.14em;color:var(--pui-ink-2);text-transform:uppercase;white-space:nowrap}
+  .brand b{color:var(--pui-ink);letter-spacing:.06em;font-weight:500}
+  header .sp{flex:1;min-width:8px}
+  .lnk{font-size:13.5px;color:var(--pui-ink-3);cursor:pointer;background:none;border:0;padding:5px 0;transition:color .18s;
+    white-space:nowrap}   /* ⚠️ 没有它，窗口一窄按钮就被挤成竖排文字 */
+  .lnk:hover{color:var(--pui-ink)}
+  .sep{color:var(--pui-line-strong)}
+
+  /* 问候区 */
+  .hello{font-size:30px;font-weight:300;letter-spacing:.01em;margin:0 0 10px;line-height:1.45}
+  .hello b{font-weight:600}
+  .lede{color:var(--pui-ink-3);font-size:14.5px;margin:0 0 34px}
+  .lede code{background:var(--pui-card);border:1px solid var(--pui-line);border-radius:5px;padding:1px 7px;font-size:13px;color:var(--pui-ink-2)}
+
+  /* 按钮 */
+  .row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+  .btn{background:var(--pui-accent);color:#0a0c11;border:0;border-radius:10px;padding:11px 22px;font-size:14.5px;
+    font-weight:500;cursor:pointer;transition:opacity .18s;font-family:inherit}
+  .btn:hover{opacity:.88}
+  .btn.ghost{background:transparent;border:1px solid var(--pui-line-strong);color:var(--pui-ink-2)}
+  .btn.ghost:hover{border-color:var(--pui-caption);color:var(--pui-ink)}
+  .btn:disabled{opacity:.4;cursor:default}
+  .pill{display:inline-flex;align-items:center;gap:7px;font-size:12.5px;color:var(--pui-ink-3)}
+  .dot{width:6px;height:6px;border-radius:50%;background:var(--pui-caption)}
+  .dot.on{background:var(--pui-ok);box-shadow:0 0 0 3px rgba(79,209,165,.14)}
+
+  /* 区块 */
+
+  /* 统计 */
+  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:1px;background:var(--pui-line);border:1px solid var(--pui-line);border-radius:14px;overflow:hidden}
+  .stat{background:var(--pui-card);padding:20px 22px}
+  .stat .n{font-size:26px;font-weight:300;letter-spacing:.01em;font-variant-numeric:tabular-nums}
+  .stat .k{font-size:13px;color:var(--pui-ink-3);margin-top:2px}
+
+  /* 示例 */
+  .cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(212px,1fr));gap:12px}
+  .card{background:var(--pui-card);border:1px solid var(--pui-line);border-radius:14px;padding:17px 18px;cursor:pointer;transition:.18s}
+  .card:hover{border-color:var(--pui-line-strong);background:var(--pui-bg-raised)}
+  .card .t{font-size:14.5px;margin-bottom:4px}
+  .card .d{font-size:13px;color:var(--pui-caption);line-height:1.6}
+  /* 多工作区时，项目名后面缀一个小标签（只有一个工作区时后端压根不下发它，也就不会出现）*/
+  .wstag{font-size:11px;color:var(--pui-caption);border:1px solid var(--pui-line);border-radius:999px;
+    padding:1px 7px;margin-left:7px;vertical-align:1px;white-space:nowrap;font-weight:400}
+
+  /* 文件列表 */
+  .empty{padding:34px 18px;text-align:center;color:var(--pui-caption);font-size:13.5px}
+
+  /* 工作台内嵌：这一屏是"手机上最容易出事"的地方，所以有进度、有兜底、有重试。
+     ⚠️ 只写 padding-block：左右内边距归上面那条 .wsbar 的对齐规则 —— 写成 `12px 18px`
+        简写会把它压回 18px，顶栏又歪回去（nav.css 里同一个坑，别再踩）。 */
+  .wsbar{display:flex;align-items:center;gap:12px;padding-block:12px;border-bottom:1px solid var(--pui-line);flex-wrap:wrap}
+  #wsFrame{flex:1;width:100%;border:0;background:#0a0c11}
+  .wshint{color:var(--pui-ink-3);font-size:12.5px;line-height:1.5}
+  .wshelp{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(470px,92vw);
+    background:var(--pui-card);border:1px solid var(--pui-line-strong);border-radius:16px;padding:22px 22px 18px;
+    font-size:13.5px;color:var(--pui-ink-2);box-shadow:0 18px 60px rgba(0,0,0,.5)}
+  .wshelp .h1{font-size:14.5px;color:var(--pui-ink);margin:0 0 12px}
+  .wshelp p{margin:0 0 9px;line-height:1.7}
+  .wshelp b{color:var(--pui-accent);font-weight:600}
+  .wsrow{display:flex;gap:10px;margin-top:16px;flex-wrap:wrap}
+
+  /* 登录 */
+  .overlay{position:fixed;top:0;left:0;right:0;bottom:0;background:var(--pui-bg);display:flex;align-items:center;justify-content:center;z-index:30}
+  .login{width:352px;background:var(--pui-card);border:1px solid var(--pui-line);border-radius:18px;padding:34px 30px}
+  .login h1{font-size:19px;font-weight:500;margin:0 0 6px;letter-spacing:.02em}
+  .login p{margin:0 0 26px;color:var(--pui-caption);font-size:13.5px}
+  .login label{display:block;font-size:12px;letter-spacing:.08em;color:var(--pui-caption);margin:16px 0 7px;text-transform:uppercase}
+  .login input{width:100%;background:#0d1016;border:1px solid var(--pui-line-strong);border-radius:10px;padding:11px 13px;color:var(--pui-ink);font-size:14px;font-family:inherit}
+  .login input:focus{outline:none;border-color:var(--pui-accent)}
+  .login .btn{width:100%;margin-top:26px;padding:12px}
+
+  .toast{position:fixed;left:50%;bottom:38px;transform:translateX(-50%);background:var(--pui-bg-raised);
+    border:1px solid var(--pui-line-strong);border-radius:99px;padding:10px 22px;font-size:13.5px;color:var(--pui-ink-2);
+    opacity:0;transition:.25s;pointer-events:none}
+  .toast.on{opacity:1}
+  .hide{display:none!important}
+
+  /* ── 消息通知（每人一份）：铃声 + 面板 ── */
+  .ndot{position:absolute;top:0;right:-4px;background:var(--pui-warn);color:#fff;border-radius:99px;font-size:10px;
+    line-height:15px;min-width:15px;padding:0 4px;text-align:center;font-weight:600}
+  #navNotify{position:relative}
+  #notifyPanel{position:fixed;top:60px;right:18px;width:min(390px,92vw);max-height:72vh;overflow:auto;z-index:60;
+    background:var(--pui-card);border:1px solid var(--pui-line);border-radius:14px;box-shadow:0 14px 44px rgba(0,0,0,.4);padding:8px}
+  .np-i{padding:10px 10px;border-bottom:1px solid var(--pui-line)}
+  .np-i:last-child{border-bottom:0}
+  .np-i.unread{background:var(--pui-bg-raised);border-radius:10px}
+  /* 未读可点：给个手型 + hover 提亮（有 href 的跳走、没 href 的点掉，手感一致） */
+  .np-i.unread{cursor:pointer}
+  .np-i.unread:hover{filter:brightness(1.06)}
+  .np-h{font-size:13.5px;font-weight:600;margin-bottom:3px}
+  .np-b{font-size:12.5px;color:var(--pui-ink-3);line-height:1.6}
+  .np-time{font-size:11.5px;color:var(--pui-caption);margin-top:5px}
+  .np-a{margin-top:8px;display:flex;gap:8px}
+  .np-a button{font:inherit;font-size:12.5px;padding:4px 12px;border-radius:8px;border:1px solid var(--pui-accent);
+    background:var(--pui-accent);color:#fff;cursor:pointer}
+  .np-a button.ghost{background:none;color:var(--pui-ink-2);border-color:var(--pui-line-strong)}
+  .np-empty{font-size:13px;color:var(--pui-ink-3);padding:14px 10px}
+  .np-t{font-size:11.5px;letter-spacing:.16em;color:var(--pui-caption);text-transform:uppercase;padding:6px 10px 2px}
+
+  /* ── 手机端（这是"每个手机都能用"的一半：布局别溢出）──
+     ⚠️ 左右留白一律用 --pui-pad，不许再写死数字（原来这里写 26px / 15px）：
+        --pui-pad 在 ≤1100px 是 24、≤640px 是 15，写死的 26 比它多 2px ——
+        于是首页正文比导航多缩进 2px，工作台顶栏的对齐也跟着对不上（实测差 2px）。
+        要改留白就改 theme.css 里那两档，全站一起动。 */
+  @media (max-width:1100px){
+    .shell{padding:0 var(--pui-pad) 88px}
+  }
+  @media (max-width:640px){
+    .shell{padding:0 var(--pui-pad) 72px}
+    .brand{font-size:12.5px;letter-spacing:.1em}
+    .hello{font-size:23px}
+    .lede{margin-bottom:26px;font-size:13.5px}
+    .stats{grid-template-columns:repeat(2,1fr)}
+    .stat{padding:15px 14px}
+    .stat .n{font-size:20px}
+    .stat .k{font-size:12px}
+    .cards{grid-template-columns:1fr}
+    .login{width:auto;margin:0 15px;padding:26px 20px}
+    .wsbar{gap:8px;padding-block:7px}    /* 手机上这条顶栏越瘦，工作台能用的地方越大（左右仍归对齐规则） */
+    .wsbar b{font-size:13px}
+    .wsbar .btn{padding:7px 12px;font-size:13px;min-height:38px}
+    .wshint{width:100%;order:9}          /* 手机上进度文案另起一行，别把按钮挤没 */
+    .wshelp{width:92vw;padding:18px 16px}
+    .row .btn{padding:10px 16px;font-size:14px}
+    /* 手指点得准：主要按钮给足高度（44px 是移动端的常见下限） */
+    .btn{min-height:44px}
+    .lnk{padding:7px 0}
+  }

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>我的文件</title>
+<link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/nav.css">
+<link rel="stylesheet" href="/base.css">
+<link rel="stylesheet" href="/files.css">
+</head>
+<body>
+<main class="pui-page pui-page--wide files-page">
+<div id="siteNav"></div>
+<header class="files-heading"><div><p class="eyebrow">你的创作，都有位置</p><h1>我的文件 · 功能预览</h1><p class="lede">示例数据：点击文本可编辑；拖到文件夹可移动。刷新后还原。</p></div><div class="heading-actions"><a class="pui-btn" id="downloadAll" hidden download>打包工作区</a><button class="pui-btn pui-btn--primary" id="upload" type="button" title="上传到当前工作区根目录（单个文件 ≤20MB）" disabled>＋ 上传文件</button><input type="file" id="upFile" multiple hidden></div></header>
+<p id="loadStatus" class="load-status" role="status">正在读取文件…</p>
+<div class="file-browser">
+<aside class="file-sidebar" aria-label="文件分类">
+<div class="workspace-control"><label for="workspace">工作区</label><select id="workspace" disabled><option value="">正在读取…</option></select></div>
+<nav id="categories" aria-label="文件筛选"></nav>
+<div class="sidebar-summary"><span id="storage">—</span><small>文件只在打开时加载</small></div>
+</aside>
+<section class="file-content" aria-label="文件浏览器">
+<div class="browser-toolbar"><label class="search-field"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="搜索当前工作区" aria-label="搜索当前工作区"></label><label class="sort-field"><span class="sr-only">排序</span><select id="sort"><option value="newest">最近修改</option><option value="name">名称 A–Z</option><option value="size">文件大小</option></select></label><div class="view-switch" role="group" aria-label="显示方式"><button class="pui-btn" id="listView" type="button" aria-label="列表视图" aria-pressed="true">☷</button><button class="pui-btn" id="gridView" type="button" aria-label="网格视图" aria-pressed="false">▦</button></div></div>
+<div class="location-bar"><nav id="breadcrumbs" aria-label="当前位置"></nav><span id="resultCount" aria-live="polite"></span></div>
+<div class="list-head" aria-hidden="true"><span>名称</span><span>最近修改</span><span>大小</span><span></span></div>
+<div id="entries" class="entries" aria-live="polite"></div>
+<div id="empty" hidden><h2 id="emptyTitle">没有找到文件</h2><p id="emptyText">试试其他关键词，或换一个分类。</p><button class="pui-btn" type="button" id="reset">清除筛选</button></div>
+<footer class="browser-footer"><span id="listingNote">文件夹优先 · 内容按需打开</span><span>你的文件，只属于你</span></footer>
+</section>
+</div>
+</main>
+<dialog id="details" class="pui-card"><button class="pui-btn close-details" type="button" aria-label="关闭详情">×</button><div id="detailBody"></div></dialog>
+<dialog id="editor" class="pui-card"><h2 id="editorTitle"></h2><p id="editorStatus" role="status"></p><textarea id="editorText" aria-label="文件内容" spellcheck="false"></textarea><div class="detail-actions"><button class="pui-btn pui-btn--primary" id="saveFile">保存</button><button class="pui-btn" id="closeEditor">关闭</button></div></dialog>
+<dialog id="moveDialog" class="pui-card"><h2>移动到</h2><label>目标文件夹 <select id="moveTarget"></select></label><div class="detail-actions"><button class="pui-btn pui-btn--primary" id="confirmMove">移动</button><button class="pui-btn" id="cancelMove">取消</button></div><p id="moveStatus" role="status"></p></dialog>
+<p id="fileStatus" role="status" hidden></p>
+<script src="/nav.js"></script>
+<script>
+const demoFiles=[{name:'学习笔记/',dir:true,ws:'workspace'},{name:'本周计划.md',size:120,ws:'workspace',mtime:1},{name:'学习笔记/灵感.txt',size:80,ws:'workspace',mtime:1}];
+const demoText=new Map([['本周计划.md','本周学习计划\n\n在这里修改，然后点击保存。'],['学习笔记/灵感.txt','记下一条新想法。']]);
+const realFetch=window.fetch.bind(window);
+window.fetch=async(input,options)=>{
+const u=new URL(input,location.href);if(!u.pathname.startsWith('/api/'))return realFetch(input,options);
+let result={user:{username:'verify',displayName:'本地验证',role:'admin'}};
+if(u.pathname.endsWith('/files'))result={workspaces:[{id:'workspace',title:'示例工作区',primary:true}],files:demoFiles};
+if(u.pathname.endsWith('/file'))result={text:demoText.get(u.searchParams.get('path'))||'',mtime:1};
+if(u.pathname.endsWith('/save')){const b=JSON.parse(options.body);demoText.set(b.path,b.text);result={ok:true};}
+if(u.pathname.endsWith('/move')){const b=JSON.parse(options.body);for(const f of demoFiles){if(f.name===b.path||f.name.startsWith(b.path+'/'))f.name=b.destination+f.name.slice(b.path.length);}result={ok:true};}
+return new Response(JSON.stringify(result),{headers:{'content-type':'application/json'}});
+};
+</script>
+<script src="/files.js"></script>
+</body></html>

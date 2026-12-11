@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>作品写工作区 · 预览</title>
+<link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/nav.css">
+<link rel="stylesheet" href="/base.css">
+<link rel="stylesheet" href="/workspace-write.css">
+<style>
+  /* 本页独有的演示布局；组件/颜色全部走 .pui-* 和 --pui-* */
+  .steps{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .demo-top{display:flex;align-items:center;gap:8px;padding:11px 14px;border-bottom:1px solid var(--pui-line)}
+  .demo-stage{padding:30px 16px;text-align:center;background:var(--pui-bg-raised)}
+  .files{margin:10px 0 0;padding:0;list-style:none;font-size:13px}
+  .files li{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--pui-line)}
+  .files li:last-child{border-bottom:0}
+  @media (max-width:640px){.steps{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="pui-page pui-page--read">
+  <div id="siteNav"></div>
+
+  <p style="margin:0 0 10px"><span class="pui-badge">交互演示</span> <span class="cap">下面可以点着试</span></p>
+  <h1 class="pui-grad-text">项目能往你的工作区写东西了</h1>
+  <p class="lede">但什么时候写、写到哪里、写不写，都由你当场决定。作品不能自己打开你的工作区。</p>
+
+  <div class="steps">
+    <div class="pui-card pui-grad-surface">
+      <div class="pui-badge">① 你选文件夹</div>
+      <p style="margin:8px 0 0;font-size:13.5px;line-height:1.6">作品调 <code>工作区.选()</code>，平台弹出你自己的文件夹列表。选不选、选哪个，你说了算。</p>
+    </div>
+    <div class="pui-card pui-grad-surface">
+      <div class="pui-badge">② 它才能读写</div>
+      <p style="margin:8px 0 0;font-size:13.5px;line-height:1.6">只读，或者额外允许它<b>新建文件</b>。写只新建、不覆盖，永远不会改动你已有的文件。</p>
+    </div>
+    <div class="pui-card pui-grad-surface">
+      <div class="pui-badge">③ 随时能反悔</div>
+      <p style="margin:8px 0 0;font-size:13.5px;line-height:1.6">右下角一直有状态条：看得到开了哪个文件夹、写了几个文件；能撤销写入，也能收回权限。</p>
+    </div>
+  </div>
+
+  <div class="sec-t">试一下</div>
+  <div class="pui-card pui-grad-surface" style="padding:0;overflow:hidden">
+    <div class="demo-top">
+      <span class="pui-badge">作品</span>
+      <b style="font-size:13.5px">批量整理图片</b>
+      <span class="cap" style="margin-left:auto">来自项目广场</span>
+    </div>
+    <div class="demo-stage">
+      <button id="ask" class="pui-btn pui-btn--primary pui-fx-press" type="button">让作品请求访问工作区</button>
+      <p class="cap" style="margin:10px 0 0">真实流程里这一步由作品里的 <code>工作区.选()</code> 触发</p>
+    </div>
+  </div>
+
+  <div class="pui-card" id="resultCard" style="display:none;margin-top:10px">
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:2px">
+      <b style="font-size:13.5px">这次写入</b>
+      <span class="pui-badge" id="resultCount"></span>
+    </div>
+    <ul class="files" id="fileList"></ul>
+  </div>
+
+  <div class="sec-t">项目里怎么写</div>
+  <pre class="code">// project.json 里申请（只读写 workspace；读写写 workspace:write）
+{ "need": ["workspace:write"] }
+
+await 工作区.选();                             // 访客当场选文件夹
+const r = await 工作区.读("示例.txt");          // 读：{ 文字 } 或 { 数据网址 }
+const w = await 工作区.写("报告.md", "# 结果"); // 写：只能新建，同名自动加序号
+await 工作区.写("图.png", blob);                // 也可以写 Blob / ArrayBuffer（≤4MB）</pre>
+
+  <div class="sec-t">边界（服务端判，不是页面里判）</div>
+  <table>
+    <thead><tr><th>情况</th><th>会怎样</th></tr></thead>
+    <tbody>
+      <tr><td>没申请 <code>workspace:write</code></td><td>连 <code>工作区.写()</code> 都不注入</td></tr>
+      <tr><td>作品申请了，但你没勾“允许新建文件”</td><td>写接口 403，只读照常</td></tr>
+      <tr><td><code>../</code>、隐藏文件、<code>AGENTS.md</code>、可执行脚本</td><td>一律拒绝</td></tr>
+      <tr><td>一次授权写太多</td><td>最多 20 个文件 / 8MB（单个 ≤4MB）</td></tr>
+      <tr><td>同名文件已存在</td><td>自动写成 <code>名字 (2).txt</code>，绝不覆盖</td></tr>
+    </tbody>
+  </table>
+
+  <p class="cap" style="margin-top:22px">这是交互演示；真实写入在作品里用 工作区.写()。</p>
+</div>
+
+<div id="wsPick" class="ws-modal" role="dialog" aria-modal="true" aria-labelledby="wsTitle">
+  <div class="ws-card">
+    <div class="ws-head">
+      <span class="ws-ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.2l1.8 2h8A2.5 2.5 0 0 1 21 9.5v7A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5v-9Z"/><path d="M9 13h6M12.5 10.5 15 13l-2.5 2.5"/></svg></span>
+      <div>
+        <div class="ws-title" id="wsTitle">开放你的工作区</div>
+        <div class="ws-sub">《批量整理图片》想用你工作区里的文件</div>
+      </div>
+      <button class="ws-x" id="wsClose" type="button" aria-label="关闭">×</button>
+    </div>
+    <div class="ws-perms">
+      <span class="ws-chip">可读</span>
+      <span class="ws-chip write" id="wsChipWrite">可新建文件</span>
+    </div>
+    <div class="ws-tip" id="wsTip">选一个文件夹开放给它。它只能在这个文件夹里新建文件，不会改动你已有的。</div>
+    <div class="ws-list" id="wsList">
+      <button class="ws-folder" data-name="我的图">
+        <span class="ws-fico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.2l1.8 2h8A2.5 2.5 0 0 1 21 9.5v7A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5v-9Z"/></svg></span>
+        <span class="ws-fname">我的图</span><span class="ws-arrow" aria-hidden="true">›</span>
+      </button>
+      <button class="ws-folder" data-name="学习笔记">
+        <span class="ws-fico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.2l1.8 2h8A2.5 2.5 0 0 1 21 9.5v7A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5v-9Z"/></svg></span>
+        <span class="ws-fname">学习笔记</span><span class="ws-arrow" aria-hidden="true">›</span>
+      </button>
+      <button class="ws-folder" data-name="项目">
+        <span class="ws-fico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.2l1.8 2h8A2.5 2.5 0 0 1 21 9.5v7A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5v-9Z"/></svg></span>
+        <span class="ws-fname">项目</span><span class="ws-arrow" aria-hidden="true">›</span>
+      </button>
+    </div>
+    <label class="ws-write" id="wsWriteRow">
+      <span class="ws-switch"><input type="checkbox" id="wsWrite" checked><span class="ws-knob"></span></span>
+      <span class="ws-write-txt"><b>允许它新建文件</b><small>只新建、不覆盖；最多 20 个 / 8MB；随时可撤销</small></span>
+    </label>
+    <div class="ws-foot">
+      <span class="ws-note">关掉作品后自动失效</span>
+      <button class="ws-btn" id="wsCancel" type="button">取消</button>
+    </div>
+  </div>
+</div>
+
+<div id="wsBar" class="ws-bar" role="status" aria-live="polite">
+  <span class="ws-bar-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.2l1.8 2h8A2.5 2.5 0 0 1 21 9.5v7A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5v-9Z"/><path d="m9 13 2 2 4-4"/></svg></span>
+  <span class="ws-bar-main">
+    <span class="ws-bar-k" id="wsBarText"></span>
+    <span class="ws-bar-sub" id="wsBarSub"></span>
+  </span>
+  <button class="ws-bar-btn" id="demoWrite" type="button">模拟写入</button>
+  <button class="ws-bar-btn" id="wsUndo" type="button" style="display:none">撤销写入</button>
+  <button class="ws-bar-btn" id="wsRevoke" type="button">收回</button>
+</div>
+
+<script src="/nav.js"></script>
+<script>
+(function () {
+  var names = ["报告.md", "结果.csv", "图.png"];
+  var folder = "", canWrite = false, files = [];
+  var modal = document.getElementById("wsPick"), bar = document.getElementById("wsBar");
+  var text = document.getElementById("wsBarText"), sub = document.getElementById("wsBarSub");
+  var undo = document.getElementById("wsUndo"), list = document.getElementById("fileList");
+  var card = document.getElementById("resultCard"), count = document.getElementById("resultCount");
+
+  function paint() {
+    if (!folder) { bar.classList.remove("show"); card.style.display = "none"; return; }
+    text.textContent = "这个作品" + (canWrite ? "能读写" : "能读") + "「" + folder + "」";
+    sub.textContent = canWrite && files.length ? "已写入 " + files.length + " 个文件" : "关掉作品后自动失效";
+    undo.style.display = canWrite && files.length ? "" : "none";
+    bar.classList.add("show");
+    card.style.display = canWrite && files.length ? "" : "none";
+    count.textContent = files.length + " 个文件";
+    list.innerHTML = files.map(function (n) {
+      return '<li><span class="pui-badge">新</span><span>' + n + '</span></li>';
+    }).join("");
+  }
+  function closeModal() { modal.classList.remove("show"); }
+  function openModal() {
+    modal.classList.add("show");
+    document.getElementById("wsWrite").checked = true;
+    document.getElementById("wsChipWrite").classList.remove("off");
+  }
+
+  document.getElementById("ask").onclick = openModal;
+  document.getElementById("wsClose").onclick = closeModal;
+  document.getElementById("wsCancel").onclick = closeModal;
+  document.getElementById("wsWrite").onchange = function (e) {
+    document.getElementById("wsChipWrite").classList.toggle("off", !e.target.checked);
+  };
+  document.querySelectorAll("#wsList .ws-folder").forEach(function (b) {
+    b.onclick = function () {
+      folder = b.dataset.name;
+      canWrite = document.getElementById("wsWrite").checked;
+      files = [];
+      closeModal();
+      paint();
+    };
+  });
+  document.getElementById("demoWrite").onclick = function () {
+    if (!folder || !canWrite || files.length >= names.length) return;
+    files.push(names[files.length]);
+    paint();
+  };
+  document.getElementById("wsUndo").onclick = function () { files = []; paint(); };
+  document.getElementById("wsRevoke").onclick = function () {
+    folder = ""; files = []; canWrite = false; paint();
+  };
+})();
+</script>
+</body>
+</html>

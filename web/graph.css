@@ -1,0 +1,231 @@
+/* 知识星图（演示页）· 页面级样式
+ *
+ * 规矩照 AGENTS.md 第五节：
+ *   · 颜色只取 --pui-*，不在组件里写死色号（星空由 canvas 画，颜色也从 token 读）
+ *   · 动效只动 transform / opacity；末尾 prefers-reduced-motion 兜底
+ *   · 卡片/按钮/徽标一律用 theme.css 的 .pui-*，这里只写"这张图独有"的
+ *
+ * 世界坐标固定 1520×800，视图靠 transform 平移缩放 —— 布局不依赖容器尺寸，
+ * 换屏幕尺寸只需要重算一次 fit()。
+ */
+
+/* ── 顶部：标题 + 进度 ───────────────────────────────── */
+.g-top {
+  display: flex; align-items: flex-end; justify-content: space-between;
+  gap: var(--pui-sp-5); flex-wrap: wrap; margin: var(--pui-sp-2) 0 var(--pui-sp-4);
+}
+.g-title h1 { margin: 0 0 2px; }
+.g-title .lede { margin: 0; }
+.g-stats { display: flex; align-items: center; gap: var(--pui-sp-3); color: var(--pui-ink-3); font-size: 12.5px; }
+.g-bar { width: 150px; height: 6px; border-radius: 99px; background: var(--pui-card-on); overflow: hidden; }
+.g-bar i { display: block; height: 100%; width: 0; border-radius: 99px; background-image: var(--pui-grad-accent); transition: width var(--pui-t-slow) var(--pui-ease-out); }
+
+/* ── 工具条 ─────────────────────────────────────────── */
+.g-toolbar { display: flex; align-items: center; gap: var(--pui-sp-2); flex-wrap: wrap; margin-bottom: var(--pui-sp-3); }
+.g-filters { display: flex; align-items: center; gap: var(--pui-sp-2); flex-wrap: wrap; }
+.g-chip {
+  display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px;
+  white-space: nowrap; flex: 0 0 auto;
+  border: 1px solid var(--pui-line-strong); border-radius: 99px;
+  background: transparent; color: var(--pui-ink-2); font-family: var(--pui-font);
+  font-size: 12px; cursor: pointer;
+}
+.g-chip:hover { background: var(--pui-card-hover); color: var(--pui-ink); }
+.g-chip[aria-pressed="true"] { background: var(--pui-accent-dim); border-color: var(--pui-accent); color: var(--pui-ink); }
+.g-chip .d { width: 7px; height: 7px; border-radius: 50%; background: var(--dom, var(--pui-ink-3)); }
+.g-sep { width: 1px; height: 18px; background: var(--pui-line); margin: 0 2px; }
+.g-hintbar { margin-left: auto; color: var(--pui-caption); font-size: 11.5px; }
+
+/* 视图切换（星图 / 列表） */
+.g-views { display: inline-flex; border: 1px solid var(--pui-line-strong); border-radius: 99px; overflow: hidden; }
+.g-views button {
+  border: 0; background: transparent; color: var(--pui-ink-3); cursor: pointer;
+  font-family: var(--pui-font); font-size: 12px; padding: 3px 12px;
+}
+.g-views button[aria-pressed="true"] { background: var(--pui-card-on); color: var(--pui-ink); }
+
+/* ── 舞台（星空 + 画布）─────────────────────────────── */
+.g-stage {
+  position: relative; height: clamp(460px, 72vh, 760px);
+  border: 1px solid var(--pui-line); border-radius: var(--pui-r-lg);
+  overflow: hidden; background-color: var(--pui-bg-raised);
+  touch-action: none; cursor: grab; user-select: none;
+}
+.g-stage.is-drag { cursor: grabbing; }
+#stars {
+  position: absolute; left: 0; right: 0; top: -26px; height: calc(100% + 52px);
+  width: 100%; pointer-events: none;
+  animation: g-drift 80s ease-in-out infinite alternate;
+}
+@keyframes g-drift { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(0, -22px, 0); } }
+
+.g-viewport { position: absolute; inset: 0; overflow: hidden; }
+.g-world { position: absolute; left: 0; top: 0; width: 1520px; height: 800px; transform-origin: 0 0; will-change: transform; }
+
+#edges { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
+.g-edge {
+  fill: none; stroke: var(--pui-ink-3); stroke-width: 1.6; opacity: .62;
+  transition: opacity var(--pui-t-fast) var(--pui-ease), stroke-width var(--pui-t-fast) var(--pui-ease);
+}
+.g-edge.rel { stroke: var(--pui-ink-3); stroke-width: 1.2; stroke-dasharray: 3 9; opacity: .4; }
+.g-edge.hot { stroke: var(--pui-accent); stroke-width: 2.4; opacity: 1; }
+.g-edge.dim { opacity: .1; }
+
+/* 节点：卡片 = 星 */
+.g-node {
+  position: absolute; transform: translate(-50%, -50%); width: 176px;
+  display: flex; flex-direction: column; gap: 2px; padding: 9px 11px;
+  border: 1px solid var(--pui-line-strong); border-radius: var(--pui-r-md);
+  background: var(--pui-card); background-image: var(--pui-grad-surface); color: var(--pui-ink);
+  font-family: var(--pui-font); text-align: left; cursor: pointer;
+  transition: transform var(--pui-t-fast) var(--pui-ease), opacity var(--pui-t) var(--pui-ease),
+              border-color var(--pui-t-fast) var(--pui-ease), background var(--pui-t-fast) var(--pui-ease),
+              box-shadow var(--pui-t-fast) var(--pui-ease);
+}
+.g-node:hover, .g-node.is-on { background: var(--pui-card-hover); border-color: var(--dom); z-index: 3; }
+.g-node:hover { transform: translate(-50%, -50%) translateY(-2px); }
+/* ⚠️ 节点是 <button>，而 theme.css 有一条全局 `button:active { transform: scale(.975) }`
+   —— 它会顶掉这里的 translate(-50%,-50%)，按下瞬间节点会往右下跳半个身位、click 落空。
+   这条用更高特异性把居中保住，同时保留按压缩放。 */
+body:has(#siteNav) button.g-node:active:not(:disabled) { transform: translate(-50%, -50%) translateY(-2px) scale(.985); }
+.g-node:focus-visible { outline: 2px solid var(--dom); outline-offset: 3px; }
+.g-node .nm {
+  font-size: 14px; line-height: 1.35; font-weight: 500;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.g-node .mt { display: flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--pui-ink-3); }
+.g-node .dt { width: 6px; height: 6px; border-radius: 50%; background: var(--dom); box-shadow: 0 0 8px var(--dom); flex: 0 0 auto; }
+
+/* 领域 → 现有 token（不新增色值）。
+   这一层同时给三种元素用：图上的节点、筛选 chip、列表里的领域小标题/行。 */
+.g-node[data-dom="R"], .g-chip[data-dom="R"], .g-dom-h[data-dom="R"], .pui-row[data-dom="R"] { --dom: var(--pui-accent); }
+.g-node[data-dom="A"], .g-chip[data-dom="A"], .g-dom-h[data-dom="A"], .pui-row[data-dom="A"] { --dom: var(--pui-accent); }
+.g-node[data-dom="B"], .g-chip[data-dom="B"], .g-dom-h[data-dom="B"], .pui-row[data-dom="B"] { --dom: var(--pui-purple); }
+.g-node[data-dom="C"], .g-chip[data-dom="C"], .g-dom-h[data-dom="C"], .pui-row[data-dom="C"] { --dom: var(--pui-ok); }
+.g-node[data-dom="D"], .g-chip[data-dom="D"], .g-dom-h[data-dom="D"], .pui-row[data-dom="D"] { --dom: var(--pui-danger); }
+.g-node[data-dom="E"], .g-chip[data-dom="E"], .g-dom-h[data-dom="E"], .pui-row[data-dom="E"] { --dom: var(--pui-warn); }
+.g-node[data-dom="F"], .g-chip[data-dom="F"], .g-dom-h[data-dom="F"], .pui-row[data-dom="F"] { --dom: var(--pui-ink-2); }
+.g-node[data-dom="R"] { --dom: var(--pui-accent); width: 210px; padding: 12px 14px; background-image: var(--pui-grad-surface); }
+.g-node[data-dom="R"] .nm { font-size: 16px; -webkit-line-clamp: 2; }
+
+/* 三种状态：练过（发光）/ 学过（虚线）/ 还没学（压暗） */
+.g-node.st-done { border-color: var(--dom); box-shadow: inset 0 0 0 1px var(--dom), 0 0 22px -7px var(--dom); }
+.g-node.st-learned { border-style: dashed; }
+.g-node.st-locked { background-color: var(--pui-bg-raised); opacity: .88; border-style: dashed; }
+.g-node.st-locked .nm { color: var(--pui-ink-2); }
+.g-node.st-locked .mt { color: var(--pui-caption); }
+.g-node.is-faded { opacity: .45; }
+.g-node.is-faded:hover { opacity: .85; }
+
+/* 舞台角落：缩放、图例、提示 */
+.g-zoom { position: absolute; right: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 6px; }
+.g-zoom .pui-btn { padding: 4px 9px; font-size: 13px; line-height: 1.2; background: var(--pui-glass); }
+.g-legend {
+  position: absolute; left: 12px; bottom: 12px; display: flex; align-items: center; gap: 12px;
+  padding: 5px 11px; border: 1px solid var(--pui-line); border-radius: 99px;
+  background: var(--pui-bg-raised); font-size: 11.5px; color: var(--pui-ink-3);
+}
+.g-lg { display: inline-flex; align-items: center; gap: 5px; }
+.g-lg i { width: 9px; height: 9px; border-radius: 3px; display: inline-block; }
+.g-lg.done i { background: var(--pui-accent); box-shadow: 0 0 8px var(--pui-accent); }
+.g-lg.learned i { border: 1px dashed var(--pui-ink-2); }
+.g-lg.locked i { border: 1px solid var(--pui-ink-3); opacity: .7; }
+
+/* ── 下一步建议 ─────────────────────────────────────── */
+.g-next { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--pui-sp-2); margin-top: var(--pui-sp-4); }
+.g-next .pui-card { cursor: pointer; padding: 12px 14px; }
+.g-next .k { font-size: 11px; color: var(--pui-caption); letter-spacing: .1em; }
+.g-next .nm { font-size: 14px; font-weight: 600; margin: 2px 0 3px; }
+.g-next .ol { font-size: 12px; color: var(--pui-ink-3); line-height: 1.55; }
+.g-note { color: var(--pui-caption); font-size: 12px; margin: var(--pui-sp-4) 0 0; }
+
+/* ── 列表视图（手机默认）──────────────────────────────── */
+.g-list { display: none; }
+.g-list .pui-row { gap: var(--pui-sp-2); padding: 9px var(--pui-sp-2); border-radius: var(--pui-r-sm); }
+.g-list .pui-row .nm { font-size: 13.5px; color: var(--pui-ink); }
+.g-list .pui-row .st { margin-left: auto; font-size: 11px; color: var(--pui-ink-3); flex: 0 0 auto; }
+.g-list .pui-row .dt { width: 7px; height: 7px; border-radius: 50%; background: var(--dom); flex: 0 0 auto; }
+.g-dom { margin-top: var(--pui-sp-4); }
+.g-dom-h { display: flex; align-items: center; gap: 7px; color: var(--pui-caption); font-size: 11.5px; letter-spacing: .12em; margin: 0 0 6px; }
+.g-dom-h .d { width: 7px; height: 7px; border-radius: 50%; background: var(--dom); }
+
+/* 视图切换 */
+.g-page[data-view="list"] .g-stage { display: none; }
+.g-page[data-view="list"] .g-list { display: block; }
+
+/* ── 右侧详情面板（手机变底部抽屉）────────────────────── */
+.g-panel {
+  position: fixed; z-index: 40; top: 0; right: 0; bottom: 0; width: min(430px, 100%);
+  padding: 18px 18px 28px; overflow: auto;
+  background: var(--pui-card); border-left: 1px solid var(--pui-line);
+  box-shadow: -1px 0 0 var(--pui-line);
+  transform: translateX(102%);
+  transition: transform var(--pui-t) var(--pui-ease-out);
+}
+.g-panel.is-open { transform: none; }
+.g-p-hd { display: flex; align-items: center; gap: var(--pui-sp-2); margin-bottom: var(--pui-sp-3); }
+.g-p-hd .pui-badge { font-size: 11px; }
+.g-p-x { margin-left: auto; border: 1px solid var(--pui-line-strong); background: transparent; color: var(--pui-ink-2);
+  border-radius: 99px; width: 28px; height: 28px; cursor: pointer; font-size: 13px; line-height: 1; }
+.g-p-x:hover { background: var(--pui-card-hover); color: var(--pui-ink); }
+.g-panel h2 { font-size: 20px; line-height: 1.4; margin: 0 0 6px; }
+.g-panel .one { color: var(--pui-ink-2); font-size: 13.5px; margin: 0 0 var(--pui-sp-4); }
+.g-box { border: 1px solid var(--pui-line); border-radius: var(--pui-r-sm); background: var(--pui-bg-raised); padding: 10px 12px; margin-bottom: var(--pui-sp-3); }
+.g-box .k { font-size: 10.5px; letter-spacing: .12em; color: var(--pui-caption); margin-bottom: 3px; }
+.g-box .v { font-size: 13px; line-height: 1.65; color: var(--pui-ink); }
+.g-kinds { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: var(--pui-sp-3); }
+.g-kind { font-size: 11.5px; padding: 2px 9px; border-radius: 99px; border: 1px solid var(--pui-line-strong); color: var(--pui-ink-2); }
+.g-kind.on { border-color: var(--pui-accent); color: var(--pui-ink); background: var(--pui-accent-dim); }
+.g-kind.off { opacity: .4; }
+.g-task { border: 1px solid var(--pui-line-strong); border-radius: var(--pui-r-md); padding: 12px; margin-bottom: var(--pui-sp-3); background-image: var(--pui-grad-surface); }
+.g-task .t { font-weight: 600; font-size: 13.5px; margin-bottom: 2px; }
+.g-task .m { font-size: 12px; color: var(--pui-ink-3); margin-bottom: 10px; }
+.g-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: var(--pui-sp-3); }
+.g-chip.g-chip--node { font-size: 11.5px; padding: 2px 9px; }
+.g-chip--static { pointer-events: none; }
+.g-box--bare { border: 0; background: transparent; padding: 0; margin-bottom: 0; }
+.g-count { margin-left: auto; letter-spacing: 0; }
+.g-p-actions { display: flex; gap: var(--pui-sp-2); align-items: center; margin-top: var(--pui-sp-4); }
+.g-p-actions .pui-btn--primary { flex: 1; justify-content: center; }
+.g-lock { color: var(--pui-warn); font-size: 12px; margin: 0 0 var(--pui-sp-2); }
+.g-scrim { position: fixed; inset: 0; z-index: 39; background: var(--pui-bg); opacity: .55; display: none; }
+.g-scrim.is-on { display: block; }
+
+/* ── 手机 ───────────────────────────────────────────── */
+@media (max-width: 720px) {
+  .g-top { align-items: flex-start; }
+  /* 手机上筛选条横着滑，不占三行；视图切换靠右 */
+  .g-filters { flex-wrap: nowrap; overflow-x: auto; width: 100%; padding-bottom: 2px; scrollbar-width: none; }
+  .g-filters::-webkit-scrollbar { display: none; }
+  .g-views { margin-left: auto; }
+  .g-hintbar { display: none; }
+  .g-stage { height: clamp(360px, 56vh, 520px); }
+  .g-legend { left: 8px; bottom: 8px; gap: 8px; padding: 4px 9px; font-size: 10.5px; }
+  .g-zoom { right: 8px; bottom: 8px; }
+  .g-next { grid-template-columns: 1fr; }
+  .g-panel {
+    top: auto; left: 0; right: 0; bottom: 0; width: 100%; height: 70vh;
+    border-left: 0; border-top: 1px solid var(--pui-line);
+    border-radius: var(--pui-r-lg) var(--pui-r-lg) 0 0;
+    transform: translateY(102%);
+  }
+  .g-panel.is-open { transform: none; }
+}
+
+/* 关动效：星空漂移、面板滑动、节点过渡一起停 */
+@media (prefers-reduced-motion: reduce) {
+  #stars { animation: none; }
+  .g-node, .g-panel, .g-edge, .g-bar i { transition: none; }
+}
+
+/* 面板藏在视口外，别让它把页面撑出横向滚动条 */
+body { overflow-x: hidden; }
+.g-panel { pointer-events: none; }
+.g-panel.is-open { pointer-events: auto; }
+
+/* 列表里的名字单行截断（length 差很多的节点放在一起才对齐） */
+.g-list .pui-row .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+
+/* 本地文件（file://）打开时的提示条 */
+.g-filehint { margin: var(--pui-sp-2) 0 var(--pui-sp-3); color: var(--pui-ink-2); font-size: 13px; }
+.g-filehint code { color: var(--pui-ink); }

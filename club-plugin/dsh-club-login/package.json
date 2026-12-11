@@ -1,0 +1,40 @@
+{
+  "name": "dsh-club-login",
+  "version": "0.2.3",
+  "private": true,
+  "type": "module",
+  "description": "社团公用电脑：用平台账号登录，登录后当场可用平台模型，退出即作废（宿主半 + 独立登录页）",
+  "main": "dist/index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./dist/index.js": "./dist/index.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "src",
+    "client.js",
+    "index.js",
+    "cordis.patch.yml",
+    "build.mjs"
+  ],
+  "keywords": [
+    "dsh-plugin",
+    "dsh",
+    "deepseek-harness",
+    "cordis"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-renderer",
+        "@deepseek-ai/dsh-client-ui-conversation"
+      ]
+    }
+  }
+}

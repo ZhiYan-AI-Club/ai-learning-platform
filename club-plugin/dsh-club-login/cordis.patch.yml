@@ -1,0 +1,14 @@
+# dsh-club-login bundle patch
+# 安装： dsh plugin add <本目录绝对路径>
+#
+# name 必须指向**单文件**入口 dist/index.js（build.mjs 拼出来的那个，零 import）。
+# 2026-10-30 实测：指向 index.js（里面 import ./src/*.js）时，加载器报
+#   "import failed (see console for the import error)"
+# 而同一个文件 node 直接 import 是好的 —— 差别就在相对导入。改回多文件入口 = 装不上。
+- insert:
+    - id: club-login
+      name: 'dsh-club-login/dist/index.js'
+      # 平台地址（学生不用填）。换平台/换域名改这一行，重新打包即可。
+      # 现在线上只有这个地址：HTTP，没有证书。
+      config:
+        url: 'http://43.128.43.12.sslip.io'
