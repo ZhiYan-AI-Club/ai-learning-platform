@@ -6,7 +6,7 @@
 # 端口约定：容器内 dsh 听 127.0.0.1:3081，入口脚本起转发层听 0.0.0.0:3080，
 # 宿主把 127.0.0.1:3199 发布到容器 3080。见 deploy/docker/forward.mjs。
 set -u
-IMG=platform-dsh:0.1.5-rc.2
+IMG=platform-dsh:0.2.1-rc.5
 BASE=/root/smoke
 PORT=3199
 NAME=smoke-dsh

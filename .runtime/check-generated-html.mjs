@@ -35,10 +35,12 @@ const cases = [
   ['壳页面（正常）', false],
   ['壳页面（嵌在广场里 embed=1）', true],
   ['别人看的壳页面（非作者）', false, { username: 'other', displayName: '别人', role: 'student' }],
+  // 2026-11-07：读写工作区的注入脚本最长（工作区.选/读/写/状态/收回），单独渲一遍再查语法
+  ['壳页面（读写工作区）', false, me, { ...proj, need: ['workspace:write'] }],
 ];
-for (const [label, embed, who] of cases) {
+for (const [label, embed, who, projOverride] of cases) {
   let html;
-  try { html = community._test.shellHtml(null, who ?? me, proj, embed); }
+  try { html = community._test.shellHtml(null, who ?? me, projOverride ?? proj, embed); }
   catch (e) { bad++; console.log('❌ ' + label + '：渲染就抛错了 → ' + e.message); continue; }
   const blocks = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/g)].map((m) => m[1]);
   if (!blocks.length) { console.log('· ' + label + '：没有内联脚本，跳过'); continue; }

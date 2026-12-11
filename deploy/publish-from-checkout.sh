@@ -65,7 +65,7 @@ git rev-parse --git-dir >/dev/null 2>&1 || die "不在 git 仓库里"
 
 # ── 前提：main、干净、并且就是远端最新 ──────────────────────────────
 BRANCH=$(git rev-parse --abbrev-ref HEAD)
-[ "$BRANCH" = main ] || die "当前分支是 $BRANCH，只允许从 main 发布"
+[ "$BRANCH" = main ] || die "当前分支是 ${BRANCH}，只允许从 main 发布"
 if [ "$ALLOW_DIRTY" = 0 ]; then
   DIRTY=$(git status --porcelain | head -5)
   [ -z "$DIRTY" ] || die "工作树不干净（会漏文件/装错版本）：
