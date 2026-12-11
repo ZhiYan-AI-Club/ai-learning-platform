@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>我的文件 · 布局预览</title>
+<link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/nav.css">
+<link rel="stylesheet" href="/base.css">
+<link rel="stylesheet" href="/preview/files-layout.css">
+</head>
+<body>
+<main class="pui-page pui-page--wide files-preview">
+<div id="siteNav"></div>
+<header class="files-heading"><div><p class="eyebrow">你的创作，都有位置</p><h1>我的文件</h1><p class="lede">项目、笔记和资料，放在一起，也井井有条。</p></div><button class="pui-btn pui-btn--primary" id="upload" type="button">＋ 上传文件</button></header>
+<div class="preview-label"><span class="pui-badge">布局预览</span><span>示例文件 · 不读取你的工作区</span></div>
+<div class="file-browser">
+<aside class="file-sidebar" aria-label="文件分类">
+<div class="workspace-control"><label for="workspace">工作区</label><select id="workspace"><option value="main">学习工作区</option><option value="personal">个人工作区</option></select></div>
+<nav id="categories" aria-label="文件筛选"></nav>
+<div class="sidebar-summary"><span id="storage">—</span><small>文件只在打开时加载</small></div>
+</aside>
+<section class="file-content" aria-label="文件浏览器">
+<div class="browser-toolbar"><label class="search-field"><span aria-hidden="true">⌕</span><input id="search" type="search" placeholder="搜索当前工作区" aria-label="搜索当前工作区"></label><label class="sort-field"><span class="sr-only">排序</span><select id="sort"><option value="newest">最近修改</option><option value="name">名称 A–Z</option><option value="size">文件大小</option></select></label><div class="view-switch" role="group" aria-label="显示方式"><button class="pui-btn" id="listView" type="button" aria-label="列表视图" aria-pressed="true">☷</button><button class="pui-btn" id="gridView" type="button" aria-label="网格视图" aria-pressed="false">▦</button></div></div>
+<div class="location-bar"><nav id="breadcrumbs" aria-label="当前位置"></nav><span id="resultCount" aria-live="polite"></span></div>
+<div class="list-head" aria-hidden="true"><span>名称</span><span>最近修改</span><span>大小</span><span></span></div>
+<div id="entries" class="entries" aria-live="polite"></div>
+<div id="empty" hidden><h2>没有找到文件</h2><p>试试其他关键词，或换一个分类。</p><button class="pui-btn" type="button" id="reset">清除筛选</button></div>
+<footer class="browser-footer"><span id="listingNote">双击文件夹的操作，现在点一下就能完成。</span><span>你的文件，只属于你</span></footer>
+</section>
+</div>
+</main>
+<dialog id="details" class="pui-card"><button class="pui-btn close-details" type="button" aria-label="关闭详情">×</button><div id="detailBody"></div></dialog>
+<p id="previewStatus" role="status" hidden></p>
+<script src="/nav.js"></script>
+<script src="/preview/files-layout.js"></script>
+</body></html>

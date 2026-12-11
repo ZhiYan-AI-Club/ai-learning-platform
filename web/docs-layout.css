@@ -1,0 +1,9 @@
+/* 目录只有一份：桌面侧栏、手机折叠，避免两份链接逐渐不一致。 */
+.shell{max-width:var(--pui-w-wide)}
+.docs-directory{flex:0 0 200px;position:sticky;top:var(--pui-sp-4)}
+.docs-directory summary{cursor:pointer;color:var(--pui-ink-2);padding:var(--pui-sp-3) 0}
+.docs-directory.ready summary{display:none}
+.docs-directory .toc{position:static;display:block;padding-top:var(--pui-sp-4)}
+.docs-table-scroll{max-width:100%;overflow-x:auto}
+.docs-table-scroll table{min-width:620px}
+@media(max-width:760px){.docs-directory{position:static;margin-block:var(--pui-sp-4);border-bottom:1px solid var(--pui-line)}.docs-directory.ready summary{display:list-item}.docs-directory .toc{max-height:50dvh;padding-top:0}.docs-table-scroll table{font-size:var(--pui-fs-sm)}}

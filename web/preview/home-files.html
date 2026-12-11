@@ -1,0 +1,636 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>零基础 AI 学习平台</title>
+
+<link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/nav.css">
+<link rel="stylesheet" href="/base.css">
+<link rel="stylesheet" href="/home-legacy.css">
+<link rel="stylesheet" href="/home.css">
+</head>
+<body class="pui-grad-ambient">
+<noscript><div style="position:fixed;top:0;left:0;right:0;bottom:0;background:#0a0c11;color:#e8ecf3;display:flex;align-items:center;justify-content:center;z-index:99;padding:24px;text-align:center;font-family:-apple-system,'PingFang SC','Microsoft YaHei',sans-serif">这个页面需要开启 JavaScript 才能登录。<br>如果你是在微信里打开的，请点右上角「…」→「在浏览器打开」再试一次。</div></noscript>
+
+<main class="pui-page pui-page--wide home-preview hide" id="app">
+  <!-- 导航统一走 /nav.js（2026-10-03）：原来首页自己写了 8 个按钮的 header，
+       手机上折成三行、占掉 18% 的屏幕 —— 现在和另外 19 个页面同一套：
+       桌面一行，手机收进左上角 ☰ 抽屉。
+       首页特有的「通知 / 管理 / 用户名 / 退出」用 PLATFORM_NAV_EXTRA 补进去，
+       id 保持原样，所以下面那些 $("#navUser") / $("#logout").onclick 一个字没动。 -->
+  <script>
+  window.PLATFORM_NAV_EXTRA = [
+    { id: "navNotify", title: "消息通知", html: '🔔<span class="ndot" id="notifyDot" style="display:none"></span>' },
+    { id: "navAdmin", label: "管理", admin: true },
+    { id: "navUser", label: "" },
+    { id: "logout", label: "退出" }
+  ];
+  </script>
+  <div id="siteNav"></div>
+  <script src="/nav.js"></script>
+
+  <div id="notifyPanel" class="hide"></div>
+
+<header class="welcome"><div><p class="eyebrow" id="hello">我的学习空间</p><h1>让想法，接着发生。</h1><p class="lede" id="lede">正在读取你的工作台…</p><blockquote class="home-quote"><p>“凡是我不能创造的，我就不能理解。”</p><cite>— 理查德·费曼 <a href="https://feynman.com/fun/quotes/" target="_blank" rel="noopener noreferrer" aria-label="查看费曼名言原文与出处">出处 ↗</a></cite></blockquote></div><button class="pui-btn" id="openWs" type="button">打开工作台 ↗</button></header>
+<div class="workspace-layout">
+<section class="projects" id="projSec" aria-labelledby="projects-title">
+<div class="section-heading"><h2 id="projects-title">最近项目</h2><a href="/files.html">我的文件 ↗</a></div>
+<div id="myProj" aria-live="polite"><p class="cap">正在读取项目…</p></div>
+<p id="looseLine" class="cap" hidden></p>
+</section>
+<aside class="support">
+<section class="pui-card start-card"><span class="eyebrow">下一个想法</span><h2>想做点新的？</h2><p>带上一个问题，和 AI 一起把它做出来。</p><button class="pui-btn" id="startProject" type="button">＋ 开始新项目</button><div class="home-tools"><button class="pui-btn" id="uploadWs" type="button">上传文件</button><button class="pui-btn" id="stopWs" type="button" hidden>关掉工作台</button><input type="file" id="wsFile" multiple hidden></div><div class="hero-status"><span class="dot" id="stDot"></span><span id="stText">检查中</span></div></section>
+<section class="usage"><div class="section-heading"><h3>工作台累计用量</h3><a href="/usage.html">详情 ↗</a></div><p class="usage-number"><span id="homeTokens">—</span> <span>tokens</span></p><p id="homeUsageNote">正在读取本人用量…</p><p class="mine" id="mineLine"></p></section>
+<div class="help"><p>还没有想好做什么？</p><a href="/community.html">去项目广场找点灵感 →</a><a href="/howto.html">看看如何开始第一个项目 →</a></div>
+</aside>
+</div>
+<footer class="preview-footer"><span>每一次尝试，都在积累。</span><button class="pui-btn pui-btn--ghost" id="fbBtn" type="button">提个反馈 ↗</button></footer>
+</main>
+
+<!-- 反馈通道：卡住了/哪里不对，直接发给管理员（不用去别的地方找入口） -->
+<div class="overlay" id="fbBox" style="display:none">
+  <div class="login" style="width:440px">
+    <h1>提个反馈</h1>
+    <p>卡住了？哪里不对？直接发给管理员。</p>
+    <textarea id="fbText" placeholder="比如：点「发布到广场」选文件夹，提示路径不合法" style="min-height:120px"></textarea>
+    <div class="row" style="margin-top:12px;align-items:center">
+      <button class="btn" id="fbSend">发送</button>
+      <button class="btn ghost" id="fbClose">取消</button>
+      <span class="cap" id="fbMsg"></span>
+    </div>
+  </div>
+</div>
+
+<!-- 登录框默认藏起来：以前 .overlay{display:flex} 会让它一进页面就渲染，
+     等 /api/me 回来才隐藏 —— 每次切页都"闪一下登录页"（2026-09-26 修）。
+     中间先用一句"正在打开…"占位，免得那 300–800ms 是纯黑屏。 -->
+<div class="overlay" id="boot" style="z-index:20"><div class="cap">正在打开…</div></div>
+<div class="overlay" id="loginBox" style="display:none">
+  <form class="login" id="loginForm">
+    <h1>零基础 AI 学习平台</h1>
+    <p id="loginSub">登录后进入你自己的工作台　·　<button class="lnk" id="toggleReg" type="button" style="padding:0">用邀请码注册</button></p>
+    <label id="uLabel">用户名或名字</label><input id="u" placeholder="登录名或你填的名字" autocomplete="username" autofocus>
+    <div id="nnRow" style="display:none"><label>你的名字（可以写中文）</label><input id="nn" placeholder="比如 小明（以后也能用它登录）" maxlength="20"></div>
+    <label>密码</label><input id="p" type="password" autocomplete="current-password">
+    <div id="codeRow" style="display:none"><label>邀请码</label><input id="code" placeholder="形如 XXXX-XXXX"></div>
+    <button class="btn" type="submit" id="loginBtn">登录</button>
+    <div id="loginMsg" style="margin-top:16px;font-size:13px;min-height:18px"></div>
+    <div id="srvStatus" style="margin-top:12px;font-size:12.5px;color:var(--pui-ink-3)">正在读取服务器状态…</div>
+    <div style="margin-top:8px;font-size:11.5px;color:var(--pui-caption)">版本 2026-09-25k · <span id="curHost"></span></div>
+  </form>
+</div>
+
+<div id="wsView" class="hide" style="position:fixed;top:0;left:0;right:0;bottom:0;background:var(--pui-bg);z-index:20;display:flex;flex-direction:column">
+  <div class="wsbar">
+    <button class="btn ghost" id="wsBack">返回</button>
+    <b style="font-size:14px;font-weight:500">我的工作台</b>
+    <span class="wshint" id="wsHint"></span>
+    <span style="flex:1"></span>
+    <button class="btn ghost hide" id="wsRetry">重新加载</button>
+    <a class="lnk" id="wsNewTab" target="_blank" style="display:none">在新标签打开</a>
+  </div>
+  <iframe id="wsFrame" title="我的工作台"></iframe>
+  <div class="wshelp hide" id="wsHelp">
+    <p class="h1">还没打开？按顺序试这三步 👇</p>
+    <p><b>1.</b> 点上面的「重新加载」—— 多半这一下就好。慢的两个真实原因：① 我改过工作台，代码变了要重下（几兆，之后就吃浏览器缓存了）；② 工作台闲置太久被收回，这次要重新启动（十几秒）</p>
+    <p><b>2.</b> 换手机自带的浏览器打开这个网站（微信里偶尔会拦住在下载的东西）</p>
+    <p><b>3.</b> 还不行就换台电脑，或者过几分钟再试</p>
+    <p class="cap" style="margin-top:10px">另外一句：这里的工作台在服务器上，<b>看不见你自己电脑里的文件</b>。要分析你本机的数据、做只给自己电脑用的插件，在自己电脑上做更省事（在这儿做会变成"改一次、下载一次"的来回搬）。</p>
+    <div class="wsrow">
+      <button class="btn" id="wsCopy">复制工作台网址</button>
+      <button class="btn ghost" id="wsClose">先返回</button>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="/preview/home-files.js"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+let ME = null;
+
+const IDEAS = [
+  { t: "做一个小游戏", d: "猜数字、2048、贪吃蛇都行" },
+  { t: "写一个网页", d: "个人主页、工具页、小玩具" },
+  { t: "讲一道题", d: "把思路讲明白，不是要答案" },
+  { t: "整理一份笔记", d: "把杂乱的材料理清楚" },
+  { t: "做个小工具", d: "自动整理文件、批量改名" },
+  { t: "随便聊聊", d: "想不清就从这里开始" },
+  { t: "看我的能力画像", d: "把做过的事放一起看，看出你的习惯", go: "/profile.html" },
+  { t: "看复盘报告", d: "每次和 AI 协作都发生了什么", go: "/workbench.html" },
+];
+
+function toast(m) { const t = $("#toast"); t.textContent = m; t.classList.add("on"); setTimeout(() => t.classList.remove("on"), 1800); }
+function fmtSize(b) { if (!b) return "0 B"; const u = ["B","KB","MB","GB"]; let i = 0; while (b >= 1024 && i < 3) { b /= 1024; i++; } return (i ? b.toFixed(1) : b) + " " + u[i]; }
+function fmtTime(ms) { const d = new Date(ms); const n = new Date(); return d.toDateString() === n.toDateString() ? d.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" }) : d.toLocaleDateString("zh-CN", { month: "numeric", day: "numeric" }); }
+function fmtTokens(n) { n = Number(n || 0); if (n >= 1e6) return (n / 1e6).toFixed(1) + "M"; if (n >= 1e3) return (n / 1e3).toFixed(1) + "k"; return String(n); }
+/** 探一下这台网络能不能到达工作台（连不上就别给一块白屏）*/
+function probe(url) {
+  return new Promise((res) => {
+    let done = false;
+    const t = setTimeout(() => { if (!done) { done = true; res(false); } }, 6000);
+    fetch(url, { mode: "no-cors", cache: "no-store" })
+      .then(() => { if (!done) { done = true; clearTimeout(t); res(true); } })
+      .catch(() => { if (!done) { done = true; clearTimeout(t); res(false); } });
+  });
+}
+function greet() { const h = new Date().getHours(); return h < 6 ? "凌晨好" : h < 12 ? "早上好" : h < 14 ? "中午好" : h < 18 ? "下午好" : "晚上好"; }
+
+$("#curHost").textContent = "当前网址 " + location.host;
+let SRV_FULL = false;
+/** 把「满员」这件事同时反映到按钮和提示上（注册模式不受影响） */
+function applyLoginEnabled() {
+  const btn = $("#loginBtn");
+  if (btn) btn.disabled = SRV_FULL && !regMode;
+}
+async function loadServerStatus() {
+  const el = $("#srvStatus");
+  if (!el) return;
+  try {
+    const j = await (await fetch("/api/status", { cache: "no-store" })).json();
+    SRV_FULL = !!j.full;
+    el.innerHTML = "服务器现状：<b>" + j.running + " / " + j.max + "</b> 个工作台在跑" +
+      (j.full
+        ? " —— <span style=\"color:#e8b263\">现在满员，等有人关掉再登录</span>"
+        : "（没人用时会自动关灯，空位随时有）");
+    applyLoginEnabled();
+  } catch (e) { el.textContent = ""; }
+}
+loadServerStatus();
+// 只在「还没登录 + 页面在前台」时轮询：登录后没必要一直问（省手机流量和电）
+setInterval(() => { if (!ME && !document.hidden) loadServerStatus(); }, 10000);
+function showLogin(msg) {
+  ME = null;
+  $("#myProj").textContent = "正在读取项目…";
+  $("#homeTokens").textContent = "—";
+  $("#looseLine").hidden = true;
+  $("#navAdmin").classList.add("hide");
+  $("#notifyPanel").classList.add("hide");
+  var _b = document.getElementById("boot"); if (_b) _b.style.display = "none";
+    $("#loginBox").style.display = "flex"; $("#app").classList.add("hide");
+  if (msg) $("#loginMsg").innerHTML = "<span style=\"color:#e08b8b\">" + esc(msg) + "</span>";
+}
+
+/** 提前把工作台那台机器的 DNS/连接热好（2026-09-26 夜加，性能优化）
+ *  为什么要：工作台的地址是 u<账号>.<平台域名>，跟平台页不同源。
+ *  跨境链路一次 DNS+握手 200–400ms，等学生点了「打开工作台」才开始做，
+ *  这几百毫秒就白等；页面一进来先 preconnect/dns-prefetch，点的时候直接发请求。 */
+function warmWorkbenchHost(user) {
+  try {
+    if (!user || !user.username) return;
+    var h = location.hostname, i = h.indexOf(".");
+    if (i < 0) return;                                   // 裸 IP/本机时没有子域，跳过
+    var base = location.protocol + "//u" + String(user.username).toLowerCase() + "." + h.slice(i + 1) +
+      (location.port ? ":" + location.port : "");
+    ["dns-prefetch", "preconnect"].forEach(function (rel) {
+      if (document.querySelector('link[rel="' + rel + '"][data-ws-warm]')) return;
+      var l = document.createElement("link");
+      l.rel = rel; l.href = base; l.setAttribute("data-ws-warm", "1");
+      document.head.appendChild(l);
+    });
+  } catch (e) { /* 预热失败无所谓 */ }
+}
+
+async function enter(user) {
+  ME = user;
+  warmWorkbenchHost(user);
+  var _b2 = document.getElementById("boot"); if (_b2) _b2.style.display = "none";
+  $("#loginBox").style.display = "none"; $("#app").classList.remove("hide");
+  $("#navUser").textContent = user.displayName || user.username;
+  $("#hello").textContent = greet() + "，" + (user.displayName || user.username);
+  $("#navAdmin").classList.toggle("hide", user.role !== "admin");
+  renderMineLine();
+  await Promise.all([loadInstance(), loadHomeProjects(), loadHomeUsage()]);
+  loadNotify();   // 登录完成后再拉消息（邀请等）
+}
+
+
+async function loadInstance() {
+  let j = {}; try { j = await (await fetch("/api/instance")).json(); } catch (e) {}
+  const running = j.status === "running";
+  $("#stDot").className = "dot" + (running ? " on" : "");
+  $("#stText").textContent = running ? "工作台开着" : "工作台还没开";
+  $("#stopWs").hidden = !running;
+
+  $("#lede").innerHTML = "你做的每个东西都会存进自己的文件夹，随时能接着改。";
+}
+
+
+
+/* ── 打开工作台：全程有进度、卡住了能自救 ─────────────────────────
+   为什么值得这么多行：这一屏今晚翻过两次车（先是被域名解析坑，后是插件包太大），
+   而学生看到白屏/英文报错时唯一的动作就是"关掉再来"，所以进度和自救入口必须写在界面上。 */
+let wsUrl = "", wsTick = null, wsLoaded = false;
+const wsSay = (html) => { $("#wsHint").innerHTML = html; };
+const wsHelp = (on) => { $("#wsHelp").classList.toggle("hide", !on); };
+function wsStopTick() { if (wsTick) { clearInterval(wsTick); wsTick = null; } }
+/* ── 工作台「自愈」：token 被换掉时自动用新地址重载（2026-10-02 加）──
+   为什么需要：工作台的 `?token=` 是**每次起台重新生成的**（闲置回收 20 分钟、崩溃、平台重启都会换）。
+   而 dsh 收到**旧 token** 时是直接 401，**不会**给新 cookie —— 于是页面永远卡在
+   「dsh web authentication required; reopen the URL printed by dsh web.」，学生点多少次都没用。
+   这里在开着工作台的时候轻轻地问一下 `/api/instance`（本机 JSON，很便宜），
+   一旦发现地址变了，就用新地址重载 iframe —— 学生感觉不到，只会看到界面自己回来了。 */
+let wsWatch = null, wsWatching = "";
+function wsWatchStart() {
+  wsWatchStop();
+  wsWatch = setInterval(async () => {
+    if (document.hidden) return;                 // 页面在后台就别打扰服务器
+    if (!$("#wsView") || $("#wsView").classList.contains("hide")) return;
+    if (!wsUrl || wsWatching === wsUrl) return;   // 正在换的时候别重复触发
+    try {
+      const j = await (await fetch("/api/instance", { cache: "no-store" })).json();
+      if (j && j.url && j.url !== wsUrl) {
+        wsWatching = wsUrl;              // 记下"正在从哪个地址换过去"，防同一轮重复触发
+        wsUrl = j.url;
+        $("#wsNewTab").href = wsUrl;     // 顺手更新"在新标签打开"，免得它还是旧 token
+        wsSay("工作台换过钥匙，正在自动接回去…");
+        $("#wsFrame").src = "about:blank";
+        setTimeout(() => { wsLoad(wsUrl); wsWatching = ""; }, 60);
+      } else { wsWatching = ""; }
+    } catch { /* 网络抖一下就算了，下一轮再说 */ }
+  }, 20000);
+}
+function wsWatchStop() { if (wsWatch) { clearInterval(wsWatch); wsWatch = null; } wsWatching = ""; }
+function wsTickStart() {
+  wsStopTick();
+  const t0 = Date.now();
+  wsTick = setInterval(() => {
+    if (wsLoaded) return;
+    const s = Math.round((Date.now() - t0) / 1000);
+    if (s >= 45) { wsStopTick(); wsSay('<span style="color:#e8b263">等得有点久了…</span>'); wsHelp(true); }
+    else wsSay("正在打开…已经 <b>" + s + "</b> 秒（刚改过工作台、或者隔了一阵子没开，会慢一点）");
+  }, 1000);
+  wsSay("正在打开…已经 <b>0</b> 秒（刚改过工作台、或者隔了一阵子没开，会慢一点）");
+}
+function wsLoad(url) {
+  wsLoaded = false;
+  $("#wsFrame").src = url;
+  wsTickStart();
+  // 里面真的加载完了就把进度擦掉；但"进去了却打不开"（插件没加载出来）只有他自己看得见，
+  // 所以顺手留一句可操作的话，30 秒后自己消失。
+  setTimeout(() => { if (wsLoaded) wsSay('打不开就点上面「重新加载」'); }, 100);
+  setTimeout(() => { if (wsLoaded) wsSay(""); }, 30000);
+}
+/* ── 用你自己的 AI：钥匙只住在这台设备的浏览器缓存里（localStorage）──
+   打开工作台时才把它交给"服务器上属于你的那台工作台"；关工作台时服务器上那份会被删掉。 */
+const MYMODEL_LS = "ai_platform_my_model";
+function savedModel() { try { return JSON.parse(localStorage.getItem(MYMODEL_LS) || "null"); } catch { return null; } }
+async function pushModelToInstance() {
+  const m = savedModel();
+  if (!m || !m.apiKey) return;
+  try {
+    await fetch("/api/my-model", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(m) });
+  } catch (e) { /* 推不上去不该拦住打开工作台 */ }
+}
+function renderMineLine() {
+  const el = $("#mineLine"); if (!el) return;
+  const m = savedModel();
+  if (m && m.apiKey) {
+    el.innerHTML = "现在用的是<b>你自己的 AI</b>（" + esc(m.providerId) + "）　·　<a class=\"lnk\" href=\"/model.html\">换一个 / 改回平台默认</a>";
+  } else {
+    el.innerHTML = '平台提供 AI · <a href="/pool.html">模型与额度说明 ↗</a>';
+  }
+}
+
+async function openWs() {
+  const btn = $("#openWs"); btn.disabled = true;
+  $("#wsView").classList.remove("hide"); $("#wsView").style.display = "flex";
+  wsHelp(false); $("#wsRetry").classList.add("hide");
+  try {
+    let j = await (await fetch("/api/instance", { cache: "no-store" })).json();
+    const mine = savedModel();
+    if (!j.url) {
+      wsSay("正在给你开一台工作台…（十几秒）");
+      const r = await fetch("/api/instance/start", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify(mine && mine.apiKey ? { model: mine } : {}),
+      });
+      j = await r.json();
+      if (!j.url) { toast(j.error || "现在开不起来，过一会儿再试"); $("#wsView").classList.add("hide"); return; }
+    } else if (mine && mine.apiKey) {
+      pushModelToInstance();   // 实例已经在跑（比如平台重启后认领回来的）→ 补推一次，保证生效
+    }
+    wsUrl = j.url;
+    $("#wsRetry").classList.remove("hide");
+    $("#wsNewTab").href = wsUrl; $("#wsNewTab").style.display = "";
+    wsLoad(wsUrl);
+    wsWatchStart();   // 开着的时候盯着 token 有没有被换（容器重建会换），换了自动接回去
+    // 先探一下这台网络能不能摸到工作台；摸不到就别让学生干等
+    const reachable = await probe(String(wsUrl).split("/?token=")[0]);
+    if (!reachable) { wsStopTick(); wsSay('<span style="color:#e8b263">这个网络连不到工作台</span>'); wsHelp(true); }
+    else if (!wsLoaded) wsSay("正在打开…网络通了，正在下载界面");
+  } catch (e) { toast("打不开：" + e.message); }
+  finally { btn.disabled = false; }
+}
+$("#wsFrame").addEventListener("load", () => {
+  const src = $("#wsFrame").getAttribute("src") || "";
+  if (!wsUrl || !src || src === "about:blank") return;
+  wsLoaded = true; wsStopTick(); wsSay('');
+});
+function wsRetryNow() {
+  if (!wsUrl) return;
+  wsHelp(false);
+  // ⚠️ 2026-10-02 修：**必须重新问一次当前地址，不能复用 wsUrl**。
+  //   工作台的 `?token=` 是**每次起台（含容器重建）重新生成的** ——
+  //   闲置回收 20 分钟、崩溃、平台重启都会换一把。而"重新加载"原来是把同一个
+  //   wsUrl（带着**旧 token**）再塞回 iframe，于是 dsh 一直回 401，
+  //   学生看到的就是「session/prompt failed: HTTP 401」，点多少次都没用。
+  //   现在：先 `/api/instance` 拿**当前**的 url（里面是新 token）再加载；
+  //   工作台已停了就直接重开一台。
+  const reload = (u) => {
+    // 同一个地址不会触发重新加载，先清空再装回去（不动网址本身，免得碰坏里面的登录态）
+    $("#wsFrame").src = "about:blank";
+    setTimeout(() => wsLoad(u), 60);
+  };
+  wsSay("正在刷新登录态…");
+  fetch("/api/instance", { cache: "no-store" })
+    .then((r) => r.json())
+    .then((j) => {
+      if (j && j.url) {
+        if (j.url !== wsUrl) {
+          // token 或端口变了 —— 一并更新，免得「在新标签打开」/复制地址还是旧的
+          wsUrl = j.url;
+          $("#wsNewTab").href = wsUrl;
+        }
+        reload(wsUrl);
+      } else {
+        wsSay("工作台已经关了，正在重新打开…");
+        openWs();
+      }
+    })
+    .catch(() => reload(wsUrl));
+}
+$("#wsRetry").onclick = wsRetryNow;
+$("#wsClose").onclick = () => $("#wsBack").onclick();
+$("#wsCopy").onclick = async () => {
+  try {
+    if (navigator.clipboard && window.isSecureContext) { await navigator.clipboard.writeText(wsUrl); }
+    else {
+      const ta = document.createElement("textarea");
+      ta.value = wsUrl; ta.style.position = "fixed"; ta.style.left = "-9999px";
+      document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove();
+    }
+    toast("网址已复制 —— 粘贴到浏览器里就能打开");
+  } catch (e) { toast("复制不了，长按「在新标签打开」试试"); }
+};
+
+function toBase64(file) {
+  return new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1] || ""); fr.onerror = rej; fr.readAsDataURL(file); });
+}
+
+$("#openWs").onclick = openWs;
+$("#startProject").onclick = openWs;
+$("#wsBack").onclick = () => {
+  loadHomeProjects(); loadHomeUsage(); loadInstance();
+  wsStopTick(); wsWatchStop(); wsLoaded = false; wsHelp(false); $("#wsHint").textContent = "";
+  $("#wsView").classList.add("hide"); $("#wsFrame").src = "about:blank";
+};
+$("#stopWs").onclick = async () => { await fetch("/api/instance/stop", { method: "POST" }); toast("工作台已停止"); loadInstance(); };
+// 导航里的「项目广场 / 开发中心 / 模型与额度 / 用量 / 文档 / 关于 / 学习中心」
+// 现在由 /nav.js 统一渲染（就是页面顶上那个 <div id="siteNav">），这里不再各绑一次。
+// 还在本页绑定的只有下面这些"跟这个人有关"的按钮（它们是 PLATFORM_NAV_EXTRA 渲染出来的）。
+$("#navAdmin").onclick = () => location.href = "/admin.html";
+
+// ── 消息通知（每人一份）：项目邀请在这里「同意 / 拒绝」──
+function escN(s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+function agoN(t) {
+  if (!t) return "";
+  const s = Math.floor((Date.now() - t) / 1000);
+  if (s < 60) return "刚刚";
+  if (s < 3600) return Math.floor(s / 60) + " 分钟前";
+  if (s < 86400) return Math.floor(s / 3600) + " 小时前";
+  return Math.floor(s / 86400) + " 天前";
+}
+async function answerInvite(repoId, inviteId, accept) {
+  try {
+    const r = await fetch("/api/repos/" + encodeURIComponent(repoId) + "/invites/" + encodeURIComponent(inviteId) + "/" + (accept ? "accept" : "decline"), { method: "POST" });
+    const j = await r.json().catch(() => ({}));
+    toast(r.ok ? (accept ? "已加入项目，去「开发中心」看看" : "已拒绝") : ("操作失败：" + (j.error || r.status)));
+  } catch { toast("网络错误"); }
+  loadNotify();
+}
+function renderNotify(j) {
+  const dot = $("#notifyDot");
+  if (j.unread > 0) { dot.style.display = ""; dot.textContent = j.unread > 99 ? "99+" : j.unread; } else dot.style.display = "none";
+  const items = j.items || [];
+  const box = $("#notifyPanel");
+  box.innerHTML = items.length ? ("<div class=\"np-t\">消息</div>" + items.map(function (it) {
+    const d = it.data || {};
+    const canAnswer = it.type === "project-invite" && !it.read && d.repoId && d.inviteId;
+    // 带 href 的通知（比如"反馈有回复了"）整条可点 —— 2026-10-05 加。
+    // 为什么放在整条上而不是加个按钮：通知面板很窄，多一个按钮就挤成两行；
+    // 而且通知本来就是"点进去看看"的东西，整条可点最符合直觉。
+    var href = d.href ? String(d.href) : "";
+    // 只放行站内相对路径，别把通知变成跳板。
+    // ⚠️ 2026-10-10 修：原来的白名单是 [A-Za-z0-9_\-./]，**不含 ? 和 #** ——
+    //    于是所有带锚点/参数的通知 href 都被静默清空、整条不可点。
+    //    受害的不止新加的"留言通知"：**原有的反馈通知 /admin.html#feedback 一直是坏的**
+    //    （点不动，只能自己找过去）。现在补上 ? #，语义不变（仍然只允许站内、不含协议和域名）。
+    // ⚠️ 补 ? # 之后要**额外挡掉 `//evil.com`**：它在浏览器里是"协议相对 URL"，会跳到外站 ——
+    //    单靠字符白名单拦不住（`/` 本身必须允许），所以必须单独判首两字符。
+    var safeHref = /^\/[A-Za-z0-9_\-./?#=&%]*$/.test(href) && !href.startsWith("//") ? href : "";
+    // ⚠️ data-nid 必须写在这里（2026-10-05 修的真 bug）：
+    //   下面点击处理用 el.getAttribute("data-nid") 去标已读，但**这个属性从来没被写出来过** ——
+    //   getAttribute 返回 null → 服务端收到 {id: null} → markRead 一条都匹配不上 →
+    //   点完通知，小红点还在（他报的「点完之后居然去不掉那个提示」）。
+    //   所以它必须和 data-href 在**同一个元素**上（点击处理就是从这个元素上取的）。
+    return "<div class=\"np-i" + (it.read ? "" : " unread") + (safeHref ? " np-link" : "") + "\"" +
+      " data-nid=\"" + escN(it.id) + "\"" +
+      (safeHref ? " data-href=\"" + escN(safeHref) + "\" role=\"link\" tabindex=\"0\"" : "") + ">" +
+      "<div class=\"np-h\">" + escN(it.title) + "</div>" +
+      (it.body ? "<div class=\"np-b\">" + escN(it.body) + "</div>" : "") +
+      (canAnswer ? "<div class=\"np-a\"><button data-acc=\"" + escN(d.repoId) + "/" + escN(d.inviteId) + "\">同意加入</button>" +
+        "<button class=\"ghost\" data-dec=\"" + escN(d.repoId) + "/" + escN(d.inviteId) + "\">拒绝</button></div>" : "") +
+      (safeHref ? "<div class=\"np-a\"><span class=\"np-go\">去看看 →</span></div>" : "") +
+      "<div class=\"np-time\">" + agoN(it.at) + "</div></div>";
+  }).join("")) : "<div class=\"np-empty\">还没有消息。被邀请加入项目时会出现在这里。</div>";
+  // ── 点击处理（2026-10-06 修）──────────────────────────────────────────
+  // ⚠️ 原来只给**带 href** 的通知挂点击处理，于是"没有 href 的通知"（被移出项目、项目邀请…）
+  //    永远标不掉已读 —— 红点刷新后还在（他报的「那个消息那个红点，每次刷新之后又出现了」）。
+  //    现在：**所有未读通知都可点**，作用分两种：
+  //      · 有 href → 标已读 + 跳过去（原行为）
+  //      · 没有 href → 只标已读（就地消失，不跳走）
+  box.querySelectorAll("[data-nid]").forEach(function (el) {
+    if (!el.classList.contains("unread")) return;      // 已读的不用点
+    var go = function () {
+      // ⚠️ 先把"已读"标掉、**再**跳走（2026-10-05 修）——
+      //   原来是不 await 就 location.href：页面立刻开始卸载，那个 fetch 可能被浏览器掐掉，
+      //   于是跳转回来小红点还在。这里不 await 整条链（跳转不能被网络拖慢），而是：
+      //   **本地先灭掉小红点**，再发请求、再用一个很短的超时兜底跳转。
+      var target = el.getAttribute("data-href");   // 可能是 null：那就只标已读
+      el.classList.remove("unread");
+      el.removeAttribute("data-href");
+      var dot = $("#notifyDot");
+      var left = (parseInt(dot.textContent, 10) || 1) - 1;
+      if (left > 0) { dot.textContent = String(left); } else { dot.style.display = "none"; }
+      var done = false;
+      var jump = function () { if (!done) { done = true; if (target) location.href = target; } };
+      fetch("/api/notifications/read", { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id: el.getAttribute("data-nid"), drop: true }) }).catch(function () {}).then(jump);
+      if (target) setTimeout(jump, 400);            // 网络慢也不干等（400ms 足够请求发出去）
+      else setTimeout(function () { loadNotify(); }, 500);   // 不跳转的：刷一次面板，把状态对齐
+    };
+    el.onclick = go;
+    el.onkeydown = function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); go(); } };
+  });
+  box.querySelectorAll("[data-acc]").forEach(function (b) {
+    b.onclick = function () { const p = b.getAttribute("data-acc").split("/"); answerInvite(p[0], p[1], true); };
+  });
+  box.querySelectorAll("[data-dec]").forEach(function (b) {
+    b.onclick = function () { const p = b.getAttribute("data-dec").split("/"); answerInvite(p[0], p[1], false); };
+  });
+}
+let notifyLoadSeq = 0;
+async function loadNotify() {
+  const seq = ++notifyLoadSeq;
+  try {
+    const r = await fetch("/api/notifications", { cache: "no-store" });
+    if (!r.ok) return;
+    const data = await r.json();
+    if (seq === notifyLoadSeq) renderNotify(data);
+  } catch {}
+}
+let notifyOpening = false;
+$("#navNotify").onclick = function (e) {
+  e.stopPropagation();
+  var panel = $("#notifyPanel");
+  var opening = panel.classList.contains("hide");     // 现在是要打开吗
+  panel.classList.toggle("hide");
+  if (!opening) return;
+  if (notifyOpening) return;
+  notifyOpening = true;
+  // 先让本次及更早的 GET 失效，避免旧未读数覆盖已读结果。
+  notifyLoadSeq++;
+  (async function () {
+    try {
+      const r = await fetch("/api/notifications/read", { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ all: true, drop: true }) });
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const result = await r.json();
+      const dot = $("#notifyDot");
+      if (dot) {
+        if (result.unread > 0) { dot.style.display = ""; dot.textContent = result.unread > 99 ? "99+" : result.unread; }
+        else { dot.style.display = "none"; dot.textContent = ""; }
+      }
+    } catch {
+      toast("消息已打开，但已读状态没保存；请检查网络后重试");
+    } finally {
+      notifyOpening = false;
+      await loadNotify();
+    }
+  })();
+};
+document.addEventListener("click", function (e) {
+  const p = $("#notifyPanel");
+  const onBell = e.target && e.target.closest && e.target.closest("#navNotify");
+  if (!p.classList.contains("hide") && !p.contains(e.target) && !onBell) p.classList.add("hide");
+});
+setInterval(loadNotify, 30000);
+$("#uploadWs").onclick = () => $("#wsFile").click();
+$("#wsFile").onchange = async () => {
+  const list = Array.from($("#wsFile").files || []);
+  if (!list.length) return;
+  const big = list.find((f) => f.size > 20 * 1024 * 1024);
+  if (big) { toast("文件太大（>20MB）：" + big.name); return; }
+  toast("上传中…");
+  try {
+    const files = await Promise.all(list.map(async (f) => ({ name: f.name, dataBase64: await toBase64(f) })));
+    const r = await fetch("/api/workspace/upload", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ files }) });
+    // 413 不是"平台拒绝了你的文件"，而是**请求根本没走到平台**（nginx 嫌太大，直接挡在门外）。
+    // 这种情况响应体是 nginx 的 HTML 报错页，不是 JSON —— 硬 JSON.parse 会抛异常，
+    // 前端就只剩一句"上传失败"，看不出是哪一层拦的（2026-09-27 学生反馈的就是这个）。
+    if (r.status === 413) { toast("上传失败：文件太大，被服务器门口挡下了（请压缩后再传，或分几次传小文件）"); return; }
+    let j = {}; try { j = await r.json(); } catch {}
+    if (!r.ok) { toast("上传失败：" + (j.error || ("服务器返回 " + r.status))); return; }
+    // ⚠️ 这里以前还跟着 `loadOverview(); loadFiles();` —— 两个函数在首页重构时已经删了，
+    // 上传明明成功、却在最后一步抛 ReferenceError 被下面的 catch 接住，
+    // 页面因此显示"上传失败：Can't find variable: loadOverview"（2026-10-25 他手机上传踩到的）。
+    // 首页本身不列文件，没什么可刷新的：传完给一句去处就行，刷新交给「我的文件」页。
+    $("#wsFile").value = "";
+    loadHomeProjects();
+    toast("已上传 " + (j.saved ? j.saved.length : 0) + " 个文件 —— 在「我的文件」里可以下载");
+  } catch (e) { toast("上传失败：" + e.message); }
+};
+$("#logout").onclick = async () => { await fetch("/api/logout", { method: "POST" }); showLogin("已退出"); };
+document.addEventListener("click", (e) => {
+  if (e.target && e.target.id === "toggleReg") {
+    regMode = !regMode;
+    $("#codeRow").style.display = regMode ? "" : "none";
+    $("#nnRow").style.display = regMode ? "" : "none";
+    // 注册时那栏是"登录名"（钥匙），登录时可以填登录名、也可以直接填自己起的中文名字
+    $("#uLabel").textContent = regMode ? "登录名（字母/数字）" : "用户名或名字";
+    $("#u").placeholder = regMode ? "例如 xiaoming（2~20 位字母/数字）" : "登录名或你填的名字";
+    $("#loginBtn").textContent = regMode ? "注册并进入" : "登录";
+    $("#loginSub").innerHTML = (regMode
+      ? "注册需要一个邀请码（问管理员要）　·　"
+      : "登录后进入你自己的工作台　·　") +
+      '<button class="lnk" id="toggleReg" type="button" style="padding:0">' + (regMode ? "返回登录" : "用邀请码注册") + "</button>";
+    applyLoginEnabled();
+  }
+});
+let regMode = false;
+
+$("#loginForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const btn = $("#loginBtn"); btn.disabled = true; $("#loginMsg").textContent = regMode ? "注册中…" : "登录中…";
+  try {
+    const path = regMode ? "/api/register" : "/api/login";
+    const body = regMode
+      ? { username: $("#u").value.trim(), password: $("#p").value, code: $("#code").value.trim(),
+          displayName: ($("#nn") ? $("#nn").value.trim() : "") }
+      : { username: $("#u").value.trim(), password: $("#p").value };
+    const r = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const j = await r.json();
+    if (!r.ok) { $("#loginMsg").innerHTML = "<span style=\"color:#e08b8b\">" + esc(j.error || (regMode ? "注册失败" : "登录失败")) + "</span>"; return; }
+    $("#p").value = ""; $("#code").value = ""; await enter(j.user);
+  } catch (err) {
+    $("#loginMsg").innerHTML = "<span style=\"color:#e08b8b\">连不上服务器，请检查网络后重试</span>" +
+      "<br><span style=\"font-size:11.5px;color:#5b6577\">" + esc(String(err)) + " · 当前网址 " + esc(location.host) + "</span>";
+  }
+  finally { btn.disabled = false; }
+  loadServerStatus();
+};
+
+(async () => {
+  // 兜底：网络或服务异常时，绝不能停在"看着像主页、其实什么都点不动"的状态
+  const t = setTimeout(() => showLogin("网络有点慢，请刷新页面再试一次"), 15000);
+  try {
+    const j = await (await fetch("/api/me", { cache: "no-store" })).json();
+    if (j.user) { clearTimeout(t); return enter(j.user); }
+  } catch (e) {
+    // 关键：连不上 ≠ 没登录。以前这里被吞掉，同学输完密码才看到 "Failed to fetch"
+    clearTimeout(t);
+    return showLogin("连不上服务器 —— 请检查手机网络后重试；一直不行就直接打开 http://43.128.43.12/");
+  }
+  clearTimeout(t);
+  showLogin("");
+})().catch(() => showLogin("页面出错了，请刷新重试"));
+
+</script>
+<script>
+/* 反馈：发到 /api/feedback，带上当前页面地址（管理员一眼知道你在哪卡住） */
+(function () {
+  var b = document.getElementById("fbBtn"); if (!b) return;
+  var box = document.getElementById("fbBox");
+  b.onclick = function () { box.style.display = "flex"; var x = document.getElementById("fbText"); if (x) x.focus(); };
+  document.getElementById("fbClose").onclick = function () { box.style.display = "none"; };
+  document.getElementById("fbSend").onclick = async function () {
+    var t = document.getElementById("fbText").value.trim(), m = document.getElementById("fbMsg");
+    if (t.length < 4) { m.textContent = "多写两个字吧"; return; }
+    m.textContent = "发送中…";
+    try {
+      var r = await fetch("/api/feedback", { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ text: t, page: location.pathname + location.search }) });
+      var j = await r.json().catch(function () { return {}; });
+      if (r.ok) { m.textContent = "收到了 ✓"; document.getElementById("fbText").value = "";
+        setTimeout(function () { box.style.display = "none"; m.textContent = ""; }, 900); }
+      else m.textContent = j.error || "没发出去";
+    } catch (e) { m.textContent = "网络不通：" + e.message; }
+  };
+})();
+</script>
+</body>
+</html>

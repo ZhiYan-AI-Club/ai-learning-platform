@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>我的文件</title>
+<style>
+  /* 颜色不在这里定义：见设计系统 web/theme.css */
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--pui-bg);color:var(--pui-ink);line-height:1.7;
+    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei",sans-serif;-webkit-font-smoothing:antialiased}
+  a{color:var(--pui-accent)}
+  .shell{max-width: var(--pui-w-wide);margin:0 auto;padding:0 20px 90px}
+  header{display:flex;align-items:center;gap:14px;padding:18px 0;border-bottom:1px solid var(--pui-line);margin-bottom:22px}
+  .brand{font-size:13.5px;letter-spacing:.1em;color:var(--pui-ink-3)}
+  .brand b{color:var(--pui-ink);font-weight:500}
+  header .sp{flex:1}
+  h1{font-size:24px;font-weight:300;margin:0 0 6px}
+  h1 b{font-weight:600}
+  .lede{color:var(--pui-ink-3);font-size:13.5px;margin:0 0 14px}
+  .stats{display:flex;gap:22px;flex-wrap:wrap;margin:0 0 16px}
+  .stats .k{font-size:12px;color:var(--pui-caption)}
+  .stats .v{font-size:19px;font-weight:600}
+  .note{background:var(--pui-card);border:1px solid var(--pui-line);border-radius:12px;padding:12px 14px;font-size:13px;color:var(--pui-ink-2);margin-bottom:18px}
+  .note b{color:var(--pui-ink)}
+  .folder{border:1px solid var(--pui-line);border-radius:12px;margin-bottom:8px;overflow:hidden;background:var(--pui-card)}
+  .fhead{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px 14px;cursor:pointer;user-select:none}
+  .fhead:hover{background:var(--pui-hover,rgba(255,255,255,.04))}
+  .fhead .name{min-width:0;overflow-wrap:anywhere;font-weight:600;font-size:14px}
+  .fhead .meta{margin-left:auto;color:var(--pui-caption);font-size:12px}
+  .flist{display:none;border-top:1px solid var(--pui-line)}
+  .folder.open .flist{display:block}
+  .file{display:flex;align-items:center;gap:10px;padding:8px 14px;border-top:1px solid var(--pui-line);font-size:13.5px}
+  .file:first-child{border-top:0}
+  .file .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .file .sz{color:var(--pui-caption);font-size:12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .big{font-size:11px;border:1px solid var(--pui-warn,#e8b263);color:var(--pui-warn,#e8b263);border-radius:999px;padding:0 7px;white-space:nowrap}
+  .btn{background:none;border:1px solid var(--pui-line-strong);color:var(--pui-ink);border-radius:8px;
+    padding:3px 10px;font-size:12px;cursor:pointer;font-family:inherit;text-decoration:none;white-space:nowrap}
+  .btn:hover{border-color:var(--pui-accent);color:var(--pui-accent)}
+  .empty{color:var(--pui-caption);padding:24px 4px}
+  .err{color:var(--pui-danger,#ff6b6b);padding:16px 4px}
+  .foot{color:var(--pui-caption);font-size:12px;margin-top:22px}
+  /* 多工作区时，每个工作区一段（只有一个工作区时这段标题不出现，页面跟以前一模一样）*/
+  .wsbox{margin-top:24px}
+  .wshead{font-size:12px;letter-spacing:.12em;color:var(--pui-caption);margin:0 0 10px}
+  .wshead b{color:var(--pui-ink);font-weight:500;letter-spacing:0;font-size:13px}
+  /* 上传一行：这个页面定位是「存储空间」，上传就该在这里完成（2026-10-25）*/
+  .toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 18px}
+  .toolbar select{background:var(--pui-card);color:var(--pui-ink);border:1px solid var(--pui-line-strong);
+    border-radius:8px;padding:4px 8px;font-size:12.5px;font-family:inherit}
+  .toolbar select.hide{display:none}
+  .toolbar .hint{color:var(--pui-caption);font-size:12px}
+  .toolbar .msg{font-size:12px}
+  .toolbar .msg.ok{color:var(--pui-ok,var(--pui-accent))}
+  .toolbar .msg.bad{color:var(--pui-danger,#ff6b6b)}
+  .btn:disabled{opacity:.5;cursor:default}
+</style>
+<link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/nav.css">
+</head>
+<body>
+<div class="shell">
+  <div id="siteNav"></div>
+
+  <h1>我的<b>文件</b></h1>
+  <p class="lede">你工作台里做出来的东西，都在这里。这个页面只列目录，<b>点开/下载才真的取文件</b> —— 所以再大的文件也不会拖慢工作台。</p>
+
+  <div class="stats">
+    <span><span class="k">文件</span><br><span class="v" id="nFiles">…</span></span>
+    <span><span class="k">合计</span><br><span class="v" id="nBytes">…</span></span>
+    <span><span class="k">大文件（&gt;1MB）</span><br><span class="v" id="nBig">…</span></span>
+  </div>
+
+  <div class="toolbar">
+    <select id="upWs" class="hide"></select>
+    <button class="btn" id="upBtn">上传文件</button>
+    <input type="file" id="upFile" multiple style="display:none">
+    <span class="hint">任意类型都收（课件 / pptx / zip / 音视频…），单文件 ≤ 20MB —— 这里不做预览，就是个能跨设备取回的存储空间。</span>
+    <span class="msg" id="upMsg"></span>
+  </div>
+
+  <div class="note">
+    <b>两个小提醒</b><br>
+    ① 想改东西、或者让 AI 帮你干活，去<a href="/">工作台</a>里说一句就行 —— 不用在这里操作。<br>
+    ② <b>程序文件（.exe / .zip / 安装包）AI 读不了</b>：它只能看文本和图片。要它帮你排查问题，传<b>日志文本</b>或<b>截图</b>比传程序本身有用得多，也快得多。<br>
+    ③ 想<b>把东西带走</b>（拿回家、交作业、发给同学）：点右上角「全部打包带走」，或者某个文件夹那行的「打包下载」—— 会给你一个 zip，解开就是原来的文件夹结构。
+    <span id="wsNote"></span>
+  </div>
+
+  <div id="tree"></div>
+  <div class="foot" id="foot"></div>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const fmtSize = (b) => { b = Number(b || 0); const u = ["B", "KB", "MB", "GB"]; let i = 0; while (b >= 1024 && i < 3) { b /= 1024; i++; } return (i ? b.toFixed(1) : b) + " " + u[i]; };
+const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const BIG = 1024 * 1024;
+
+/**
+ * 把一个相对路径编成 /w/ 链接（每段单独编码，保留 / 结构）。
+ * ⚠️ 多工作区（2026-10-03）：工作区要写在**路径**里（`/w/@<id>/…`），不能放查询串 ——
+ * 网页里的相对引用（`<link href="style.css">`）解析时会把查询串丢掉，
+ * 那样别的叫 CSS 就会跑回默认工作区去找、404、页面又只剩白底黑字。
+ */
+function wUrl(rel, ws) {
+  return "/w/" + (ws ? "@" + encodeURIComponent(ws) + "/" : "") + String(rel).split("/").map(encodeURIComponent).join("/");
+}
+/** 打包下载链接同理，但这个接口吃查询串（不是网页，没有相对引用的问题）*/
+function dlUrl(rel, ws) {
+  const q = [];
+  if (rel) q.push("path=" + encodeURIComponent(rel));
+  if (ws) q.push("ws=" + encodeURIComponent(ws));
+  return "/api/workspace/download" + (q.length ? "?" + q.join("&") : "");
+}
+
+fetch("/api/workspace/files", { credentials: "include", cache: "no-store" })
+  .then((r) => { if (r.status === 401) { location.href = "/"; throw new Error("未登录"); } return r.json(); })
+  .then((j) => { fillWsSelect(j.workspaces || []); render(j.files || [], j.workspaces || []); })
+  .catch((e) => { $("#tree").innerHTML = '<div class="err">拿不到文件列表：' + esc(e.message) + '</div>'; });
+
+// ── 上传（2026-10-25）────────────────────────────────────────────────
+// 定位：这页就是「存储空间」—— 不要求预览，只要能把文件存进来、
+// 换台设备登录同一账号还能下载回去。接口和工作台首页共用
+// /api/workspace/upload（不挑类型，pptx/zip/音视频都照单全收）。
+function toBase64(file) {
+  return new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(String(fr.result).split(",")[1] || ""); fr.onerror = rej; fr.readAsDataURL(file); });
+}
+/** 多工作区时给个下拉选目标；只有一个就藏起来（走后端默认，和工作台首页一致）*/
+function fillWsSelect(workspaces) {
+  const sel = $("#upWs");
+  if (workspaces.length > 1) {
+    sel.classList.remove("hide");
+    sel.innerHTML = workspaces.map((w) => '<option value="' + esc(w.id) + '">' + esc(w.title || "（默认）") + "</option>").join("");
+  } else { sel.classList.add("hide"); sel.value = ""; }
+}
+function upMsg(text, bad) { const m = $("#upMsg"); m.textContent = text; m.className = "msg " + (bad ? "bad" : "ok"); }
+$("#upBtn").onclick = () => $("#upFile").click();
+$("#upFile").onchange = async () => {
+  const list = Array.from($("#upFile").files || []);
+  if (!list.length) return;
+  const big = list.find((f) => f.size > 20 * 1024 * 1024);
+  if (big) { upMsg("文件太大（>20MB）：" + big.name, true); return; }
+  const btn = $("#upBtn");
+  btn.disabled = true; btn.textContent = "上传中…"; upMsg("");
+  try {
+    const files = await Promise.all(list.map(async (f) => ({ name: f.name, dataBase64: await toBase64(f) })));
+    const body = { files };
+    if ($("#upWs").value) body.ws = $("#upWs").value;
+    const r = await fetch("/api/workspace/upload", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    // 413 是 nginx 在门口拦的（30MB 上限），响应不是 JSON —— 别硬 parse（工作台首页同款处理）
+    if (r.status === 413) { upMsg("上传失败：文件太大，被服务器门口挡下了（请压缩后再传，或分几次传小文件）", true); return; }
+    let j = {}; try { j = await r.json(); } catch {}
+    if (!r.ok) { upMsg("上传失败：" + (j.error || ("服务器返回 " + r.status)), true); return; }
+    upMsg("已上传 " + (j.saved ? j.saved.length : 0) + " 个文件，正在刷新…", false);
+    location.reload();
+  } catch (e) { upMsg("上传失败：" + e.message, true); }
+  finally { btn.disabled = false; btn.textContent = "上传文件"; $("#upFile").value = ""; }
+};
+
+/** 这块是"一个文件夹"的折叠面板（原来的全部内容，原样搬进来，只是多带一个 ws）*/
+function folderBox(top, items, ws) {
+  const box = document.createElement("div");
+  // 默认**展开**（2026-10-25 他传完 pptx 找不到东西：文件就在「（根目录）」里，
+  // 但那行是个折叠面板，只显示"1 个文件 · 1.2MB 打包下载"——看起来像没传上去）。
+  // 这页的定位是"存储空间"，第一眼就该看见文件；想收起来点标题，照旧。
+  box.className = "folder open";
+  const files_ = items.filter((f) => !f.dir);
+  const bytes = files_.reduce((s, f) => s + (f.size || 0), 0);
+  const head = document.createElement("div");
+  head.className = "fhead";
+  head.innerHTML = '<span>📁</span><span class="name">' + esc(top === "" ? "（根目录）" : top) + '</span>' +
+    '<span class="meta">' + files_.length + ' 个文件 · ' + fmtSize(bytes) + '</span>';
+  // 整个文件夹一次打包（根目录那组就是"整个工作区"，后端不带 path 时也是这个意思）
+  const dlDir = document.createElement("a");
+  dlDir.className = "btn"; dlDir.textContent = "打包下载"; dlDir.setAttribute("download", "");
+  dlDir.href = dlUrl(top, ws);
+  dlDir.title = "把这个文件夹里的东西打成一个 zip";
+  dlDir.onclick = (e) => e.stopPropagation();     // 别顺手把文件夹折叠/展开了
+  if (top) {
+    const query = ws ? "&ws=" + encodeURIComponent(ws) : "";
+    for (const [label, href] of [
+      ["查看项目", "/project.html?path=" + encodeURIComponent(top + "/") + query],
+      ["发布到广场", "/community.html?publish=" + encodeURIComponent(top + "/") + query]
+    ]) {
+      const a = document.createElement("a"); a.className = "btn"; a.textContent = label; a.href = href;
+      a.onclick = e => e.stopPropagation(); head.appendChild(a);
+    }
+  }
+  head.appendChild(dlDir);
+  head.onclick = () => box.classList.toggle("open");
+  box.appendChild(head);
+
+  const list = document.createElement("div");
+  list.className = "flist";
+  for (const f of items.sort((a, b) => (a.dir === b.dir ? a.leaf.localeCompare(b.leaf, "zh") : (a.dir ? -1 : 1)))) {
+    const row = document.createElement("div");
+    row.className = "file";
+    if (f.dir) {
+      row.innerHTML = '<span>📂</span><span class="nm">' + esc(f.leaf) + '</span>';
+    } else {
+      const isBig = f.size > BIG;
+      row.innerHTML = '<span>📄</span><span class="nm">' + esc(f.leaf) + '</span>' +
+        (isBig ? '<span class="big" title="程序/压缩包这类文件 AI 读不了；点开才下载">大文件 · 点开才下载</span>' : '') +
+        '<span class="sz">' + fmtSize(f.size) + '</span>';
+      const open = document.createElement("a");
+      open.className = "btn"; open.textContent = "打开"; open.target = "_blank"; open.rel = "noopener";
+      open.href = wUrl(f.name, ws);
+      const dl = document.createElement("a");
+      dl.className = "btn"; dl.textContent = "下载"; dl.href = wUrl(f.name, ws); dl.setAttribute("download", "");
+      row.appendChild(open); row.appendChild(dl);
+    }
+    list.appendChild(row);
+  }
+  box.appendChild(list);
+  return box;
+}
+
+/** 一组文件按"第一层文件夹"分组；散在根目录的归到「（根目录）」 */
+function groupByTop(files) {
+  const groups = new Map();
+  for (const f of files) {
+    const parts = String(f.name).split("/").filter(Boolean);
+    if (!parts.length) continue;
+    const top = parts.length === 1 ? "" : parts[0];
+    const leaf = parts.length === 1 ? parts[0] : parts.slice(1).join("/");
+    if (!groups.has(top)) groups.set(top, []);
+    groups.get(top).push({ ...f, leaf: leaf + (f.dir ? "/" : "") });
+  }
+  return groups;
+}
+
+function render(files, workspaces) {
+  const real = files.filter((f) => !f.dir);
+  const big = real.filter((f) => f.size > BIG);
+  $("#nFiles").textContent = real.length + " 个";
+  $("#nBytes").textContent = fmtSize(real.reduce((s, f) => s + (f.size || 0), 0));
+  $("#nBig").textContent = big.length + " 个";
+
+  if (!real.length && !files.some((f) => f.dir)) { $("#tree").innerHTML = '<div class="empty">还是空的 —— 点上面「上传文件」把东西存进来，或者在<a href="/">工作台</a>里让 AI 做点什么，这里就会出现。</div>'; return; }
+
+  // ── 按工作区切开（2026-10-03）──────────────────────────────────────
+  // 一个账号可以有好几个工作区，文件列表现在横跨它们 —— 所以先按工作区分段，
+  // 段内再按文件夹分。**只有一个工作区时完全不显示这层**，页面跟以前长得一模一样。
+  const byWs = new Map();
+  for (const f of files) {
+    const k = f.ws || "";
+    if (!byWs.has(k)) byWs.set(k, []);
+    byWs.get(k).push(f);
+  }
+  const order = workspaces.length ? workspaces.map((w) => w.id).filter((id) => byWs.has(id)) : [...byWs.keys()];
+  for (const k of byWs.keys()) if (!order.includes(k)) order.push(k);   // 兜底：后端没给工作区清单
+
+  const multi = order.length > 1;
+  if (multi) {
+    $("#wsNote").innerHTML = '<br>④ 你这里<b>' + order.length + ' 个工作区</b>，下面按工作区分段列 —— 都在同一台工作台的侧栏里，切一下就能看到。';
+  }
+  const tree = $("#tree");
+  tree.innerHTML = "";
+  for (const k of order) {
+    const list = byWs.get(k) || [];
+    if (!multi) { tree.appendChild(buildGroups(list, k)); continue; }
+    const wrap = document.createElement("div");
+    wrap.className = "wsbox";
+    const w = workspaces.find((x) => x.id === k) || {};
+    const head = document.createElement("div");
+    head.className = "wshead";
+    head.innerHTML = "工作区 · <b>" + esc(w.title || "（默认）") + "</b>";
+    wrap.appendChild(head);
+    wrap.appendChild(buildGroups(list, k));
+    tree.appendChild(wrap);
+  }
+  $("#foot").textContent = "文件保存在你自己的服务器目录里；这里只列目录，内容点了才取。";
+}
+
+function buildGroups(files, ws) {
+  const groups = groupByTop(files);
+  const wrap = document.createElement("div");
+  // 根目录的散文件排最前
+  const order = [...groups.keys()].sort((a, b) => (a === "" ? -1 : b === "" ? 1 : a.localeCompare(b, "zh")));
+  for (const top of order) {
+    const items = groups.get(top).filter((f) => f.leaf !== "" && f.leaf !== top + "/");
+    wrap.appendChild(folderBox(top, items, ws));
+  }
+  return wrap;
+}
+</script>
+<script src="/nav.js"></script>
+</body>
+</html>

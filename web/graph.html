@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+<!--
+  知识星图 · 演示页（预览用，未接后端）
+  验证三件事：整张网能拖能缩 / 点节点滑出内容卡 / 下一步按前置算出来。
+  数据写死在 preview-graph.js 里，字段与将来 /api/graph 一致。
+-->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI 星图 · 课程中心</title>
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="nav.css">
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="preview-graph.css">
+</head>
+<body class="pui-grad-ambient">
+<div class="pui-page pui-page--full g-page" data-view="map">
+  <div id="siteNav"></div>
+
+  <div class="g-top">
+    <div class="g-title">
+      <h1>AI 星图</h1>
+      <p class="lede">从「什么是 AI」出发，一个节点一个节点往外长。点一个节点，看它要讲什么、要练什么。</p>
+    </div>
+    <div class="g-stats">
+      <span>练过 <b id="cDone">0</b> · 学过 <b id="cTouched">0</b> / <b id="cAll">0</b></span>
+      <span class="g-bar"><i id="bar"></i></span>
+    </div>
+  </div>
+
+  <div class="g-toolbar">
+    <div id="filters" class="g-filters"></div>
+    <div class="g-hintbar">拖动看四周 · 滚轮缩放 · 点节点看内容</div>
+    <div class="g-views" role="group" aria-label="视图">
+      <button id="vMap" type="button" aria-pressed="true">星图</button>
+      <button id="vList" type="button" aria-pressed="false">列表</button>
+    </div>
+  </div>
+
+  <div class="g-stage" id="stage">
+    <canvas id="stars" aria-hidden="true"></canvas>
+    <div class="g-viewport" id="viewport">
+      <div class="g-world" id="world">
+        <svg id="edges" viewBox="0 0 1520 800" aria-hidden="true"></svg>
+        <div id="nodes"></div>
+      </div>
+    </div>
+    <div class="g-zoom">
+      <button class="pui-btn" id="zoomIn" type="button" aria-label="放大">＋</button>
+      <button class="pui-btn" id="zoomOut" type="button" aria-label="缩小">－</button>
+      <button class="pui-btn" id="zoomFit" type="button" aria-label="回到全图">⤢</button>
+    </div>
+    <div class="g-legend" aria-hidden="true">
+      <span class="g-lg done"><i></i>练过</span>
+      <span class="g-lg learned"><i></i>学过</span>
+      <span class="g-lg locked"><i></i>还没学</span>
+    </div>
+  </div>
+
+  <div class="g-list" id="list"></div>
+
+  <div class="sec-t">下一步建议</div>
+  <div class="g-next" id="next"></div>
+  <p class="g-note">演示数据：16 个节点、6 个领域，节点里的课、小测、任务都是占位示例。真数据将来从 <code>/api/graph</code> 读，字段与这里一致。按顺序看课去 <a href="/course.html">课程中心</a>。</p>
+</div>
+
+<div class="g-scrim" id="scrim"></div>
+<aside class="g-panel" id="panel" aria-label="节点详情"></aside>
+
+<script src="preview-graph.js"></script>
+</body>
+</html>

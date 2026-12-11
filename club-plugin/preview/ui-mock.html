@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<style>
+  :root{
+    --bg-base:#151517; --layer1:#232324; --lab1:#f9fafb; --lab3:#adb2b8;
+    --line:#ffffff1f; --hover:#ffffff14; --ok:#22c55e; --err:#f25a5a; --inv:#353638;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg-base);color:var(--lab1);
+       font-family:-apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;
+       padding:36px 28px 44px;width:760px}
+  h2{font-size:13px;font-weight:600;color:var(--lab3);letter-spacing:.04em;
+     margin:0 0 10px;text-transform:uppercase}
+  .panel{margin-bottom:34px}
+  .hint{font-size:11.5px;color:#6f747c;margin:10px 2px 0;line-height:1.6}
+  .card{max-width:640px;margin:0 auto 8px;padding:12px 14px;background:var(--layer1);
+        border:1px solid var(--line);border-radius:12px;box-shadow:0 1px 2px #00000040,0 8px 24px #00000030}
+  .row{display:flex;align-items:center;gap:8px}
+  .title{font-size:13px;font-weight:600;color:var(--lab1)}
+  .sub{font-size:12px;color:var(--lab3)}
+  .x{background:none;border:none;color:var(--lab3);font-size:15px;line-height:1;cursor:pointer;padding:0 2px}
+  .fields{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+  input{flex:1 1 0;min-width:0;padding:7px 10px;font:inherit;font-size:12.5px;color:var(--lab1);
+        background:transparent;border:1px solid var(--line);border-radius:8px;outline:none}
+  input::placeholder{color:#7a7f87}
+  .go{flex:0 0 auto;background:var(--lab1);border:1px solid var(--lab1);color:var(--inv);
+      border-radius:8px;padding:7px 16px;font-size:12.5px;font-weight:600;font-family:inherit;cursor:pointer}
+  .foot{color:var(--lab3);font-size:11.5px;margin-top:8px}
+  .who{max-width:640px;margin:0 auto 8px;display:flex;align-items:center;gap:8px;
+       font-size:12.5px;color:var(--lab3)}
+  .dot{color:var(--ok)}
+  .out{background:var(--hover);border:1px solid var(--line);color:var(--lab1);border-radius:7px;
+       padding:3px 9px;font-size:12px;font-family:inherit;cursor:pointer}
+  .composer{max-width:640px;margin:0 auto;background:var(--layer1);border:1px solid var(--line);
+            border-radius:14px;padding:11px 13px 9px}
+  .ph{font-size:13px;color:#7a7f87}
+  .bar{display:flex;align-items:center;gap:8px;margin-top:14px}
+  .chip{font-size:11.5px;color:var(--lab3);border:1px solid var(--line);border-radius:999px;padding:3px 9px}
+  .send{margin-left:auto;width:26px;height:26px;border-radius:50%;background:var(--lab1);color:var(--inv);
+        border:none;font-size:13px;display:flex;align-items:center;justify-content:center}
+</style></head>
+<body>
+
+<div class="panel">
+  <h2>没登录 · 输入框上方一张卡</h2>
+  <div class="card">
+    <div class="row" style="margin-bottom:0">
+      <span class="title">先用平台账号登录</span>
+      <span class="sub" style="margin-left:8px">登录后就能用平台的模型</span>
+      <span style="margin-left:auto"><button class="x">×</button></span>
+    </div>
+    <div class="fields">
+      <input placeholder="账号" value="again" style="flex:2 1 150px">
+      <input type="password" placeholder="密码" value="••••••••">
+      <button class="go">登录</button>
+    </div>
+    <div class="foot">钥匙只在内存里，dsh 一关就没了；退出登录会让服务器上那把一起作废。</div>
+  </div>
+  <div class="composer">
+    <div class="ph">给 DeepSeek 发消息…</div>
+    <div class="bar"><span class="chip">平台 · 免费模式</span><span class="send">↑</span></div>
+  </div>
+  <div class="hint">地址框没有了 —— 平台地址由管理员配在插件里，学生只填账号密码。</div>
+</div>
+
+<div class="panel">
+  <h2>登录成功 · 同一条位置变成细状态</h2>
+  <div class="who">
+    <span class="dot">●</span>
+    <span>已登录：again（社团电脑）· 6 个工具</span>
+    <button class="out">退出登录</button>
+    <span style="margin-left:auto"><button class="x">×</button></span>
+  </div>
+  <div class="composer">
+    <div class="ph">给 DeepSeek 发消息…</div>
+    <div class="bar"><span class="chip">平台 · 稳定模式</span><span class="chip">6 个平台工具</span><span class="send">↑</span></div>
+  </div>
+  <div class="hint">点「退出登录」会同时作废服务器上那把设备 token，下一个人登录是全新的。</div>
+</div>
+
+<div class="panel">
+  <h2>模型下拉框（登录后多出来的）</h2>
+  <div class="card" style="padding:6px 0">
+    <div style="padding:8px 14px;font-size:12px;color:var(--lab3)">平台</div>
+    <div style="padding:7px 14px;font-size:13px;background:var(--hover)">免费模式（只用免费通道 · 不会用付费模型）</div>
+    <div style="padding:7px 14px;font-size:13px">稳定模式（DeepSeek V4.1 · 每天有额度）</div>
+    <div style="padding:7px 14px;font-size:13px">稳定模式 · 深度思考（慢一点，想得更久）</div>
+    <div style="padding:7px 14px;font-size:13px">自动（免费优先，不够再兜）</div>
+    <div style="padding:8px 14px;font-size:12px;color:var(--lab3);border-top:1px solid var(--line)">具体通道</div>
+    <div style="padding:7px 14px;font-size:13px">Agnes 3.0 Flash（免费 · 能看图 · 长上下文）</div>
+    <div style="padding:7px 14px;font-size:13px">智谱 GLM-4.7-Flash（官方免费 · 会调工具）</div>
+    <div style="padding:7px 14px;font-size:13px">DeepSeek V4.1 Flash（稳定通道 · 唯一一家）</div>
+  </div>
+  <div class="hint">通道那几项是登录后从平台 /v1/pool 现拉的，平台加一家，这里自动多一项。</div>
+</div>
+
+</body></html>

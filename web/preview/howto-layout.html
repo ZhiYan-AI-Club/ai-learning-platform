@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>怎么让想法变成真的 · 改版预览</title>
+<link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/nav.css">
+<link rel="stylesheet" href="/base.css">
+<link rel="stylesheet" href="/preview/howto-layout.css">
+</head>
+<body>
+<main class="pui-page pui-page--wide howto-preview">
+<div id="siteNav"></div>
+<div class="preview-marker"><span class="pui-badge">改版预览</span><span>怎么让想法变成真的</span></div>
+<header class="guide-hero">
+<div class="hero-copy"><p class="eyebrow">从这里，开始你的第一次创作</p><h1>从一句想法，<br>到第一个作品。</h1><p class="lede">不用先准备一套专业说法。<br>说出想做的事，和 AI 一起把第一版做出来，再一点点改好。</p><div class="hero-actions"><a class="pui-btn pui-btn--primary" href="#starter">试着描述我的想法 ↓</a><a class="pui-btn" href="/">打开工作台 ↗</a></div></div>
+<aside class="pui-card pui-grad-surface first-thought"><span class="eyebrow">一句很普通的话，也可以是起点</span><blockquote>“我想做个能在手机上玩的<br>课间小游戏。”</blockquote><div class="thought-route"><span>一个想法</span><span aria-hidden="true">→</span><span>一版能试的作品</span></div><p>先把范围缩小，做出可以亲手试一试的版本。</p></aside>
+</header>
+<nav class="guide-path" aria-label="创作步骤"><a href="#starter"><span>01</span><b>说清想法</b></a><a href="#try"><span>02</span><b>试用与修改</b></a><a href="#keep"><span>03</span><b>收好作品</b></a></nav>
+<section id="starter" class="guide-section" aria-labelledby="starterTitle">
+<div class="section-intro"><p class="eyebrow">01 / 把想法说具体</p><h2 id="starterTitle">多说这三件事，就容易开始。</h2><p>给谁用、希望是什么感觉、第一版先做到什么。还没想清楚，也可以先选一个例子。</p></div>
+<div class="starter-layout">
+<form id="ideaForm" class="idea-form">
+<div class="example-choices" role="group" aria-label="选择一个起点"><button class="pui-btn" type="button" data-example="game" aria-pressed="true">课间小游戏</button><button class="pui-btn" type="button" data-example="tool" aria-pressed="false">学习小工具</button><button class="pui-btn" type="button" data-example="page" aria-pressed="false">个人主页</button></div>
+<label for="idea"><span class="field-number">01</span><b>你想做什么？</b><input id="idea" maxlength="160" value="一个手机上玩的贪吃蛇小游戏" placeholder="比如：一个记录植物生长的网页"></label>
+<label for="audience"><span class="field-number">02</span><b>给谁用，什么感觉？</b><input id="audience" maxlength="160" value="给我和同学课间玩，手指滑动就能控制，节奏轻松一点" placeholder="比如：给我自己用，简单、清楚，手机上也好操作"></label>
+<label for="firstVersion"><span class="field-number">03</span><b>第一版，先做到什么？</b><textarea id="firstVersion" rows="2" maxlength="240" placeholder="比如：先能新增记录和查看照片，其他功能之后再加">先能开始游戏、记录分数、结束后重新来一局。</textarea></label>
+</form>
+<aside class="pui-card pui-grad-surface idea-draft"><div class="draft-heading"><span class="pui-badge">你的第一句话</span><span>随时可以改</span></div><p id="draft" aria-live="polite"></p><div class="draft-actions"><button class="pui-btn pui-btn--primary" type="button" id="copyIdea">复制这段话</button><a href="/" class="pui-btn">去工作台 ↗</a></div><p class="draft-note">复制后粘贴到工作台。你决定方向，AI 帮你把第一版做出来。</p><p id="copyStatus" role="status" class="copy-status"></p></aside>
+</div>
+</section>
+<section id="try" class="guide-section" aria-labelledby="tryTitle">
+<div class="section-intro"><p class="eyebrow">02 / 亲手试，再一起改</p><h2 id="tryTitle">别只听“做好了”，自己点一次。</h2><p>AI 也会理解错。亲手试过，再把看见的现象说具体，下一轮就有了方向。</p></div>
+<div class="try-layout"><div class="try-checklist"><div class="pui-row"><span class="check-mark">01</span><div><b>主要功能能不能用？</b><p>点一下开始、提交或保存，看看结果。</p></div></div><div class="pui-row"><span class="check-mark">02</span><div><b>在要用的设备上试了吗？</b><p>用手机，就在手机上看字和按钮。</p></div></div><div class="pui-row"><span class="check-mark">03</span><div><b>下一步只改哪一件事？</b><p>先把最影响使用的地方改好，再加新功能。</p></div></div></div><aside class="pui-card feedback-example"><span class="eyebrow">改的时候，把这三件事连起来</span><div class="feedback-parts"><span>我做了什么</span><span>看见了什么</span><span>希望变成什么</span></div><blockquote>“我在手机上点了开始，没有反应。我希望点一下就能进入游戏，再加一个重新开始的按钮。”</blockquote><p>有截图的话，一起给它看。</p></aside></div>
+</section>
+<section id="keep" class="guide-section finish-section" aria-labelledby="keepTitle"><div><p class="eyebrow">03 / 收好作品，下次继续</p><h2 id="keepTitle">做出来的东西，值得留一个位置。</h2><p>让 AI 把项目整理进一个名字清楚的文件夹。下次从“我的文件”找到它，接着改、下载带走，或发布给别人看。</p></div><a class="pui-btn" href="/files.html">打开我的文件 ↗</a></section>
+<section class="small-questions" aria-labelledby="questionTitle"><h2 id="questionTitle">开始之前，可能还想问</h2><details><summary>还没想好做什么，怎么办？</summary><p>从自己遇到的一件小事开始：一道反复算的题、一本想整理的笔记、一个想和同学玩的游戏。也可以去<a href="/community.html">项目广场</a>找点灵感。</p></details><details><summary>第一版和想象中不一样，怎么办？</summary><p>先找出最影响使用的一点，说清现象和期待的变化。保留能用的部分，一次改一件事；改动前也可以先让 AI 备份当前版本。</p></details><details><summary>需要用到自己电脑里的资料，怎么办？</summary><p>先和 AI 说清任务需要哪些资料，再决定把需要的文件上传到工作区，还是回到本机处理。工作台不会自动看到你电脑上的文件。文件入口在<a href="/files.html">我的文件</a>，技术说明见<a href="/docs.html#tools">文档</a>。</p></details></section>
+<footer class="guide-footer"><p>先做一个小的、能用的。剩下的，边用边长出来。</p><a class="pui-btn pui-btn--primary" href="#starter">从我的一句话开始 ↑</a></footer>
+</main>
+<script src="/nav.js"></script>
+<script src="/preview/howto-layout.js"></script>
+</body></html>
