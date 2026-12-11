@@ -82,18 +82,38 @@ export function poolView(me, { root, date = new Date().toISOString().slice(0, 10
   const byCh = statByChannel(rows);
   const admin = me?.role === "admin";
 
-  const channels = pool.channels.map((c) => {
+  // 实验通道（只对白名单开放）**只列给两种人**：管理员（要看得住这条通道）和名单里的人
+  // （他自己那台工作台下拉里就有它，这一页看不到反而奇怪）。名单外的人整条不列 ——
+  // 让他们看到"有条 GPT-6 Luna 但你没份"没有意义，还漏了谁在用（2026-11-01）。
+  const who = me?.username ?? null;
+  const isExperiment = (c) => c.experiment === true;
+  const allowed = (c) => Boolean(who) && Array.isArray(c.allowUsers) && c.allowUsers.includes(who);
+  const restrictedTo = (c) => isExperiment(c) || (Array.isArray(c.allowUsers) && c.allowUsers.length > 0);
+  const channels = pool.channels.filter((c) => admin || allowed(c) || !restrictedTo(c)).map((c) => {
     const s = byCh.get(c.id) ?? null;
     const used = s?.requests ?? 0;
     // 每日额度（只有知道的线路才填，见 llm-gateway.mjs 的 dailyQuota 注释）。
     // 免费线路的额度是**按账号/Key** 的，而全班共用一把 key → 这就是"全平台今天还剩多少"。
     const quota = Number.isFinite(c.dailyQuota) && c.dailyQuota > 0 ? c.dailyQuota : null;
+    // ── 白名单通道（只对某几个账号开放，如 gpt-luna）──────────────────────
+    // `live` 是按"当前查看者"过滤过的，管理员看时也会把别人的私有通道排掉 ——
+    // 于是管理页会出现 `ready:false` + `why:"可用"` 这种自相矛盾的组合。
+    // 这里改成"这条通道**对平台**是否就绪"：有钥匙、没关、有模型名就算就绪，
+    // 能不能用给谁用，另外用 `allowUsers` 说清楚（2026-11-01）。
+    const restricted = restrictedTo(c);
+    const mineAllowed = restricted && allowed(c);
+    const hasKey = Boolean(keyOf(root, c));
+    const ready = c.enabled !== false && Boolean(c.model) && hasKey;
     return {
       id: c.id, label: c.label, kind: c.kind, model: c.model || null,
       thinking: c.thinking ?? pool.thinking ?? "off",   // "off" = 网关强制关思考；"default" = 原样透传
       usageNote: c.usageNote ?? null,                  // 数据用途提醒（测试通道：内容可能被上游采用）
-      ready: live.includes(c),
-      why: c.enabled === false ? "配置里关着" : (!c.model ? "还没填模型名" : (!keyOf(root, c) ? "没有钥匙" : "可用")),
+      ready,
+      restricted,                                       // true = 只对白名单开放（实验通道）
+      mine: mineAllowed,                                // true = **当前查看者**在名单里（页面标"仅当前账号可用"）
+      // 名单只给管理员看：学生看到"还有谁在用"没有任何用处，只是漏了别人（2026-11-01）
+      allowUsers: admin && restricted ? (c.allowUsers || null) : null,
+      why: c.enabled === false ? "配置里关着" : (!c.model ? "还没填模型名" : (!hasKey ? "没有钥匙" : "可用")),
       // 最近一次「测试」的结果（只有管理员点过才有）：配置就绪 ≠ 上游真的通，两个分开显示
       lastTest: tests[c.id] ?? null,
       applyUrl: c.applyUrl ?? null,
@@ -107,7 +127,8 @@ export function poolView(me, { root, date = new Date().toISOString().slice(0, 10
   });
 
   const ok = rows.filter((r) => r.status === 200);
-  const freeOk = ok.filter((r) => r.kind === "free");
+  // 免费 = 开发池 free + API 池 api（2026-11-01 起分开，但都不花钱）
+  const freeOk = ok.filter((r) => r.kind === "free" || r.kind === "api");
   const mine = rows.filter((r) => r.user === me?.username);
   const summary = {
     requests: rows.length,

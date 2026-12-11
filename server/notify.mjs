@@ -107,9 +107,16 @@ export function dropByData(root, user, key, value) {
  * @returns {Promise<boolean>} 处理了没有
  */
 export async function handleNotifyApi(root, req, res, url, me, { json, readBody }) {
+  // ⚠️⚠️ 必须返回 true（2026-11-08 查到根因）：`json()` 自己返回 undefined，
+  //   `return json(...)` 就让 app.mjs 以为"这个请求没人管"，继续往下走它自己的 404 ——
+  //   那时响应已经发过，再 writeHead 一次就抛 "Cannot write headers after they are sent to the client"，
+  //   外层 catch 只能记成「路由已经回过响应之后又抛错」。线上刷了 **17636 条**，全是这个：
+  //   铃铛每次轮询 /api/notifications 都要白抛一次（客户端拿到的是先发出去的那份 200，所以没人发现）。
+  //   和 community.mjs 里 `done()` 的注释是同一个坑，那边当年就是这么修的。
+  const done = (code, body) => { json(res, code, body); return true; };
   if (url.pathname === "/api/notifications" && req.method === "GET") {
     const { items, unread } = listNotify(root, me.username);
-    return json(res, 200, { items, unread });
+    return done(200, { items, unread });
   }
   if (url.pathname === "/api/notifications/read" && req.method === "POST") {
     let body = {}; try { body = JSON.parse((await readBody(req)) || "{}"); } catch {}
@@ -120,8 +127,8 @@ export async function handleNotifyApi(root, req, res, url, me, { json, readBody 
       drop: body.drop === true,
     });
     const { unread } = listNotify(root, me.username);
-    return json(res, 200, { ok: true, changed: n, unread });
+    return done(200, { ok: true, changed: n, unread });
   }
   if (url.pathname !== "/api/notifications" && !url.pathname.startsWith("/api/notifications/")) return false;
-  return json(res, 404, { error: "没有这个通知接口" });
+  return done(404, { error: "没有这个通知接口" });
 }

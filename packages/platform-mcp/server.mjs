@@ -18,6 +18,7 @@
  *   · 平台关台/回收实例 → 钥匙立刻失效，这里直接报"钥匙不在"，不会静默假装成功。
  */
 import fs from "node:fs";
+import { fileURLToPath } from "node:url";
 
 // ── 启动参数：由平台写进实例的 skin.patch.yml，一个实例一套 ──
 const argv = process.argv.slice(2);
@@ -160,6 +161,12 @@ const TOOLS = [
     },
   },
   {
+    name: "platform_manual",
+    description: "读平台工具的用法说明（每个工具适合干什么、要哪些参数、谁花钱）。" +
+      "准备调用任何 mcp__platform__* 工具前先调它 —— 别凭工具名猜参数。内容就是平台文档 #tool-ref 那一节。",
+    inputSchema: { type: "object", properties: {} },
+  },
+  {
     name: "ask_model",
     // ── 描述里必须**事先注明**扣谁的额度（2026-10-04 他要求："事先要注明一下"）──
     // 他的口径：「如果它里面的AI能力走的是平台的模型，那么就默认……今天我小明用了这个AI工具，
@@ -172,16 +179,18 @@ const TOOLS = [
       "【先说明白】这是**平台的模型**，所以**扣的是你自己的额度** —— " +
       "和你直接在对话框里聊天共用同一份（每人每天一份，第二天早上 8 点恢复）。" +
       "谁用扣谁：你用就扣你的，不会扣到同学头上。" +
-      "【怎么选】默认 pool=免费模式：只用免费通道、**绝不会用付费模型**，所以一分钱不花，" +
-      "但**慢**一些，而且免费通道扛不住时会直接报错（不会偷偷换成付费的）。" +
-      "要快、要稳就用 pool-paid=稳定模式（DeepSeek V4.1，扣你的付费额度）；" +
+      "【怎么选】默认 pool=免费模式：只用**开发池**（Agnes 3.0 Flash / 魔搭 DeepSeek-V4.1-Flash），" +
+      "**绝不会用付费模型**，所以一分钱不花；但慢一些，而且它们都扛不住时会直接报错（不会偷偷换成付费的）。" +
+      "要快、要稳就用 pool-paid=稳定模式（DeepSeek V4.1 Flash，扣你的付费额度）；" +
       "pool-paid-think=稳定模式·开思考（更慢更贵，难题用）。" +
-      "【指定通道】想「就用某一家」时，model 写 ch:<通道id>（如 ch:modelscope / ch:zhipu / ch:agnes / ch:deepseek）。" +
-      "免费池里有好几家，速度和能力差很多 —— 按**实测**的结论选：" +
-      "要处理很长的内容（几万到几十万 token）或要看图，用 **ch:agnes**（实测扛 32 万 token、能看图、约 0.5~0.9 秒）；" +
-      "魔搭（质量好、慢）、智谱 GLM-4.7-Flash（会调工具，但常回『访问量过大』）、OpenRouter（免费款垫底）。" +
+      "日常小问答/小脚本要更快：写 **api**（API 池：Groq gpt-oss-20b / 智谱 GLM-4.7-Flash / OpenRouter）——" +
+      "它**不适合改代码、多步 agent、长上下文**，那些请用 pool 或 pool-paid。" +
+      "【指定通道】想「就用某一个模型」时，model 写 ch:<通道id>：" +
+      "开发池 ch:agnes（实测扛 32 万 token、能看图、约 0.5~0.9 秒）、ch:modelscope（质量好、慢）；" +
+      "API 池 ch:groq（最快）、ch:zhipu（会调工具）、ch:openrouter（垫底）；稳定 ch:deepseek。" +
       "不点名就按路线默认的顺序挑。" +
-      "【注意】别把它放进循环里刷 —— 那是真的在花额度（每分钟还有次数上限，超了会 429）。",
+      "【注意】别把它放进循环里刷 —— 那是真的在花额度（每分钟还有次数上限，超了会 429）。" +
+      "【联网】要它先上网查再答，加 搜索:true（模型自己决定搜什么、搜几轮，回答后面附来源；搜索按次计费）。",
     inputSchema: {
       type: "object",
       properties: {
@@ -201,14 +210,16 @@ const TOOLS = [
         model: { type: "string",
           // ⚠️ 这里**不能**只写 enum：他要求"模型名字也可以自己指定，免费池子里一个特定的模型"。
           //    所以改成"枚举 + ch:<通道id>"两种写法，枚举部分仍列在 description 里给模型看。
-          description: "走哪条路线或哪条通道。路线：pool=免费模式（默认，慢但一分钱不花）；" +
-            "pool-free=纯免费；pool-paid=稳定模式 DeepSeek V4.1（快，扣你的额度）；" +
-            "pool-paid-think=稳定+开思考。" +
-            "也可以点名**具体的通道**：写成 ch:<通道id>，例如 ch:modelscope、ch:zhipu、ch:deepseek —— " +
+          description: "走哪条路线或哪条通道。路线：pool=免费模式（默认，开发池 Agnes/魔搭，慢但一分钱不花）；" +
+            "pool-free=纯免费；pool-paid=稳定模式 DeepSeek V4.1 Flash（快，扣你的额度）；" +
+            "pool-paid-think=稳定+开思考；api/api-light=API 池（Groq/智谱/OpenRouter，适合日常问答，不扛开发）。" +
+            "也可以点名**具体的通道**：写成 ch:<通道id>，例如 ch:agnes、ch:modelscope、ch:groq、ch:deepseek —— " +
             "适合「我就想用魔搭试一次」或某家出问题要单独验证时。可用 id 见 /v1/pool 的 namedChannels。" },
         maxTokens: { type: "number", description: "最多生成多少 token（默认 2048）" },
         temperature: { type: "number", description: "0~2，越低越稳（默认不传，由上游决定）" },
         system: { type: "string", description: "系统提示词（想给模型定个角色时用）" },
+        "搜索": { type: "boolean", description: "true = 让模型自己联网搜（最多 3 轮 / 6 次），回答后面会附来源。" +
+          "搜索按次计费，账记在 billTo 那一方（默认你自己）。要最新事实/出处/价格时再开，闲聊别开。" },
         billTo: { type: "string", enum: ["self", "platform"],
           description: "这次花谁的额度。self=你自己的每日额度（默认）；" +
             "platform=平台买单（不占你的额度，适合平台自己的批量任务）。" +
@@ -244,6 +255,54 @@ const TOOLS = [
     },
   },
 ];
+
+const MANUAL_URI = "platform://tools/manual";
+const MANUAL_PATH = fileURLToPath(new URL("../../web/docs.html", import.meta.url));
+
+/**
+ * 说明书正文：**先问平台**（/api/tool-manual），平台接口不可用才退回读本地文件。
+ *
+ * ⚠️ 为什么不能只读文件（2026-11-07 真事故）：MCP 跑在容器里，容器只挂了
+ *   /opt/ai-platform/{packages,data} —— `web/` 不存在，下面那个 ../../web/docs.html
+ *   在容器里是 ENOENT，`platform_manual` 和 `platform://tools/manual` 全都会失败。
+ *   而我在宿主机上起进程自测是好的，所以一直没发现。平台接口那条路对容器无感。
+ */
+async function toolManual() {
+  try {
+    const j = await api("/api/tool-manual");
+    if (j && typeof j.text === "string" && j.text.trim()) return j.text;
+  } catch { /* 平台没起来 / 老版本没有这个接口 → 退回读文件（本地开发时靠这条）*/ }
+  return toolManualFromFile();
+}
+
+function toolManualFromFile() {
+  const html = fs.readFileSync(MANUAL_PATH, "utf8");
+  const start = html.indexOf('<section id="tool-ref">');
+  if (start < 0) throw new Error("平台工具说明书章节不存在");
+  const end = html.indexOf("</section>", start);
+  if (end < 0) throw new Error("平台工具说明书章节未闭合");
+  return html.slice(start, end + 10)
+    .replace(/<script[\s\S]*?<\/script>/gi, "")
+    .replace(/<style[\s\S]*?<\/style>/gi, "")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+    .replace(/[ \t]+/g, " ").replace(/\n\s+/g, "\n").trim();
+}
+
+/**
+ * 「让模型自己联网搜」（2026-11-07 加，他要的「AI 自己决定搜不搜」）。
+ * 网关自己的 /v1/tools/search（按次计费、有每日次数闸）当工具用；循环在这边跑：
+ * 模型要搜 → 这边去搜 → 把结果塞回去再让它答。和网页里 `问AI({搜索:true})` 是同一套规矩。
+ */
+const WEB_SEARCH_TOOL = { type: "function", function: {
+  name: "web_search",
+  description: "联网搜索。需要最新事实、出处、价格、版本号时先搜再说；返回标题/链接/摘要/日期。",
+  parameters: { type: "object", properties: {
+    query: { type: "string", description: "搜索词" },
+    count: { type: "number", description: "要几条，默认 8" },
+  }, required: ["query"] },
+} };
 
 /** 每个工具：跑一下，把结果整理成**给人看的中文**（模型直接转述就够，不用再加工）*/
 async function call(name, a = {}) {
@@ -407,6 +466,7 @@ async function call(name, a = {}) {
     }
     throw new Error("action 只认 list / read / write / delete");
   }
+  if (name === "platform_manual") return await toolManual();
   if (name === "ask_model") {
     // ── 组 messages：prompt / messages 二选一，system 可另挂 ──
     let msgs;
@@ -419,12 +479,32 @@ async function call(name, a = {}) {
     }
     if (a.system) msgs = [{ role: "system", content: String(a.system) }, ...msgs];
 
+    // ── 当前日期（2026-11-07 加；同日改成"只补到天、补在提问末尾"）──
+    // 模型不知道自己处在哪一年时，会把 2026 的事答成"还没发生"，连搜索都不去搜。
+    // ⚠️ 不能写进 system 提示：那等于每次请求都改前缀，上游的提示词缓存全废（他明确要求别这么干）。
+    //   补在最后一条 user 消息末尾：前面的历史原样不动，缓存照中；而且只到「天」，一天才变一次。
+    // 用北京时间：容器时区不保证是 UTC+8，这里显式指定。
+    const 部位 = new Intl.DateTimeFormat("en-CA", {
+      timeZone: "Asia/Shanghai", year: "numeric", month: "2-digit", day: "2-digit",
+    }).formatToParts(new Date());
+    const 取 = (t) => (部位.find((x) => x.type === t) || {}).value || "";
+    const 今天 = 取("year") + "年" + Number(取("month")) + "月" + Number(取("day")) + "日";
+    const 日期行 = "（当前日期：" + 今天 + "）";
+    let 已补 = false;
+    for (let i = msgs.length - 1; i >= 0; i--) {
+      if (msgs[i]?.role !== "user") continue;
+      msgs[i] = { ...msgs[i], content: String(msgs[i].content || "") + "\n\n" + 日期行 };
+      已补 = true;
+      break;
+    }
+    if (!已补) msgs = [...msgs, { role: "user", content: 日期行 }];
+
     // 路线白名单：只认网关认识的这四条，别让模型自己编一个名字
     // （网关对不认识的名字会**悄悄走付费兜底**，那不是学生想要的）
     // ⚠️ pool-free 也要放进来：它是"纯免费"那条（只含 free、连付费候选都没有）。
     //    和 pool 的区别：pool 是免费优先但**候选里本来就没有付费**（freeOnlyRoutes 会把付费摘掉），
     //    两者现在行为一致；留着 pool-free 是为了将来万一放宽 pool 时，"纯免费"这个选项还在。
-    const ROUTES = ["pool", "pool-free", "pool-paid", "pool-paid-think", "pool-test"];
+    const ROUTES = ["pool", "pool-free", "pool-paid", "pool-paid-think", "pool-test", "api", "api-light"];
     // 「点名某一条通道」（2026-10-04 他要求）：model 写 `ch:<通道id>`，例如 ch:modelscope / ch:zhipu。
     // 为什么放行：免费池里好几家（魔搭/智谱/OpenRouter）质量和速度差很多，
     //   学生想"就用魔搭试一次"时现在只能靠路由顺序碰运气 —— 点名才可控。
@@ -438,7 +518,46 @@ async function call(name, a = {}) {
 
     // 花谁的额度：只认 self / platform（别的值服务端会忽略并记回本人）
     const billTo = a.billTo === "platform" ? "platform" : "self";
-    const { json, headers } = await llm("/v1/chat/completions", { method: "POST", body, billTo });
+
+    // ── 联网搜索（2026-11-07 他要的「AI 自己决定搜不搜」）──
+    // 搜索:true 时给模型一个 web_search 工具，它决定搜什么、搜几轮；这边去调网关的
+    // /v1/tools/search（按次计费，账记在 billTo 那一方），把结果回填后再让它答。
+    // 上限：3 轮 / 6 次 —— 和网页里的 `问AI({搜索:true})` 一致，别让它无限刷。
+    const wantSearch = a.搜索 === true || a.web_search === true;
+    const sources = [];
+    let json, headers;
+    if (!wantSearch) {
+      ({ json, headers } = await llm("/v1/chat/completions", { method: "POST", body, billTo }));
+    } else {
+      const convo = msgs.slice();
+      let rounds = 0, calls = 0;
+      for (;;) {
+        const r = await llm("/v1/chat/completions", { method: "POST", body: { ...body, messages: convo, tools: [WEB_SEARCH_TOOL] }, billTo });
+        json = r.json; headers = r.headers;
+        const m = json?.choices?.[0]?.message ?? {};
+        const tc = Array.isArray(m.tool_calls) ? m.tool_calls : [];
+        if (!tc.length) break;
+        // 只跑我们给的那个工具；模型要是叫了别的东西，就把这轮回复原样交回去（别瞎猜）
+        if (tc.some((c) => c?.function?.name !== "web_search")) break;
+        if (rounds >= 3 || calls + tc.length > 6) break;
+        convo.push({ role: "assistant", content: m.content ?? null, tool_calls: tc });
+        for (const c of tc) {
+          const args = (() => { try { return JSON.parse(c.function?.arguments || "{}") || {}; } catch { return {}; } })();
+          try {
+            const q = String(args.query ?? "").trim();
+            const s2 = await llm("/v1/tools/search", { method: "POST", billTo, timeoutMs: 30000,
+              body: { query: q, count: Number(args.count) > 0 ? Math.min(Number(args.count), 20) : 8 } });
+            const results = Array.isArray(s2.json?.results) ? s2.json.results : [];
+            for (const x of results) sources.push({ title: x.title ?? "", url: x.url ?? "", snippet: x.snippet ?? "", date: x.date ?? "" });
+            convo.push({ role: "tool", tool_call_id: c.id, content: JSON.stringify(results).slice(0, 4000) });
+          } catch (e) {
+            // 搜索失败不该把整轮炸掉：把原因回填给模型，让它照现有信息答
+            convo.push({ role: "tool", tool_call_id: c.id, content: "搜索失败：" + String(e?.message ?? e) });
+          }
+        }
+        calls += tc.length; rounds++;
+      }
+    }
     const ch = headers.get("x-pool-channel") ?? "?";
     const fell = headers.get("x-pool-fallback");
     const usedModel = json?.model ?? body.model;
@@ -449,7 +568,8 @@ async function call(name, a = {}) {
     if (!content) {
       throw new Error("模型这次只回了空正文（上游 " + ch + "）。" +
         (reasoning ? "它把额度烧在思考上了（思考 " + reasoning.length + " 字）—— 把 maxTokens 调大再试。" :
-          "把 maxTokens 调大、或者 model 换成 pool-paid 再试。"));
+          (wantSearch ? "开了搜索时常见于「搜完还没来得及答」—— 把 maxTokens 调大，或换个更稳的路线（pool-paid）再试。" :
+            "把 maxTokens 调大、或者 model 换成 pool-paid 再试。")));
     }
 
     const u = json?.usage ?? {};
@@ -467,6 +587,16 @@ async function call(name, a = {}) {
     if (fell) lines.push("⚠️ 前面几家没成，实际是从 " + fell + " 换过来的");
     if (u.prompt_tokens !== undefined) {
       lines.push("本次用量：输入 " + (u.prompt_tokens ?? 0) + " · 输出 " + (u.completion_tokens ?? 0) + " token");
+    }
+    if (sources.length) {
+      lines.push("", "联网检索来源（照抄给学生看时用得上）：");
+      const seen = new Set();
+      for (const x of sources) {
+        if (!x.url || seen.has(x.url)) continue;
+        seen.add(x.url);
+        lines.push("- " + String(x.title || x.url) + " " + x.url);
+        if (seen.size >= 5) break;
+      }
     }
     return lines.join("\n");
   }
@@ -504,9 +634,20 @@ async function handleLine(line) {
       const v = params?.protocolVersion ?? "2025-06-18";
       send({ jsonrpc: "2.0", id, result: {
         protocolVersion: v,
-        capabilities: { tools: { listChanged: false } },
+        capabilities: { tools: { listChanged: false }, resources: { subscribe: false, listChanged: false } },
         serverInfo: { name: "platform", version: "1.0.0" },
+        instructions: "平台工具使用规则：准备调用任何 mcp__platform__* 工具前，先读取 MCP resource platform://tools/manual。它是当前平台文档的工具参数章节；按其中的适用场景、参数和调用顺序操作。发布作品前必须先征求用户同意。",
       } });
+      return;
+    }
+    if (method === "resources/list") {
+      send({ jsonrpc: "2.0", id, result: { resources: [{ uri: MANUAL_URI, name: "平台工具说明书", description: "平台 MCP 工具的适用场景、参数和调用规则；调用任何平台工具前先读。", mimeType: "text/plain" }] } });
+      return;
+    }
+    if (method === "resources/read") {
+      if (params?.uri !== MANUAL_URI) throw new Error("没有这份说明书：" + String(params?.uri ?? ""));
+      const text = await toolManual();
+      send({ jsonrpc: "2.0", id, result: { contents: [{ uri: MANUAL_URI, mimeType: "text/plain", text }] } });
       return;
     }
     if (method === "tools/list") {

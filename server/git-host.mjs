@@ -26,6 +26,8 @@ import { promisify } from "node:util";
 import { userByToken } from "./platform-token.mjs";
 // 长期 API 钥匙（pk_…）：社团电脑不开工作台也能 clone/push，见 api-keys.mjs 顶部
 import { userByApiKey } from "./api-keys.mjs";
+// 设备码登录发出来的 mcp_ 钥匙（每台电脑一把、可单独吊销）——给 aip CLI 用
+import { lookupDeviceToken } from "./mcp-remote.mjs";
 // 组长邀请组员 → 落到收件人自己的消息通知里（见 server/notify.mjs）
 import { pushNotify, markReadByData, dropByData } from "./notify.mjs";
 // 「功能图」是一份**可编辑的结构化数据**：AI 只提建议、人能改、归属由路径现算（见 server/graph.mjs）
@@ -361,8 +363,9 @@ export function cloneUrlFor(req, repo) {
  */
 export async function serveGitHttp(root, req, res, { isAdmin = () => false } = {}) {
   const cred = basicToken(req);
-  // 两种钥匙都认：工作台那把（关台失效）+ 长期 API 钥匙 pk_（社团电脑用，不随工作台开关失效）
-  const user = cred ? (userByToken(root, cred.token) ?? userByApiKey(root, cred.token)?.user ?? null) : null;
+  // 三种钥匙都认：工作台那把（关台失效）+ 长期 API 钥匙 pk_ + 设备码钥匙 mcp_（aip CLI）
+  const device = cred ? lookupDeviceToken(root, cred.token) : null;
+  const user = cred ? (userByToken(root, cred.token) ?? userByApiKey(root, cred.token)?.user ?? device?.user ?? null) : null;
   if (!user) {
     res.writeHead(401, { "www-authenticate": 'Basic realm="platform-git"', "content-type": "text/plain; charset=utf-8" });
     return res.end("需要登录：用户名填你的账号，密码填平台钥匙（/api.html 生成，或工作台里那把）。\n");
@@ -374,6 +377,19 @@ export async function serveGitHttp(root, req, res, { isAdmin = () => false } = {
   const repo = findRepo(root, m[1]);
   if (!repo) { res.writeHead(404, { "content-type": "text/plain" }).end("没有这个项目\n"); return; }
   const adm = isAdmin(user);
+  // 设备钥匙按 scope 收权：只读要 repo:read，push 要 repo:write。
+  // 管理员账号拿设备钥匙也一样 —— 设备是"这个学生本人"，不是管理员会话。
+  if (device) {
+    const receive0 = p.includes("git-receive-pack");
+    const scopes = device.scopes || [];
+    const ok = receive0 ? scopes.includes("repo:write")
+      : (scopes.includes("repo:read") || scopes.includes("repo:write"));
+    if (!ok) {
+      res.writeHead(403, { "content-type": "text/plain; charset=utf-8" })
+        .end("这把设备钥匙没有仓库权限。请在终端里重新登录一次（aip login），再试。\n");
+      return;
+    }
+  }
   if (!canRead(repo, user, adm)) { res.writeHead(404, { "content-type": "text/plain" }).end("没有这个项目\n"); return; }
   const receive = p.includes("git-receive-pack");
   if (receive && !canWrite(repo, user, adm)) {
@@ -521,6 +537,12 @@ export function removeMember(root, repo, targetUser) {
 export async function handleGitApi(root, req, res, url, me, { json, readBody, isAdmin = () => false, userExists = () => true }) {
   const p = url.pathname;
   if (p !== "/api/repos" && !p.startsWith("/api/repos/")) return false;
+  // ⚠️⚠️ 必须返回 true（2026-11-10 抓到）：`json()` 自己返回 undefined，
+  //   `return json(...)` 会让 app.mjs 的 `if (await handleGitApi(...)) return;` 判成
+  //   「这个请求没人管」，继续走它自己的兜底 404 —— 往已经发出去的响应上再写一次头。
+  //   这就是「同一条响应被回了两次 / 路由已经回过响应之后又抛错」那一族。
+  //   和 notify.mjs 的 handleNotifyApi 是同一个坑（那边 2026-11-08 修过）。
+  const done = (code, body) => { json(res, code, body); return true; };
   const adm = isAdmin(me.username);
 
   // 列表 / 新建
@@ -531,23 +553,23 @@ export async function handleGitApi(root, req, res, url, me, { json, readBody, is
         role: r.role, isMine: r.isMine, members: (r.members ?? []).length,
         createdAt: r.createdAt, lastPushAt: r.lastPushAt,
       }));
-      return json(res, 200, { repos });
+      return done( 200, { repos });
     }
     if (req.method === "POST") {
       let body = {}; try { body = JSON.parse((await readBody(req)) || "{}"); } catch {}
       try {
         const repo = await createRepo(root, { owner: me.username, name: body.name, desc: body.desc, visibility: body.visibility });
-        return json(res, 200, { repo: { ...repo, role: "admin", isMine: true } });
-      } catch (e) { return json(res, 400, { error: String(e.message ?? e) }); }
+        return done( 200, { repo: { ...repo, role: "admin", isMine: true } });
+      } catch (e) { return done( 400, { error: String(e.message ?? e) }); }
     }
-    return json(res, 405, { error: "只支持 GET/POST" });
+    return done( 405, { error: "只支持 GET/POST" });
   }
 
   // /api/repos/<id>/<...>
   const m = /^\/api\/repos\/([^/]+)(?:\/(.*))?$/.exec(p);
   if (!m) return false;
   const repo = findRepo(root, m[1]);
-  if (!repo) return json(res, 404, { error: "没有这个项目" });
+  if (!repo) return done( 404, { error: "没有这个项目" });
   const segs = (m[2] || "").split("/").filter(Boolean);
   const what = segs[0] || "";
   const isMgr = roleOf(repo, me.username, adm) === "admin";
@@ -556,40 +578,40 @@ export async function handleGitApi(root, req, res, url, me, { json, readBody, is
     // 邀请的「同意 / 拒绝」要**先于"能不能读"判断**：被邀请人还没成为组员，但邀请本身就是凭证
     if (what === "invites" && segs.length === 3 && (segs[2] === "accept" || segs[2] === "decline") && req.method === "POST") {
       const r = answerInvite(root, repo, segs[1], me.username, segs[2] === "accept");
-      return json(res, 200, { ok: true, accepted: r.accepted });
+      return done( 200, { ok: true, accepted: r.accepted });
     }
 
-    if (!canRead(repo, me.username, adm)) return json(res, 404, { error: "没有这个项目" });
+    if (!canRead(repo, me.username, adm)) return done( 404, { error: "没有这个项目" });
 
     if (!segs.length && req.method === "GET") {
       const v = await repoView(root, repo);
-      return json(res, 200, { ...v, cloneUrl: cloneUrlFor(req, repo), myRole: roleOf(repo, me.username, adm) });
+      return done( 200, { ...v, cloneUrl: cloneUrlFor(req, repo), myRole: roleOf(repo, me.username, adm) });
     }
     if (what === "tree" && req.method === "GET") {
-      return json(res, 200, await repoTree(root, repo, url.searchParams.get("ref"), url.searchParams.get("path") || ""));
+      return done( 200, await repoTree(root, repo, url.searchParams.get("ref"), url.searchParams.get("path") || ""));
     }
     if (what === "commits" && req.method === "GET") {
-      return json(res, 200, await repoCommits(root, repo, url.searchParams.get("ref"), url.searchParams.get("limit")));
+      return done( 200, await repoCommits(root, repo, url.searchParams.get("ref"), url.searchParams.get("limit")));
     }
     if (what === "blob" && req.method === "GET") {
-      return json(res, 200, await repoBlob(root, repo, url.searchParams.get("ref"), url.searchParams.get("path") || ""));
+      return done( 200, await repoBlob(root, repo, url.searchParams.get("ref"), url.searchParams.get("path") || ""));
     }
 
     // ── 广场：把仓库绑成一个作品，之后 push 自动出新版本 ──
     if (what === "plaza" && segs.length === 1 && req.method === "GET") {
-      return json(res, 200, {
+      return done( 200, {
         plaza: repo.plaza ?? null,
         url: repo.plaza ? "/p/" + repo.plaza.projectId : null,
         canEdit: canWrite(repo, me.username, adm),
       });
     }
     if (what === "plaza" && segs.length === 1 && req.method === "POST") {
-      if (!canWrite(repo, me.username, adm)) return json(res, 403, { error: "只有项目成员能发布到广场" });
-      if (!plazaPublisher) return json(res, 503, { error: "广场现在没准备好，稍后再试" });
+      if (!canWrite(repo, me.username, adm)) return done( 403, { error: "只有项目成员能发布到广场" });
+      if (!plazaPublisher) return done( 503, { error: "广场现在没准备好，稍后再试" });
       let body = {}; try { body = JSON.parse((await readBody(req)) || "{}"); } catch {}
       const branch = String(body.branch || repo.plaza?.branch || repo.defaultBranch).trim();
       const head = await revParse(bareDir(root, repo.id), branch);
-      if (!head) return json(res, 400, { error: "分支「" + branch + "」还没有提交 —— 先 push 一次再发布" });
+      if (!head) return done( 400, { error: "分支「" + branch + "」还没有提交 —— 先 push 一次再发布" });
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plaza-"));
       try {
         const wrote = await exportRepoTree(root, repo, head, dir);
@@ -602,90 +624,90 @@ export async function handleGitApi(root, req, res, url, me, { json, readBody, is
         const r = j.repos.find((x) => x.id === repo.id);
         r.plaza = { projectId: card.id, branch, lastCommit: head, at: r.plaza?.at ?? Date.now(), lastAt: Date.now(), error: null };
         saveRepos(root, j);
-        return json(res, 200, { ok: true, wrote, project: card, plaza: r.plaza, url: "/p/" + card.id });
+        return done( 200, { ok: true, wrote, project: card, plaza: r.plaza, url: "/p/" + card.id });
       } catch (e) {
-        return json(res, 400, { error: String(e?.message ?? e) });
+        return done( 400, { error: String(e?.message ?? e) });
       } finally {
         fs.rmSync(dir, { recursive: true, force: true });
       }
     }
     if (what === "plaza" && segs[1] === "sync" && req.method === "POST") {
-      if (!canWrite(repo, me.username, adm)) return json(res, 403, { error: "只有项目成员能同步" });
+      if (!canWrite(repo, me.username, adm)) return done( 403, { error: "只有项目成员能同步" });
       try {
         const card = await syncPlaza(root, repo.id, { by: me.username, note: "手动同步" });
-        return json(res, 200, { ok: true, updated: Boolean(card), project: card ?? null });
+        return done( 200, { ok: true, updated: Boolean(card), project: card ?? null });
       } catch (e) {
-        return json(res, 400, { error: String(e?.message ?? e) });
+        return done( 400, { error: String(e?.message ?? e) });
       }
     }
     if (what === "plaza" && segs.length === 1 && req.method === "DELETE") {
-      if (!isMgr && !adm) return json(res, 403, { error: "只有组长能解除广场绑定" });
+      if (!isMgr && !adm) return done( 403, { error: "只有组长能解除广场绑定" });
       const j = loadRepos(root);
       const r = j.repos.find((x) => x.id === repo.id);
       if (r) { delete r.plaza; saveRepos(root, j); }
-      return json(res, 200, { ok: true });
+      return done( 200, { ok: true });
     }
 
     // ── 「功能图」：一份可编辑的结构化数据（graph.json）──
     // 读 / 人工保存 / AI 生成或提建议 / 应用建议。
     // 铁规矩：**AI 只提 patch，source:"human" 的节点它碰不到**（见 server/graph.mjs）。
     if (what === "graph" && segs.length === 1 && req.method === "GET") {
-      return json(res, 200, { ...(await graphView(root, repo)), canEdit: canWrite(repo, me.username, adm) });
+      return done( 200, { ...(await graphView(root, repo)), canEdit: canWrite(repo, me.username, adm) });
     }
     if (what === "graph" && segs.length === 1 && req.method === "POST") {
-      if (!canWrite(repo, me.username, adm)) return json(res, 403, { error: "只有项目成员能改功能图" });
+      if (!canWrite(repo, me.username, adm)) return done( 403, { error: "只有项目成员能改功能图" });
       let body = {}; try { body = JSON.parse((await readBody(req)) || "{}"); } catch {}
       saveManual(root, repo, body.nodes, me.username);
-      return json(res, 200, { ...(await graphView(root, repo)), canEdit: true });
+      return done( 200, { ...(await graphView(root, repo)), canEdit: true });
     }
     if (what === "graph" && segs.length === 2 && segs[1] === "ai" && req.method === "POST") {
-      if (!canWrite(repo, me.username, adm)) return json(res, 403, { error: "只有项目成员能发起 AI 识别" });
+      if (!canWrite(repo, me.username, adm)) return done( 403, { error: "只有项目成员能发起 AI 识别" });
       const cur = readGraph(root, repo.id);
       let suggestion = null;
       if (!cur.nodes.length) await aiGenerateGraph(root, repo);
       else suggestion = await aiSuggestPatch(root, repo, cur);
-      return json(res, 200, { ...(await graphView(root, repo)), suggestion, canEdit: true });
+      return done( 200, { ...(await graphView(root, repo)), suggestion, canEdit: true });
     }
     if (what === "graph" && segs.length === 2 && segs[1] === "apply" && req.method === "POST") {
-      if (!canWrite(repo, me.username, adm)) return json(res, 403, { error: "只有项目成员能改功能图" });
+      if (!canWrite(repo, me.username, adm)) return done( 403, { error: "只有项目成员能改功能图" });
       let body = {}; try { body = JSON.parse((await readBody(req)) || "{}"); } catch {}
       const merged = applyPatch(readGraph(root, repo.id), body.patch || {}, me.username);
       saveGraph(root, repo.id, merged, me.username);
-      return json(res, 200, { ...(await graphView(root, repo)), canEdit: true });
+      return done( 200, { ...(await graphView(root, repo)), canEdit: true });
     }
     // 手动同步提交里声明的功能（Feature: trailer）—— 正常 push 后会自动跑，这个给"补跑"用
     if (what === "graph" && segs.length === 2 && segs[1] === "ingest" && req.method === "POST") {
-      if (!canWrite(repo, me.username, adm)) return json(res, 403, { error: "只有项目成员能同步提交声明" });
+      if (!canWrite(repo, me.username, adm)) return done( 403, { error: "只有项目成员能同步提交声明" });
       const ingested = await ingestTrailers(root, repo);
-      return json(res, 200, { ...(await graphView(root, repo)), ingested, canEdit: true });
+      return done( 200, { ...(await graphView(root, repo)), ingested, canEdit: true });
     }
 
     // 组员（谁都能看成员名单；邀请/移除只有组长或平台管理员能做）
     if (what === "members" && segs.length === 1 && req.method === "GET") {
-      return json(res, 200, { ...listMembers(root, repo, me.username, adm), owner: repo.owner });
+      return done( 200, { ...listMembers(root, repo, me.username, adm), owner: repo.owner });
     }
     if (what === "members" && segs.length === 3 && segs[2] === "remove" && req.method === "POST") {
-      if (!isMgr) return json(res, 403, { error: "只有组长能移出组员" });
+      if (!isMgr) return done( 403, { error: "只有组长能移出组员" });
       removeMember(root, repo, segs[1]);
-      return json(res, 200, { ...listMembers(root, findRepo(root, repo.id) ?? repo, me.username, adm), owner: repo.owner });
+      return done( 200, { ...listMembers(root, findRepo(root, repo.id) ?? repo, me.username, adm), owner: repo.owner });
     }
     if (what === "invites" && segs.length === 1 && req.method === "POST") {
-      if (!isMgr) return json(res, 403, { error: "只有组长能邀请组员" });
+      if (!isMgr) return done( 403, { error: "只有组长能邀请组员" });
       let body = {}; try { body = JSON.parse((await readBody(req)) || "{}"); } catch {}
       inviteMember(root, repo, me.username, body.user, { userExists });
-      return json(res, 200, { ...listMembers(root, findRepo(root, repo.id) ?? repo, me.username, adm), owner: repo.owner });
+      return done( 200, { ...listMembers(root, findRepo(root, repo.id) ?? repo, me.username, adm), owner: repo.owner });
     }
 
     if (what === "archive" && req.method === "POST") {
-      if (!isMgr) return json(res, 403, { error: "只有组长能归档项目" });
+      if (!isMgr) return done( 403, { error: "只有组长能归档项目" });
       const j = loadRepos(root);
       const r = j.repos.find((x) => x.id === repo.id);
       r.archived = true;
       saveRepos(root, j);
-      return json(res, 200, { ok: true });
+      return done( 200, { ok: true });
     }
   } catch (e) {
-    return json(res, 400, { error: String(e.message ?? e) });
+    return done( 400, { error: String(e.message ?? e) });
   }
-  return json(res, 404, { error: "没有这个接口" });
+  return done( 404, { error: "没有这个接口" });
 }

@@ -72,6 +72,9 @@ export function summarize(rows, { topChannels = 8, topUsers = 30 } = {}) {
   const byDay = new Map();
   const byChannel = new Map();
   const byUser = new Map();
+  /* 「每人 × 每个模型」：管理员要看出谁在烧哪个模型的钱（2026-11-08 加）。
+     隐私口径和 byUser 一致 —— 这个字段只在服务端判断 isAdmin 之后才下发。 */
+  const byPair = new Map();
   for (const r of rows) {
     add(total, r);
     const d = rowDay(r);
@@ -83,6 +86,9 @@ export function summarize(rows, { topChannels = 8, topUsers = 30 } = {}) {
     const u = r.user || '(未知)';
     if (!byUser.has(u)) byUser.set(u, EMPTY());
     add(byUser.get(u), r);
+    const pk = u + '\u0000' + c;
+    if (!byPair.has(pk)) byPair.set(pk, { user: u, channel: c, ...EMPTY() });
+    add(byPair.get(pk), r);
   }
 
   // 「钱花在哪」—— 这就是「该省哪一块」的答案
@@ -108,7 +114,10 @@ export function summarize(rows, { topChannels = 8, topUsers = 30 } = {}) {
     .sort((a, b) => b.cost - a.cost || b.requests - a.requests).slice(0, topChannels);
   const users = [...byUser.entries()].map(([user, t]) => ({ user, ...fin(t) }))
     .sort((a, b) => b.requests - a.requests).slice(0, topUsers);
-  return { total: fin(total), byDay: days, byChannel: channels, byUser: users };
+  const matrix = [...byPair.values()].map((t) => ({ user: t.user, channel: t.channel, ...fin(t) }))
+    .sort((a, b) => b.cost - a.cost || b.requests - a.requests)
+    .slice(0, 500);
+  return { total: fin(total), byDay: days, byChannel: channels, byUser: users, matrix };
 }
 
 /** 读某账号的台账：不给 days 就读该账号全部天。 */

@@ -873,110 +873,15 @@ window.__ModuleLoader__.load({
 					"这条会话不会丢，左边列表里随时能翻回来。"));
 		}
 
-		/* ── 免费模式用哪一家：学生自己选（2026-10-23 他定的）─────────────────
-		   他的原话：「免费模式我觉得应该要学生自己选免费模型，然后失败时有提醒降级」。
-		   为什么不做成 dsh 模型下拉里多几项：那样会出现"界面写着 Agnes、其实魔搭答的" ——
-		   dsh 的模型名是它对上游的承诺，而"这次由哪家免费通道答"是我们的路由细节。
-		   所以做成输入框上方一条细选择器：选了谁、上一轮谁答的、有没有降级，一眼看到。
-		   数据来自 /api/pool/free（只回自己的；选择存在平台侧，下一次请求就生效、不用重开工作台）。 */
-		function FreeModelPick() {
-			var st = React.useState(null);
-			var busy = React.useState(false);
-			React.useEffect(function () {
-				var alive = true;
-				function load() {
-					api("/api/pool/free").then(function (d) {
-						if (alive && d && d.channels) st[1](d);
-					}).catch(function () { /* 拿不到就不显示，绝不因为这条挡住工作台 */ });
-				}
-				load();
-				var t = window.setInterval(load, 8000);
-				return function () { alive = false; window.clearInterval(t); };
-			}, []);
-			var d = st[0];
-			if (!d || d.managed === false || !d.channels || !d.channels.length) return null;
-			function choose(e) {
-				var id = e.target.value;
-				busy[1](true);
-				api("/api/pool/free", {
-					method: "POST", headers: { "content-type": "application/json" },
-					body: JSON.stringify({ id: id }),
-				}).then(function (n) { if (n && n.channels) st[1](n); })
-					.catch(function () {})
-					.then(function () { busy[1](false); });
-			}
-			/* 上一轮的状态只显示 30 分钟内的：昨天的"降级"今天还挂在输入框上面，就成了误导 */
-			var last = d.last, note = null, tone = C.cap;
-			if (last && last.free !== false && typeof last.at === "number" && Date.now() - last.at < 30 * 60 * 1000) {
-				if (last.status !== 200) { note = "上一轮：免费通道都没连上"; tone = C.gold; }
-				else if (last.degraded) {
-					var who = last.chosenLabel || last.chosen;
-					var to = last.channelLabel || last.channel;
-					// 降级原因要写对：看不了图 ≠ 那家挂了（否则学生会去怪一个其实没问题的通道）
-					note = last.degradedReason === "vision"
-						? "上一轮「" + who + "」看不了图片，已自动改用「" + to + "」"
-						: last.degradedReason === "unavailable"
-							? "上一轮「" + who + "」现在不可用，已自动改用「" + to + "」"
-							: "上一轮「" + who + "」不可用，已自动改用「" + to + "」";
-					tone = C.gold;
-				} else if (last.channelLabel) { note = "上一轮：" + last.channelLabel; }
-			}
-			/* 有人选了你选的那家、它现在不能用 → 网关会挂着等，这里给两个按钮（2026-10-25）：
-			   点"改用 X"=把自己的偏好改成 X（网关那边下一次轮询就看到，接着把这一轮答完，不用重发消息）。
-			   点"继续等"只是关掉提示，网关那边继续等到超时或它自己缓过来。 */
-			// 两种来源都要认（2026-10-25）：
-			//   d.pending     = 有个请求正**挂着等**你点头（选了的那家满了，还没开始答）
-			//   d.last.needConsent = 那个请求**已经失败**了（选的那家这次挂了/不存在），等你选完再重发
-			var pend = d.pending || (d.last && d.last.needConsent && Date.now() - d.last.at < 30 * 60 * 1000 ? d.last.needConsent : null);
-			var pendBar = null;
-			if (pend && pend.chosen) {
-				var left = pend.until ? Math.max(0, Math.round((pend.until - Date.now()) / 1000)) : 0;
-				pendBar = React.createElement("div", {
-					style: { display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap",
-						maxWidth: "700px", margin: "0 auto 8px", padding: "7px 10px", fontSize: "12px",
-						color: C.ink, background: C.goldSoft || C.card, border: "1px solid " + (C.gold || C.line3),
-						borderRadius: "8px", lineHeight: "1.6" },
-				},
-					React.createElement("span", { style: { flex: "1 1 260px" } },
-						"「" + (pend.chosenLabel || pend.chosen) + "」" +
-						(pend.why === "rpm" ? "这一分钟用满了" : pend.why === "vision" ? "看不了图片"
-							: pend.why === "gone" ? "已经不存在了" : "这次没能回答") +
-						(left > 0 ? "，还在等它（约 " + left + " 秒）" : "") +
-						(left > 0 ? "。要换一家吗？" : "。换一家后请再发一次消息。")),
-					(pend.offer || []).slice(0, 1).map(function (o) {
-						return React.createElement("button", {
-							key: o.id, disabled: busy[1],
-							onClick: function () { choose({ target: { value: o.id } }); },
-							style: { background: C.accent, color: "#fff", border: "none", borderRadius: "7px",
-								padding: "4px 10px", fontSize: "12px", cursor: "pointer", fontFamily: "inherit" },
-						}, "改用 " + o.label);
-					}),
-					React.createElement("button", {
-						disabled: busy[1], onClick: function () { choose({ target: { value: "auto" } }); },
-						style: { background: "transparent", color: C.ink3, border: "1px solid " + C.line3,
-							borderRadius: "7px", padding: "4px 10px", fontSize: "12px", cursor: "pointer", fontFamily: "inherit" },
-					}, "以后都自动选"));
-			}
-			if (pendBar) return pendBar;
-			var opts = [{ id: "auto", label: "自动（推荐）" }].concat(d.channels);
-			return React.createElement("div", {
-				style: { display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap",
-					maxWidth: "700px", margin: "0 auto 8px", fontSize: "12px", color: C.ink3, lineHeight: "1.6" },
-			},
-				React.createElement("span", { style: { flex: "0 0 auto" } }, "免费模式用"),
-				React.createElement("select", {
-					value: d.prefer || "auto", onChange: choose, disabled: busy[0],
-					title: "只在「免费模式」下生效。选了之后这家坏了会自动换下一家，并在这里告诉你",
-					style: { background: C.card, color: C.ink, border: "1px solid " + C.line3,
-						borderRadius: "7px", padding: "3px 7px", fontSize: "12px", fontFamily: "inherit",
-						maxWidth: "min(60vw, 260px)" },
-				}, opts.map(function (c) {
-					return React.createElement("option", { key: c.id, value: c.id, disabled: c.ready === false, title: c.note || undefined },
-						c.label + (c.ready === false ? "（不可用）" : ""));
-				})),
-				note ? React.createElement("span", { style: { color: tone, flex: "1 1 240px", minWidth: "0" } }, note) : null);
-		}
-
+		/* ── 「免费模式用哪一家」选择器：**2026-11-01 已删除** ─────────────────
+		   他原话：「日常开发只提供免费组，内部转发逻辑我们自己做，不让学生选了」。
+		   所以工作台里不再出现"选哪家免费模型"的下拉；免费路线由网关按
+		   `free` 链自动排队（Agnes 三把钥匙 → 魔搭），学生只在模型框里看到
+		   「免费模式 · Agnes 3.0 Flash（魔搭兜底）」这一个选项。
+		   ⚠️ 项目 API 的自选**没删**：学生自己写程序时仍然可以 model 写
+		   `api-light` 或 `ch:groq` / `ch:zhipu`（见 /v1/models 与文档）。
+		   想找回"学生自选免费模型"：代码在 git 历史里（2026-10-23 那一版），
+		   但要想清楚——它和"内部转发不让学生管"是冲突的。 */
 
 		/* ── 把工作台固定成暗色 ──
 		   dsh 的主题偏好在"非本机访问"时不会被沿用：ThemeRuntime 一律从 system 起，
@@ -1021,16 +926,6 @@ window.__ModuleLoader__.load({
 
 			// 0.7) 「AI 正在干活」提示条 —— **2026-10-02 已删除**（见上面 BusyBar 那段注释：
 			//      它靠猜 DOM 判断状态，说不准；说不准的提示比没有提示更糟）。
-
-			// 0.74) 「免费模式用哪一家」选择器（2026-10-23）—— 排在额度提示**上面**：
-			//       它是日常选择，额度用完是偶发事件；两条都出现时先看到"我在用谁"。
-			ctx.effect(function () {
-				return ctx.slots.inject("conversation.composer.dock", function () {
-					return ctx.slots.register({
-						name: "conversation.composer.dock", id: "platform-free-pick", order: 3,
-					}, FreeModelPick);
-				});
-			}, "platform-ui: 免费模型选择");
 
 			// 0.75) 「今日额度已用完，已切换到免费模型」—— 排在会话太长提示**上面**（这条更要紧）
 			ctx.effect(function () {

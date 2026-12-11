@@ -6,7 +6,8 @@
  * 具体动机与设计见 doc/模型通道与额度.md。
  *
  * 形态：
- *   容器里的 dsh ── baseURL 指过来 ──> 本网关 ──┬─> 免费通道（智谱 GLM-4-Flash …）
+ *   容器里的 dsh ── baseURL 指过来 ──> 本网关 ──┬─> 开发池（Agnes 3.0 Flash / 魔搭 DeepSeek）
+ *                                              ├─> API 池（Groq / 智谱 / OpenRouter，给小程序做问答）
  *                                              ├─> 付费通道（deepseek-flash）
  *                                              └─> （学生自带钥匙不走这里）
  *   鉴权：用实例那把平台钥匙（platform.token，同一个身份体系）
@@ -15,7 +16,7 @@
  * 设计取舍：
  *   · **零依赖**：只用 node 内置 http/fetch/fs —— 平台一贯风格，服务器上不会因装包失败起不来。
  *   · **只加载有钥匙的通道**：配了 5 家、只给了 1 把钥匙 → 就只启用 1 家（其余在 /v1/pool 里说明原因）。
- *   · **不编模型名**：默认配置里只放**已核实**的通道（智谱 GLM-4-Flash 官方免费；
+ *   · **不编模型名**：默认配置里只放**已核实**的通道（Agnes / 魔搭 / Groq 等都实测过；
  *     deepseek 付费兜底用现成钥匙）。其余通道留好位置但默认关着，等拿到钥匙再按各家控制台的模型名填。
  *   · **上游原样透传**：请求体只改 model 字段；流式(SSE)原样转发，只在旁边偷看 usage。
  */
@@ -25,6 +26,8 @@ import http from "node:http";
 import { createHash } from "node:crypto";
 // 按账号的额度覆盖（管理员在管理页设的）—— 见 quota-admin.mjs 顶部说明
 import { effectiveCap, quotaOf } from "./quota-admin.mjs";
+// 实验 key 的白名单（管理员在管理页勾"谁能用实验通道"）—— 见 experiment-whitelist.mjs 顶部说明
+import { applyWhitelist } from "./experiment-whitelist.mjs";
 
 /** 默认池配置（可以用 data/platform/llm-pool.json 覆盖，改完不用发版） */
 export const DEFAULT_POOL = {
@@ -75,7 +78,18 @@ export const DEFAULT_POOL = {
     //      所以排序上它是"省钱的选择"，但价格真要变了你得再决定；
     //   ② 官方 model card 明说：**开源的那份 33B 是 Preview，和 API 版不是同一个检查点**，
     //      网上流传的跑分是 Preview 的、**不能代表你调的这个**。所以这里只按实测行为标注，不抄跑分。
-    { id: "agnes", kind: "free", label: "Agnes 3.0 Flash（免费 · 能看图 · 长上下文）", enabled: true,
+    // ── 平台管理员自己的 CommandCode（2026-11-07 加，自带钥匙）──────────────
+    // 为什么要它：香港机房到 Google/Gemini 是地区封的（直连和经 OpenRouter 都 403/400），
+    //   而能扛长上下文的免费通道经常被上游限流 —— 这条是"自己有额度"的兜底。
+    // ⚠️ allowUsers 只放 again：花的是他自己的 coding plan，不给学生共用。
+    { id: "commandcode", kind: "free", label: "CommandCode（again 自己的 coding plan · 仅 again）",
+      enabled: true, baseURL: "https://api.commandcode.ai/provider/v1",
+      // 2026-11-08 他点名要 fast 版（上游 /provider/v1/models 里叫
+      // "DeepSeek V4.1 Flash Fast (latest)"，只走 /chat/completions，正合网关的发法）。
+      apiKeyEnv: "COMMANDCODE_API_KEY", model: "deepseek/deepseek-v4.1-flash-fast",
+      timeoutMs: 90000, allowUsers: ["again"] },
+    { id: "agnes", kind: "free", group: "agnes", groupLabel: "Agnes 3.0 Flash",
+      label: "Agnes 3.0 Flash（免费 · 能看图 · 长上下文）", enabled: true,
       baseURL: "https://api.agnes-ai.cn/v1", apiKeyEnv: "AGNES_API_KEY",
       // 这把钥匙**只在 data/platform/llm-keys.json 里**（他 2026-10-25 定：三把都进钥匙文件）。
       // 不加这个开关的话，/etc/ai-platform.env 里同名的 AGNES_API_KEY 会**静默盖掉**文件里的值 ——
@@ -129,7 +143,8 @@ export const DEFAULT_POOL = {
     // 但分开以后**每条能单独禁用/换掉**（某一把被撤销时只动这一条，不碰另外两条）。
     // ⚠️ 合计约 30 次/分钟，但**每一把还是 10**；且这属于"多账号叠加"，
     //   官方条款 5.4 禁止"规避速率限制"，见 doc/模型通道与额度.md §25.2 —— 别再往上加账号。
-    { id: "agnes-2", kind: "free", label: "Agnes 3.0 Flash · 2 号（免费 · 限速满时切到它）", enabled: true,
+    { id: "agnes-2", kind: "free", group: "agnes", groupLabel: "Agnes 3.0 Flash",
+      label: "Agnes 3.0 Flash · 2 号（免费 · 限速满时切到它）", enabled: true,
       baseURL: "https://api.agnes-ai.cn/v1", apiKeyEnv: "AGNES_API_KEY_2", keyId: "agnes-2",
       keysFromFile: true,                 // 同上：钥匙只在钥匙文件里
       model: "agnes-3.0-flash",
@@ -138,21 +153,26 @@ export const DEFAULT_POOL = {
       thinkingOffVia: "chat_template_kwargs",
       rpm: 10,                            // 同 agnes：每把钥匙 10 RPM（官方免费档实际值）
       applyUrl: "https://agnes-ai.cn/" },
-    { id: "agnes-3", kind: "free", label: "Agnes 3.0 Flash · 3 号（免费 · 限速满时切到它）", enabled: true,
+    { id: "agnes-3", kind: "free", group: "agnes", groupLabel: "Agnes 3.0 Flash",
+      label: "Agnes 3.0 Flash · 3 号（免费 · 限速满时切到它）", enabled: true,
       baseURL: "https://api.agnes-ai.cn/v1", apiKeyEnv: "AGNES_API_KEY_3", keyId: "agnes-3",
       keysFromFile: true,
       model: "agnes-3.0-flash",
       vision: true,
       maxOutputTokens: 65536,
       thinkingOffVia: "chat_template_kwargs",
-      rpm: 10,
+      // 2026-10-31 他确认：这把是**充值账号**，不是免费档 → 试 20 RPM（企业认证档），观察 429。
+      // 判据：跑一天，看 journalctl 里 "agnes-3 这把钥匙冷却" 与台账 429 的次数；
+      // 明显变多就回 10（改这一行 + 发版）。其余两把仍是免费档 10，别一起改。
+      rpm: 20,
       applyUrl: "https://agnes-ai.cn/" },
     // ── 2026-09-27 他拍板：**免费第一顺位给魔搭**（质量优先）──
     // 理由（tools/free-probe.mjs 实测）：同样的推理题，魔搭 3/3 对、智谱 3/3 错（0.3s 但答错）。
     // 对学习平台来说，"快 2 秒但答案是错的"比"慢 2 秒但答对"糟得多。
-    // 代价两条，都能自动兜住：① 短问答每题慢 ~2s；② 它每天约 2000 次免费额度，用完 429 → 自动回落智谱。
+    // 代价两条：① 短问答每题慢 ~2s；② 它每天约 2000 次免费额度，用完 429 → 自动换 Agnes 的下一把钥匙。
+    // ⚠️ 2026-11-01 起智谱已移出开发池（进 API 池），不要再写"回落到智谱"。
     // 上限他定的仍是 **6 万**（"6w 够了"）——不往上抬，避免上游因上下文过长白等一轮再回落付费。
-    { id: "modelscope", kind: "free", label: "魔搭 ModelScope（每日免费额度）", enabled: true,
+    { id: "modelscope", kind: "free", label: "魔搭 DeepSeek-V4.1-Flash（每日免费额度）", enabled: true,
       baseURL: "https://api-inference.modelscope.cn/v1", apiKeyEnv: "MODELSCOPE_API_KEY",
       // 60 秒（不是全局 180 秒）：它台账里中位 **18.9 秒**、最大 97.9 秒 —— 大请求是真慢，
       // 但 180 秒只会让学生干等。60 秒还不出来基本就是这家今天不行了，早点换下一家。
@@ -175,7 +195,8 @@ export const DEFAULT_POOL = {
       // 接口本身不返回额度响应头（真发请求验过），所以数字只能查文档。见 doc/模型通道与额度.md §10。
       dailyQuota: 2000,
       applyUrl: "https://modelscope.cn/my/myaccesstoken" },
-    // 智谱：**快的兜底**（原先的免费第一顺位，09-27 让位给魔搭）。
+    // 智谱：**现在在 API 池**（2026-11-01 他拍板「免费模型大砍，日常开发只用 Agnes+魔搭」后移过来的）。
+    // 它仍然值得留着：会调工具、快，适合学生自己项目里的日常问答；只是不再参与开发池的路由。
     // ── 2026-10-18 他换型：「免费池怎么一直路由到 glm4.flash，根本没有工具调用能力，加一个 4.7flash」──
     // 旧型 `glm-4-flash-250414` 的问题：2026-09-26 那次实测它"支持工具调用"，但**只测了强制
     //   tool_choice=required 的那一种**，而且旧型本来就不擅长多步推理（3 次全错）；
@@ -183,11 +204,10 @@ export const DEFAULT_POOL = {
     // 换 `glm-4.7-flash`（官方文档 2026-10-18 现场查的：<https://docs.bigmodel.cn/cn/guide/models/free/glm-4.7-flash>）：
     //   30B 级、**200K 上下文 / 128K 输出**、Function Calling，官方原话是"面向 Agentic Coding
     //   强化了编码、长程任务规划与工具协同…**工具调用时指令遵循更强**"—— 正好补上"便宜但不会调工具"这个洞。
-    // ⚠️ 2026-09-26 它在同一把 key 上曾回 429「访问量过大」—— 所以**接在 agnes / modelscope 之后**，
-    //   不能置顶（它会连着失败、拖慢整条链）。哪天智谱那边放开限额，再考虑往前提。
-    // ⚠️ 学生说"老是落到 glm 4 flash"还有第二个原因：免费链里**能调工具的只有 agnes 和 modelscope**，
-    //   那两家一分钟/一天撞限后，剩下的就是它 —— 换型后哪怕落到这里，至少还会调工具。
-    { id: "zhipu", kind: "free", label: "智谱 GLM-4.7-Flash（官方免费 · 会调工具）",
+    // ⚠️ 它曾在同一把 key 上回 429「访问量过大」—— 所以 API 池里也排在 Groq 之后。
+    // ⚠️ 学生说"老是落到 glm 4 flash"的历史原因：旧免费链里能调工具的只有 agnes / 魔搭，
+    //   那两家撞限后剩下的就是它。2026-11-01 起它不再在开发链里，这个问题从路由上消失。
+    { id: "zhipu", kind: "api", label: "智谱 GLM-4.7-Flash（API 池 · 会调工具）",
       baseURL: "https://open.bigmodel.cn/api/paas/v4", apiKeyEnv: "ZHIPU_API_KEY", model: "glm-4.7-flash",
       // 保留"免费只管日常小问答"这个定位（2026-09-26 定；剔通道那段已不按它剔，只用于降级排序）
       maxPromptTokens: 12000,
@@ -215,14 +235,14 @@ export const DEFAULT_POOL = {
     // 2026-10-25 实测吐字速度（同一段 600 字，经中转）：gpt-oss-20b **932 tok/s**、
     //   qwen3.8-27b 544、gpt-oss-120b 410。所以**快的这条用 gpt-oss-20b**（它只收文本、看不了图，
     //   所以 vision 不能标 —— 标了就是骗人，带图的请求会被退回来）。
-    { id: "groq", kind: "free", label: "Groq gpt-oss-20b（经中转 · 最快 ~930 tok/s）", enabled: true,
+    { id: "groq", kind: "api", label: "Groq gpt-oss-20b（API 池 · 最快 ~930 tok/s）", enabled: true,
       baseURL: "https://api.groq.com/openai/v1", apiKeyEnv: "GROQ_API_KEY",
       model: "openai/gpt-oss-20b",
       maxPromptTokens: 6000,
       applyUrl: "https://console.groq.com/keys" },
     // 同一条上游、同一把钥匙，**只为看图**：gpt-oss-20b 回 "content must be a string"，
     //   而 qwen3.8-27b 实测能读图（画 7 答 7、画 4 答 4）。拆成两条，带图时才轮到它。
-    { id: "groq-v", kind: "free", label: "Groq qwen3.8-27b（经中转 · 能看图）", enabled: true,
+    { id: "groq-v", kind: "api", label: "Groq qwen3.8-27b（API 池 · 能看图）", enabled: true,
       baseURL: "https://api.groq.com/openai/v1", apiKeyEnv: "GROQ_API_KEY", keyId: "groq",
       model: "qwen/qwen3.8-27b",
       vision: true,
@@ -238,7 +258,7 @@ export const DEFAULT_POOL = {
     //     学生看到的就是"AI 回了我一片空白"（网关按 200 判成功，不会自动换下一家）；
     //   · 同一个推理题直连 3 次都是空的，而智谱 0.3s、魔搭 2.3s 都能出正文。
     // 留着它是因为"免费 + 会调工具"这一点仍然稀缺；但只在前面两条都不可用时才轮到它。
-    { id: "openrouter", kind: "free", label: "OpenRouter（:free 模型，垫底）", enabled: true,
+    { id: "openrouter", kind: "api", label: "OpenRouter dots-3-note-preview:free（API 池 · 垫底）", enabled: true,
       baseURL: "https://openrouter.ai/api/v1", apiKeyEnv: "OPENROUTER_API_KEY",
       maxPromptTokens: 12000,
       // 2026-09-26 的选型：17 个 :free 里多数要么 403/429、要么根本不会调工具
@@ -265,11 +285,11 @@ export const DEFAULT_POOL = {
     //   403「Authorization failed」。注意 `/models` **不带钥匙也回 200**，所以"能列出模型"
     //   根本不能证明钥匙有效（这次差点又只看列表就下结论）。等换新钥匙再填 model。
     //   现在 model 空 → liveChannels 不会选它，等于自动关着，不用额外改 enabled。
-    { id: "nvidia", kind: "free", label: "NVIDIA NIM（免费额度 · 钥匙待换）", enabled: true,
+    { id: "nvidia", kind: "api", label: "NVIDIA NIM（API 池 · 钥匙待换）", enabled: true,
       baseURL: "https://integrate.api.nvidia.com/v1", apiKeyEnv: "NVIDIA_API_KEY", model: "",
       applyUrl: "https://build.nvidia.com/" },
     // ✅ 实测可达（401 = 只差 key），国内线路；免费额度要实名。
-    { id: "siliconflow", kind: "free", label: "硅基流动 SiliconFlow", enabled: true,
+    { id: "siliconflow", kind: "api", label: "硅基流动 SiliconFlow（API 池）", enabled: true,
       baseURL: "https://api.siliconflow.cn/v1", apiKeyEnv: "SILICONFLOW_API_KEY", model: "",
       applyUrl: "https://cloud.siliconflow.cn/account/ak" },
     // 2026-10-02 他拍板：「稳定通道只要一个模型就可以了，就是 DeepSeek V4.1」
@@ -290,6 +310,51 @@ export const DEFAULT_POOL = {
       // 标上这个，网关会把 required 降级成 auto —— 否则万一客户端发 required，这条泳道就白挂了。
       noToolChoiceRequired: true,
       applyUrl: "https://platform.deepseek.com/api_keys" },
+    // ── 实验通道：GPT-6 Luna（2026-11-01 加，**只给白名单**；名单在管理页勾，出厂是 again / tanglai）──
+    // 他花钱买了一把 OpenAI 的 key（和另一个同学各出 40），要接进来给两个人试。
+    //
+    // 为什么不是直连：`api.openai.com` 在**本机**和**香港服务器**上都是
+    //   403 `unsupported_country_region_territory`（2026-11-01 两边都实测过）。
+    //   只有 Val Town 那台（出口在美国）能过 —— 就是下面这个中转。
+    // ⚠️ 这意味着它是**绕地区限制**的用法，条款上站不住：OpenAI 随时可以封 key / 封这个出口。
+    //   所以刻意做成：kind "luna"（自己一档，不进 free/paid 两条链）+ allowUsers 白名单（别人选不到）。
+    //
+    // 实测（2026-11-01，服务器上原样请求，不是看文档猜的）：
+    //   · `/openai/v1/models` 200，列表里有 gpt-6-luna；
+    //   · 普通对话 1.17s 回 "pong"；带工具 2.17s 正确回 get_weather({"city":"Beijing"})；流式正常；
+    //   · `max_tokens` → 400（只认 max_completion_tokens）；带工具时必须 `reasoning_effort:"none"`。
+    // ⚠️ kind 用**自己的一档 "luna"**、不用 "test"（2026-11-01 实测踩到）：线上还挂着一台
+    //    `test-nemotron`（kind:"test"），它排在前面且对所有人可见 —— 走 "test" 档时
+    //    学生的 `pool-luna` 会先被 nemotron 接走，看着像"Luna 变成了 Nemotron"。
+    //    一档只挂一条通道，链里就只会是它。
+    { id: "gpt-luna", kind: "luna", label: "GPT-6 Luna（实验 · 经中转 · 仅指定账号）", enabled: true,
+      baseURL: "https://groq-gemini-relay.val.run/openai/v1", apiKeyEnv: "OPENAI_API_KEY",
+      model: "gpt-6-luna",
+      // 只认这个名字（见上面实测 ③）；buildUpstreamBody 里按这个字段改名
+      maxTokensField: "max_completion_tokens",
+      // 带 function tools 必须关推理，否则 400（官方要求走 /v1/responses）
+      toolsNeedReasoningNone: true,
+      // `temperature: 0` 它不收（实测 400「does not support 0 with this model」）——
+      // 「测试线路」那个探针固定发 temperature:0，不删掉的话按钮永远报 400。
+      stripParams: ["temperature"],
+      // 中转的门禁头：值是**环境变量名**，真实值只放 /etc/ai-platform.env，不进仓库、不进日志
+      extraHeadersEnv: { "X-Relay-Key": "RELAY_GATE_KEY" },
+      // 实验通道标记：名单不再写死，改成**管理页可改**的白名单（2026-11-01 他要求）——
+      //   名单文件 data/platform/experiment-whitelist.json，见 experiment-whitelist.mjs。
+      //   下面这个 allowUsers 只是**出厂默认**（文件还没落地时用它），管理员一保存就以文件为准。
+      experiment: true,
+      allowUsers: ["again", "tanglai"],
+      // 工作台下拉里那一项的 id / 名字（applyPoolModel 的 extraModels 用，见 app.mjs）
+      dshModel: "pool-luna",
+      dshName: "实验：GPT-6 Luna（经中转 · 自费）",
+      // ⚠️ 2026-11-01 实测踩到的：网关默认会给上游发 `thinking:{type:"disabled"}`（池子默认 off），
+      //   而 OpenAI 直接回 400「Unknown parameter: 'thinking'」。所以这条通道必须声明
+      //   `thinking:"default"`（= 别碰思考参数），否则每次请求都 400 → 白算一次换家。
+      thinking: "default",
+      // 看图没实测过 → 不声明（宁可少声明，见上面「看图怎么标」）
+      vision: false,
+      // 实测 100000 能收；再大没试，先按 10 万夹（客户端发 384000 也不会把上游惹毛）
+      maxOutputTokens: 100000 },
     // ── 「测试」通道 2026-10-18 全部撤掉（他拍板：「全部撤掉吧，留个 openrouter 名字就行」）──
     // 撤的是 space-bunny（stealth/space-bunny-alpha，2026-09-23 上架、2026-09-28 我们加进测试路由）：
     //   OpenRouter 的 /api/v1/models 里已经**没有它**，`.../models/stealth/space-bunny-alpha/endpoints`
@@ -303,7 +368,27 @@ export const DEFAULT_POOL = {
   // 模型名 → 用哪些 kind 的通道（顺序即优先级）。dsh 那边把 model 填成 pool / pool-free / pool-paid
   // pool-test / test = 只走「测试」通道（2026-10-18 起没有测试通道了，见上面那段，点了回 503）
   // pool-paid-think = 与 pool-paid 同链路（只走付费），差别只在**开思考**（见下面 routeThinking）
-  routes: { pool: ["free", "paid"], auto: ["free", "paid"], "pool-free": ["free"], "pool-paid": ["paid"], "pool-paid-think": ["paid"], "pool-test": ["test"], test: ["test"] },
+  // pool-luna = 实验通道（kind:"luna"，线上那条 gpt-luna），只有白名单账号调得到
+  //   （名单来自 data/platform/experiment-whitelist.json，loadPool 末尾 applyWhitelist 合并进来）。
+  //   为什么单开一条路线、而不是让 dsh 填 `ch:gpt-luna`：模型 id 里带冒号要赌 dsh 不拆，
+  //   而路线名是普通标识符 —— 少一个不确定（2026-11-01）。
+  //   为什么要单独一档 kind：线上的 `test-nemotron` 也是 kind:"test"、排在前面、对所有人可见，
+  //   共用 "test" 档时 pool-luna 会先被 nemotron 接走（实测踩到）。
+  //
+  // ── 「开发池」与「API 池」分开（2026-11-01 他拍板）──────────────────────────
+  // 他的原话：「免费模型大砍，日常开发只能用 agnes+modelscope」「抽出一部分给大家做 api
+  //   放自己项目里面，比如日常问答，groq 承受不住开发但这种问题可以」。
+  // 所以：
+  //   · kind:"free" = **开发池**，只剩 Agnes（三把钥匙一组）+ 魔搭。答得准、会调工具、能看图，
+  //     适合在工作台里写代码/多步任务。
+  //   · kind:"api"  = **API 池**，Groq / 智谱 / OpenRouter 这些。快、便宜，适合"问一句答一句"
+  //     的小脚本，不扛多步 agent、上下文也小 —— 不要拿它跑开发。
+  //   · 两条路线互不兜底：pool 永远不会落到 api（否则"砍掉"就是假的）；
+  //     api 也不会偷偷用 paid（学生做的小项目不该悄悄花额度）。
+  // 想临时用某一条：仍然可以 ch:<id> 点名（见 /v1/pool 的 namedChannels）。
+  routes: { pool: ["free", "paid"], auto: ["free", "paid"], "pool-free": ["free"], "pool-paid": ["paid"], "pool-paid-think": ["paid"], "pool-test": ["test"], test: ["test"], "pool-luna": ["luna"],
+    // API 池：日常问答 / 小脚本。两个名字都认（api 短，api-light 说得更清楚）。
+    api: ["api"], "api-light": ["api"] },
   // ── 额度用完时，「稳定」那两条路**不许被免费通道兜底**（2026-10-02 他定的）──
   // 他的原话：「稳定通道只要一个模型就可以了，就是 DeepSeek V4.1」。
   //
@@ -311,13 +396,13 @@ export const DEFAULT_POOL = {
   // 宁可慢也不掐断活。这条对默认路（pool）仍然成立 —— 它本来就在免费上跑。
   // 但「稳定模式」是学生**明确选了"我要稳、我要快"**才走的：那时候把他悄悄甩到免费小模型上，
   // 等于骗他 —— 他还以为在用 DeepSeek V4.1。所以这两条路改成**明说**（503 + 人话），
-  // 让他自己决定是等额度、还是切回「混合模式」。要找回旧的"温柔降级"就删掉下面这两行。
+  // 让他自己决定是等额度、还是切回「免费模式」。要找回旧的"温柔降级"就删掉下面这两行。
   "routeFallbackTo": { "pool-paid": [], "pool-paid-think": [] },
   // ── 「免费路线不许落到付费」（2026-10-04 他要求）────────────────────────
   // 他的原话：「把免费池不允许路由到付费模型这个加上」。
   //
   // 为什么必须由网关强制、而不是靠配置自觉：
-  //   2026-10-04 实测（again 的会话）—— 他明明在用「混合模式」，却走了付费 deepseek 并烧掉
+  //   2026-10-04 实测（again 的会话）—— 他明明在用「免费模式」，却走了付费 deepseek 并烧掉
   //   218,686 token。查下来是**静默降级**：那次历史累积到 21 万 token + 32 张图，
   //   免费第一条 modelscope 的 maxPromptTokens 是 6 万 → 被"扛不住"规则剔掉，
   //   而 chain 里只剩付费那条，于是**一声不响地**把请求交给了 deepseek。
@@ -351,6 +436,10 @@ export const DEFAULT_POOL = {
   prices: {
     "deepseek-flash": { hit: 0.003, miss: 0.15, out: 0.6 },
     "deepseek-v4-pro": { hit: 0.022, miss: 0.66, out: 1.98 },
+    // GPT-6 Luna（2026-11-01 加的实验通道）：价目抄 OpenRouter 的公开报价
+    // （prompt $1/M、cache read $0.01/M、completion $0.5/M）。⚠️ 这是转售价，不是 OpenAI 官方价；
+    // 哪天换成官方 key 要按官方价目重算，否则账上只是"差不多"。
+    "gpt-6-luna": { hit: 0.01, miss: 1, out: 0.5 },
     // 免费通道显式记 0：账上"点数 0"比 null 清楚（null 说不清是免费还是没算出来）
     // 智谱免费那条（2026-10-18 由 glm-4-flash-250414 换成 glm-4.7-flash，见通道注释）。
     // 旧名一并留着：台账里还有历史记录，删了那几天会变成"不知道价"的 null。
@@ -369,6 +458,10 @@ export const DEFAULT_POOL = {
   failoverStatus: [400, 401, 403, 404, 408, 409, 429, 500, 502, 503, 504],
   timeoutMs: 180000,
 };
+
+// 文件里与代码不一致的能力字段：**每种不一致每个进程只提醒一次**（2026-11-01 晚统一，见下面那段）。
+// 线上文件里那些旧值（kind:free、旧的 model 名…）本来就不会跟着代码改，每请求刷一遍只会把日志淹掉。
+const capWarned = new Set();
 
 export function loadPool(root) {
   const f = path.join(root, "data", "platform", "llm-pool.json");
@@ -409,7 +502,20 @@ export function loadPool(root) {
       //   不加的话，服务器上那份旧 llm-pool.json 里没有 rpm → 限速在线上静默不生效，
       //   本机自检全绿、线上照样 429 —— 正是 2026-10-18 换型那次踩过的同一个形状。
       const CAPABILITY = ["model", "label", "maxOutputTokens", "thinkingOffVia", "noToolChoiceRequired",
-        "noStreamUsage", "rpm", "keysFromFile"];
+        "noStreamUsage", "rpm", "keysFromFile",
+        // `thinking`（2026-11-01 加）：也是"上游吃不吃这个参数"的事实 —— gpt-luna（OpenAI）收到
+        // `thinking:{type:"disabled"}` 直接 400，代码里必须能声明"别碰"。
+        // 文件里写了别的（如某条要强制开思考）不生效，会打一行警告（见下面那段）。
+        "thinking",
+        // `kind` / `group` / `groupLabel`（2026-11-01 加）：同样是"这条通道是什么"，不是运维开关。
+        // ⚠️ 必须进这张表，否则线上 llm-pool.json 里旧的 `kind:"free"` 会**盖掉**代码里的切分 ——
+        //    "免费池已经砍到只剩 Agnes + 魔搭"在文件面前是假的，学生照样被路由到 groq/智谱。
+        //    （和 2026-10-18 的 model 那次是同一个形状。）
+        "kind", "group", "groupLabel",
+        // `experiment` / `dshModel` / `dshName`（2026-11-01 加）：实验通道的身份与它在工作台下拉里的样子。
+        // 必须进这张表，否则线上 llm-pool.json 里那条 gpt-luna 不会带上 experiment 标记 ——
+        // 白名单就**完全不生效**（自费 key 对全班开放），而且一点症状都没有。
+        "experiment", "dshModel", "dshName"];
       const codeById = new Map(DEFAULT_POOL.channels.map((c) => [c.id, c]));
       merged.channels = merged.channels.map((c) => {
         const d = codeById.get(c.id);
@@ -423,11 +529,24 @@ export function loadPool(root) {
           //   留空 = "我不知道，运维填"；代码里有值（包括 true/false）仍然以代码为准。
           if (d[k] === "") continue;
           if (c[k] !== undefined && JSON.stringify(c[k]) !== JSON.stringify(d[k])) {
-            console.warn("[pool] 通道 " + c.id + " 的 " + k + " 在配置文件里是 " + JSON.stringify(c[k]) +
-              "，代码里是 " + JSON.stringify(d[k]) + " —— 以**代码**为准（这几项是上游能力事实，不是运维开关）");
+            const key = c.id + "\u0000" + k + "\u0000" + JSON.stringify(c[k]);
+            // ⚠️ **每种不一致每个进程只提醒一次**（2026-11-01 晚改）。
+            //    原来只对 kind/group 去重，其余（model / label / rpm…）**每个请求都刷一遍**。
+            //    线上实测：日志 65437 行里有 36210 行是这类告警（55%），最近 300 行占了 290 行 ——
+            //    真出问题时想找一行有用的，得先翻过几百行"××在配置文件里是……"。
+            //    提醒的意义是"让人去改文件"，一次就够；要复核随时看 /v1/pool。
+            if (!capWarned.has(key)) {
+              console.warn("[pool] 通道 " + c.id + " 的 " + k + " 在配置文件里是 " + JSON.stringify(c[k]) +
+                "，代码里是 " + JSON.stringify(d[k]) + " —— 以**代码**为准（这几项是上游能力事实，不是运维开关）");
+              capWarned.add(key);
+            }
           }
           out[k] = d[k];
         }
+        // 实验通道的**默认名单**：文件里没写 allowUsers 时用代码里的（2026-11-01 加）——
+        // 不然线上那份旧 llm-pool.json（只写了通道、没写名单）会让这条通道变成"谁都不可用"。
+        // 真正的名单由管理页那份文件决定，见 applyWhitelist（loadPool 最后一步）。
+        if (d.experiment === true && out.allowUsers === undefined && Array.isArray(d.allowUsers)) out.allowUsers = d.allowUsers;
         // 看图：代码标 true 就生效（文件没写时），文件写 false 仍可手工关掉（见上面 ⚠️）
         if (c.vision === undefined && d.vision !== undefined) out.vision = d.vision;
         // 免费闸：只许收紧（文件或代码任一说 true 就 true），不许放松
@@ -438,10 +557,13 @@ export function loadPool(root) {
       for (const [name, kinds] of Object.entries(merged.routes)) {
         if (!Array.isArray(kinds) || !kinds.length) console.warn("[pool] 路线 " + name + " 没配任何 kind，会被判成不可用");
       }
-      return merged;
+      // 最后一步：把「实验 key 的白名单」合并进来（2026-11-01）——
+      // 只有 experiment:true 的通道会被改名册；名单存在 data/platform/experiment-whitelist.json，
+      // 管理员在管理页勾完**下一次请求就生效**（这个函数每个请求都会跑一次）。
+      return applyWhitelist(root, merged);
     }
   } catch {}
-  return { ...DEFAULT_POOL, file: f };
+  return applyWhitelist(root, { ...DEFAULT_POOL, file: f });
 }
 
 /**
@@ -654,16 +776,25 @@ export function pendingOf(user) { return pendingConsent.get(user) ?? null; }
 /** 学生选了具体某家、而它不可用时，最多挂多久等他点头（默认 60 秒，可用环境变量调） */
 const WAIT_CONSENT_MS = Math.max(0, Number(process.env.PLATFORM_POOL_WAIT_SEC ?? 60)) * 1000;
 
-/** 这次可用的通道（有钥匙 + 没被显式关掉）*/
-export function liveChannels(pool, root, env = process.env) {
+/**
+ * 这次可用的通道（有钥匙 + 没被显式关掉 + 这个账号能用）。
+ * `user` 不传 = 只列**不限人**的通道：带 `allowUsers` 的（实验通道）默认不出现 ——
+ * 宁可少列，也别出现"谁都能看见、只是调不动"这种半截状态（2026-11-01 加 gpt-luna 时定）。
+ */
+export function liveChannels(pool, root, env = process.env, user = null) {
   // 钥匙可能是**一组**（同一家的多把，轮流用）—— keysOf 兼容老写法（单个字符串）
-  return pool.channels.filter((c) => c.enabled !== false && c.model && keysOf(root, c, env).length > 0);
+  return pool.channels.filter((c) => c.enabled !== false && c.model && keysOf(root, c, env).length > 0 &&
+    (!c.allowUsers || (user && c.allowUsers.includes(user))));
 }
 
 /**
- * ── 学生自己选「免费模式用哪一家」（2026-10-23 他定的）────────────────────
+ * ── 学生自己选「免费模式用哪一家」（2026-10-23 加，**2026-11-01 停用**）──────────
  *
- * 他的原话：「免费模式我觉得应该要学生自己选免费模型，然后失败时有提醒降级」。
+ * ⚠️ 停用原因：他改主意了 ——「日常开发只提供免费组，内部转发逻辑我们自己做，不让学生选了」。
+ *    现在 handleChat 里 `chosen` 恒为 null，下面这些函数/状态只保留给旧数据与排障，
+ *    **不再影响路由**。下次清理时整段删（连同 /api/pool/free 的旧客户端兼容）。
+ *
+ * 原来的设计原话：「免费模式我觉得应该要学生自己选免费模型，然后失败时有提醒降级」。
  *
  * 为什么是**按账号存**、而不是让 dsh 的模型下拉多几项：
  *   · dsh 的下拉是"选模型"，选了就一直用它；而这里要的是"优先用它，坏了自动换下一家" ——
@@ -793,7 +924,42 @@ export function buildUpstreamBody(ch, body, pool, route) {
       out.thinking = { type: "disabled" };
     }
   }
+  // ── 通道方言：只对显式声明了的通道生效（2026-11-01 加，gpt-luna 第一个用）──────
+  // ⚠️ 位置必须在 thinkingOff 之后：那一段会 `delete out.reasoning_effort`，
+  //   放在前面会被它删掉，然后带工具的请求被上游 400。
+  //
+  // ① maxTokensField：OpenAI 新一代只认 `max_completion_tokens`，发 `max_tokens` → 400。
+  //    上面"夹上限"那段先按旧名写回 max_tokens，这里再改一次名 —— 顺序不能反。
+  if (ch.maxTokensField === "max_completion_tokens" && out.max_tokens != null) {
+    out.max_completion_tokens = out.max_tokens;
+    delete out.max_tokens;
+  }
+  // ② toolsNeedReasoningNone：带 function tools 时必须 `reasoning_effort:"none"`，
+  //    否则 400「Function tools with reasoning_effort are not supported ... use /v1/responses」。
+  //    只在**真的带了 tools** 时才加：不带工具的普通对话加上去会平白变蠢。
+  if (ch.toolsNeedReasoningNone === true && Array.isArray(out.tools) && out.tools.length > 0) {
+    out.reasoning_effort = "none";
+  }
+  // ③ stripParams：这条上游**不接受的参数**，直接从请求里删掉（2026-11-01 加）。
+  //    gpt-6-luna 就是：`temperature: 0` 被拒（"Unsupported value: 'temperature' does not support 0
+  //    with this model"）。删掉比改成 1 稳：某些模型只接受默认值，我不去猜它接受多少。
+  //    删哪些由通道自己声明 —— 这是"上游脾气"，不该写死在通用逻辑里。
+  for (const k of ch.stripParams ?? []) delete out[k];
   return { thinkingOff, body: out, thinkingSource };
+}
+
+/**
+ * 通道自带的额外请求头（2026-11-01 加）。
+ * 为什么值是**环境变量名**而不是值本身：这类头是门禁凭据，写进 pool 文件就会被
+ * `git diff` / 日志 / 排查时贴出来。只允许从环境变量取，缺了就干脆不发（上游会回 403，能看见）。
+ */
+export function channelHeaders(ch, env = process.env) {
+  const out = {};
+  for (const [name, envName] of Object.entries(ch?.extraHeadersEnv || {})) {
+    const v = env[envName];
+    if (v) out[name] = v;
+  }
+  return out;
 }
 
 /** 一次请求里带图了吗（OpenAI 的 image_url，以及各家常见变体都认一下）*/
@@ -843,7 +1009,7 @@ export function estimatePromptTokens(body) {
  *
  * 为什么必须有这一步（2026-10-03 加的，和 server/mymodel.mjs 的 `input: [text, image]` 是一对）：
  *   dsh 只在"模型声明了 image"时才肯把图发给网关（见 dsh-llm-pi-ai 的 DEFAULT_INPUT 注释）。
- *   而**声明是路线级的、通道是路线里的成员** —— `pool`（混合模式）里有 4 条通道，
+ *   而**声明是路线级的、通道是路线里的成员** —— `pool`（免费模式）里有多条通道，
  *   其中 zhipu / openrouter 看不了图。声明了 image 却不在这里过滤，就等于
  *   "骗 dsh 说能看，然后把图丢给看不见的通道"：轻则白花一次往返（它们 400/404），
  *   重则被静默忽略图片、模型照编一段（最坏的情况）。
@@ -908,7 +1074,9 @@ function paidSpend(root, user, day) {
       if (!line) continue;
       try {
         const r = JSON.parse(line);
-        if (r.kind === "free" || !(r.cost > 0)) continue;     // 免费通道不占额度（零成本）
+        // 只有真花了钱（cost > 0）才占额度。免费池、API 池的通道 cost 都是 0 ——
+        // 用 cost 判断而不是 kind，是因为 2026-11-01 起免费通道分了 free / api 两档。
+        if (!(r.cost > 0)) continue;
         spentUSD += r.cost;
         tokens += (r.hit ?? 0) + (r.miss ?? 0) + (r.out ?? 0);
       } catch {}
@@ -1381,6 +1549,18 @@ export function takeRateToken(user, now = Date.now(), perMin = RATE_PER_MIN) {
 export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_PORT ?? 9002), host = "127.0.0.1", auth, log = console.log }) {
   const server = http.createServer(async (req, res) => {
     const t0 = Date.now();
+    // ── CORS：让沙箱页面（origin 是 null）能直接调 /v1（2026-11-07 加）──
+    // 学生作品的预览和广场都在 sandbox="allow-scripts" 的 iframe 里，**origin 是 null**。
+    // 不带头的话浏览器连预检都过不去（OPTIONS 会落到下面的 auth 上直接 401），
+    // 页面看到的就是"问AI 没反应 / 网络错误" —— 和"函数没实现"长得一模一样，很难查。
+    // 放行的只是"带钥匙的请求"：钥匙本来就是平台注入进页面的，CORS 不多泄露什么；
+    // 刻意**不设 allow-credentials**：这些请求靠 Authorization，不靠 cookie。
+    res.setHeader("access-control-allow-origin", req.headers.origin || "*");
+    res.setHeader("access-control-allow-headers", "authorization, content-type, x-pool-bill-to");
+    res.setHeader("access-control-allow-methods", "GET, POST, OPTIONS");
+    res.setHeader("access-control-max-age", "600");
+    res.setHeader("vary", "origin");
+    if (req.method === "OPTIONS") { res.writeHead(204); res.end(); return; }
     // auth 可以返回字符串（老写法：平台钥匙 = 工作台）或 {user, via, billTo}（2026-10-23 加的长期 API 钥匙）
     let ident = null;
     try { ident = auth ? auth(req) : null; } catch { ident = null; }
@@ -1390,7 +1570,7 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
 
     const url = new URL(req.url, "http://x");
     const pool = loadPool(root);
-    const live = liveChannels(pool, root);
+    const live = liveChannels(pool, root, process.env, user);
 
     // ── 「这次花谁的额度」（2026-10-04 他要求）──────────────────────────────
     // caller = 钥匙对应的账号（**只信服务端解析出来的这个**）；
@@ -1409,7 +1589,9 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
 
     if (url.pathname === "/v1/pool" || url.pathname === "/pool") {
       res.writeHead(200, { "content-type": "application/json; charset=utf-8" }).end(JSON.stringify({
-        channels: pool.channels.map((c) => ({
+        // ⚠️ 白名单通道（实验通道）**对名单外的人整条不列**：不然 `ready:false` + `why:"可用"`
+        // 会同时出现，看着像"有钥匙却不能用"，白烧一轮排查（2026-11-01 加 gpt-luna 时定）。
+        channels: pool.channels.filter((c) => !c.allowUsers || c.allowUsers.includes(user)).map((c) => ({
           id: c.id, kind: c.kind, label: c.label, model: c.model, applyUrl: c.applyUrl ?? null,
           // 这条通道实际会不会被强制关思考（通道可覆盖池子默认，见 DEFAULT_POOL.thinking）
           thinking: c.thinking ?? pool.thinking ?? "off",
@@ -1444,6 +1626,36 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
       }, null, 2));
       return;
     }
+    // ── GET /v1/models：给学生自己的项目「自选模型」用（2026-11-01 加）──────────
+    // 为什么要有：以前只有 /v1/pool 的 namedChannels（排障用的长 JSON），
+    //   而学生用的 OpenAI SDK / 模板默认会找 /v1/models。返回 OpenAI 兼容列表，
+    //   他们就能在代码/下拉里直接选：api-light（日常问答）、ch:groq、ch:zhipu、
+    //   ch:agnes（开发池）、pool-luna（只有白名单账号看得到）。
+    // ⚠️ 这里**不改变任何权限**：列出来 ≠ 调得到。allowUsers、额度、看图过滤
+    //   仍然在 /v1/chat/completions 那一层把关（见 liveChannels 的 user 参数）。
+    if (url.pathname === "/v1/models" || url.pathname === "/models") {
+      const live = liveChannels(pool, root, process.env, user);
+      const hasKind = (k) => live.some((c) => c.kind === k);
+      const ROUTES = [
+        ["pool", ["free", "paid"]], ["pool-free", ["free"]],
+        ["pool-paid", ["paid"]], ["pool-paid-think", ["paid"]],
+        ["api", ["api"]], ["api-light", ["api"]],
+        ["pool-luna", ["luna"]],
+      ];
+      const data = ROUTES.filter(([, kinds]) => kinds.some(hasKind))
+        .map(([id]) => ({ id, object: "model", created: 0, owned_by: "platform" }));
+      for (const c of live) {
+        // luna 用 pool-luna 这个名字列（dsh 里也是它）；再列 ch:gpt-luna 会变成两个名字
+        if (c.kind === "luna") continue;
+        data.push({
+          id: "ch:" + c.id, object: "model", created: 0, owned_by: c.kind,
+          name: c.label, context_window: c.model || null,
+        });
+      }
+      res.writeHead(200, { "content-type": "application/json; charset=utf-8" })
+        .end(JSON.stringify({ object: "list", data }, null, 2));
+      return;
+    }
     if (url.pathname === "/healthz") { res.writeHead(200).end("ok"); return; }
 
     // 搜索 / 抓取（2026-10-17）：学生实例的 dsh 把 baseURL 指到 /v1/tools，走这里透传。
@@ -1453,7 +1665,7 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
     }
 
     if (url.pathname !== "/v1/chat/completions" || req.method !== "POST") {
-      res.writeHead(404, { "content-type": "application/json" }).end('{"error":"只有 POST /v1/chat/completions、/v1/tools/search、/v1/tools/fetch"}');
+      res.writeHead(404, { "content-type": "application/json" }).end('{"error":"只有 POST /v1/chat/completions、GET /v1/models、GET /v1/pool、/v1/tools/search、/v1/tools/fetch"}');
       return;
     }
 
@@ -1498,8 +1710,29 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
     //    点了不存在的通道 → 当不认识处理（走付费兜底，保持老行为），**不报 500**。
     //    它**不绕过**额度、速率、vision 过滤：点名叫一个看不了图的免费通道、又带了图，
     //    照样会被后面的 pickChain 剔掉（宁可报错，不可假装看得见）。
+    // ── 「点菜」模型（picks，2026-11-07 补上实现）────────────────────────────
+    // 配置在 data/platform/llm-pool.json：{ id:"agnes3", channel:"agnes-3", name:"…", users:[…] }
+    // 为什么有：池子里同一家有好几把钥匙（agnes/agnes-2/agnes-3），他想让**指定账号**
+    //   在工作台下拉里直接看到「1 号 / 2 号 / 3 号」，点名用哪一把。
+    // 语义：model 写这个 id → **只走它点的那条通道**；不在 users 里的人 → 403（不悄悄换一条）。
+    // ⚠️ 以前这份配置**没有任何代码读它**（只写在池子文件里），所以发版一重写 settings.yaml，
+    //   工作台里那几项就消失了，老会话还指着它 → "provider pool has no configured model agnes3"。
+    const pick = (Array.isArray(pool.picks) ? pool.picks : []).find((p) => p && p.id === asked) || null;
+    if (pick && !(Array.isArray(pick.users) && pick.users.includes(user))) {
+      appendLedger(root, user, { at: Date.now(), user, asked, channel: pick.channel ?? null,
+        status: 403, ms: Date.now() - t0, error: "pick-not-allowed:" + asked });
+      res.writeHead(403, { "content-type": "application/json; charset=utf-8" })
+        .end(JSON.stringify({ error: "「" + (pick.name || pick.id) + "」只对指定账号开放" }));
+      return;
+    }
+    if (pick && !live.some((c) => c.id === pick.channel)) {
+      res.writeHead(503, { "content-type": "application/json; charset=utf-8" })
+        .end(JSON.stringify({ error: "「" + (pick.name || pick.id) + "」现在不可用（那条通道没钥匙或被关掉了）" }));
+      return;
+    }
     const named = /^ch:([A-Za-z0-9_-]+)$/.exec(asked);
-    const namedChannel = named ? live.find((c) => c.id === named[1]) ?? null : null;
+    let namedChannel = named ? live.find((c) => c.id === named[1]) ?? null : null;
+    if (pick) namedChannel = live.find((c) => c.id === pick.channel);
     const kinds = namedChannel ? null : (pool.routes[asked] ?? null);   // 认识的名字（pool/pool-free/pool-paid）→ 按 kind 选
     let chain = namedChannel
       ? [namedChannel]                                   // 点名：这条通道就是全部候选
@@ -1518,6 +1751,34 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
     // ⚠️ 带图时它会先把 base64 摘掉再量（见 estimatePromptTokens 的注释）。
     const wantsImage = hasImageInput(body);        // 这次带图了吗（2026-10-03）
     const estPromptTokens = estimatePromptTokens(body);
+    // ── 点名一条有上限的通道、而这次又超了 → **不发，直接让他换**（2026-10-31）────────
+    // 为什么单独拦：学生从下拉里点名叫 `ch:cloudflare` 时，是"我就用这家"，但它的
+    // maxPromptTokens（8000）意味着这次必然接不住 —— 以前照样发出去，等上游回 400/超时，
+    // 或者把当天的 neurons 一次吃光。现在提前说清楚，并把"能扛住的通道"一起给出来。
+    // ⚠️ 只拦**点名**：自动路线仍是 2026-10-04 定的"免费通道不按大小剔除"（让它去试，失败换家）。
+    if (namedChannel && namedChannel.maxPromptTokens && estPromptTokens > namedChannel.maxPromptTokens) {
+      const fits = live
+        .filter((c) => !c.maxPromptTokens || estPromptTokens <= c.maxPromptTokens)
+        .sort((a, b) => (a.kind === "free" ? 0 : 1) - (b.kind === "free" ? 0 : 1))
+        .slice(0, 6);
+      appendLedger(root, user, { at: Date.now(), user, asked, channel: null, status: 413, ms: Date.now() - t0,
+        estPromptTokens, img: wantsImage || null, error: "named-channel-too-big:" + namedChannel.id });
+      log("[pool] " + user + " 点名 " + namedChannel.id + "：这次约 " + estPromptTokens + " token，超过它上限 " +
+        namedChannel.maxPromptTokens + " → 不发，提示换模型");
+      res.writeHead(413, { "content-type": "application/json; charset=utf-8" })
+        .end(JSON.stringify({
+          error: "「" + (namedChannel.label || namedChannel.id) + "」一次最多能读 " +
+            namedChannel.maxPromptTokens.toLocaleString("en-US") + " token，这次大约 " +
+            estPromptTokens.toLocaleString("en-US") + " token —— 发过去它也接不住。" +
+            (fits.length ? "换成这些能扛住的：" + fits.map((c) => (c.label || c.id)).join("、") + "。" : "") +
+            "或者开一个新对话（历史清零后多半就够了），也可以把模型改成「免费模式」让它自动挑。",
+          tooBig: true, channel: namedChannel.id, limit: namedChannel.maxPromptTokens,
+          estimated: estPromptTokens,
+          alternatives: fits.map((c) => ({ id: c.id, model: "ch:" + c.id, label: c.label, kind: c.kind,
+            maxPromptTokens: c.maxPromptTokens ?? null })),
+        }, null, 2));
+      return;
+    }
     // ── 强模型限额（2026-09-27）：额度用完 → 只用免费通道，而且**不再按 maxPromptTokens 剔除** ──
     // 为什么这样降级：报错会把学生这一轮直接掐断；硬走免费虽然慢/糙，但活能干完，而且一分钱不花。
     let quotaNote = null;
@@ -1528,7 +1789,13 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
     const fallbackTo = Object.prototype.hasOwnProperty.call(pool.routeFallbackTo ?? {}, asked)
       ? (pool.routeFallbackTo[asked] ?? [])
       : null;                                   // null = 没特别规定，走默认"降级到免费"
-    if (budget.exhausted) {
+    // ⚠️ 2026-11-01：只有"这条路线本来会用付费"时才谈额度降级。
+    //   API 池（api / api-light）与免费路线（pool-free）**不该被这段借去免费池** ——
+    //   否则一个学生付费额度用完之后，他的 api 请求会被甩到 Agnes/魔搭（开发池），
+    //   既违背"两边互不兜底"，也让 API 池的限速/统计失真。
+    const routeCanUsePaid = chain.some((c) => c.kind === "paid") ||
+      (Array.isArray(kinds) && kinds.includes("paid"));
+    if (budget.exhausted && routeCanUsePaid) {
       // ⚠️ 降级时要找的免费通道，**不能只看 chain**（2026-09-27 修的真 bug）。
       // 学生的「稳定模式」是 `pool-paid`，它按定义只含付费通道 → `chain.filter(free)` **恒为空**
       // → 老代码必然走进下面的"免费通道也不可用"分支、回 503。可实际上免费通道好着呢，
@@ -1578,7 +1845,7 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
     // 为什么去掉（这条规则本来是"省时间"用的，结果成了"偷偷花钱"的入口）：
     //   · 旧行为：请求超过 maxPromptTokens（魔搭 6 万 / 智谱 1.2 万）就把免费通道剔掉，
     //     "自动落到付费兜底"。线上实测那次：21 万 token → 免费全被剔 → 只剩 deepseek，
-    //     一次烧掉 218,686 token，而学生选的是「混合模式」、界面上一个字都没提示。
+    //     一次烧掉 218,686 token，而学生选的是「免费模式」、界面上一个字都没提示。
     //   · 他的取舍很清楚：**免费通道就是免费的，让它去试**。上游扛不住会自己回 429/400，
     //     网关本来就把它当"这家不行、换下一家"（failoverStatus）—— 试错成本是零，
     //     而"提前替它认输"的成本是真金白银。
@@ -1645,18 +1912,35 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
     //   ① 在"摘付费"之后 —— 这时链里只剩免费通道，选择才有意义；
     //   ② 在"带图过滤"之前 —— 选的那家看不了图时，照样会被下一步剔掉（不能替他假装看得见）。
     // 只在免费路线上生效：稳定路线是"我就要 DeepSeek"，不该被这个偏好改。
-    const pref = freeOnly ? freePreferenceOf(root, user) : "";
-    const chosen = pref && pref !== "auto" ? pref : null;
-    const chosenLabel = chosen ? (live.find((c) => c.id === chosen)?.label ?? chosen) : null;
+    // ── 学生自选免费模型：**2026-11-01 停用**（他改主意）────────────────────
+    // 原话：「日常开发只提供免费组，内部转发逻辑我们自己做，不让学生选了」。
+    // 所以这里**不再读** data/platform/pool-pref.json：免费路线永远按 `free` 链自动排队
+    // （Agnes 三把钥匙 → 魔搭），没有"选了谁就等谁"的挂起/询问。
+    // ⚠️ 下面 `chosen` 相关的代码暂时保留（历史实现），但 chosen 恒为 null、走不到；
+    //    等下一次清理再整段删。项目 API 的自选是另一条路：model 写 `ch:<通道id>`，
+    //    由 /v1/models 列出（和这里无关）。
+    const pref = "";
+    const chosen = null;
+    // ── 「一组」的概念（2026-11-01 加）────────────────────────────────────────
+    // Agnes 的三把钥匙是三条通道（能单独禁用/换掉），但在学生眼里就是**同一个模型**。
+    // 所以通道上可以写 `group`：选择器只列一次、选了整组都能用（三把钥匙照常轮换），
+    // 不会出现"选了 Agnes 却只锁死其中一把钥匙"这种把容量砍掉三分之二的事。
+    const chosenLive = chosen ? (live.find((c) => c.id === chosen) ?? null) : null;
+    const chosenGroup = chosenLive?.group ?? "";
+    const inChosenGroup = (c) => Boolean(chosenLive) &&
+      (c.id === chosenLive.id || Boolean(chosenGroup) && c.group === chosenGroup);
+    const chosenLabel = chosenLive ? (chosenLive.groupLabel || chosenLive.label || chosen) : chosen;
     // 为什么降级的（给提示条说人话用）：unavailable=这条现在没开/没钥匙；vision=它看不了图；failed=它这次挂了
     let degradeWhy = null;
     if (chosen) {
-      const at = chain.findIndex((c) => c.id === chosen);
-      if (at > 0) {
-        const [c] = chain.splice(at, 1);
-        chain.unshift(c);
-        log("[pool] " + user + " " + asked + "：把学生选的 " + chosen + " 排到链头（原来第 " + (at + 1) + "）");
-      } else if (at < 0) {
+      const at = chain.findIndex(inChosenGroup);
+      if (at >= 0) {
+        const members = chain.filter(inChosenGroup);
+        const rest = chain.filter((c) => !inChosenGroup(c));
+        chain = [...members, ...rest];
+        if (at > 0) log("[pool] " + user + " " + asked + "：把学生选的 " +
+          (chosenGroup || chosen) + " 排到链头（原来第 " + (at + 1) + "）");
+      } else {
         // 选的那家现在不可用（没钥匙/被关掉/改过 id）：不报错，照常走别的免费通道，
         // 但要让提示条能说清"你选的 X 不可用"，而不是默默换掉。
         degradeWhy = "unavailable";
@@ -1673,7 +1957,8 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
           picked.dropped.join(",") + "（剩下 " + (picked.chain.map((c) => c.id).join(",") || "无") + "）");
       }
       // 学生选的那家因为"看不了图"被剔掉 —— 降级原因要写对（别让他以为那家挂了）
-      if (chosen && picked.dropped.includes(chosen)) degradeWhy = "vision";
+      // 2026-11-01：按"整组"判断 —— Agnes 三把钥匙都能看图，剔掉其中一把不算降级。
+      if (chosen && !picked.chain.some(inChosenGroup)) degradeWhy = "vision";
       chain = picked.chain;
       if (!chain.length) {
         const canSee = live.filter((c) => c.vision === true).map((c) => c.id);
@@ -1702,17 +1987,22 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
     // 为什么用"挂着等"而不是"直接报错"：报错会让 dsh 这一轮直接失败，学生得重发消息；
     //   而挂着他点一下按钮就接着答，不用重发（见下面每 250ms 重读一次偏好）。
     if (chosen && WAIT_CONSENT_MS > 0) {
-      chain = chain.filter((c) => c.id === chosen);
+      // 只留"你选的那一组"：Agnes 三把钥匙是一组，学生选 Agnes 时三把都该能用（轮换），
+      // 而不是锁死他先点到的那一把（那会把可用容量砍到 1/3）。2026-11-01 加。
+      chain = chain.filter(inChosenGroup);
       // 选的那家**整个没了**（被撤掉/改过 id/没钥匙）→ 立刻问，别挂 60 秒干等：
       // 等一个不存在的通道永远不会好，只会让学生对着转圈发呆。
-      const chosenLive = live.find((c) => c.id === chosen);
       const gone = !chosenLive;
       // "看不了图"不是"暂时不可用"：等它一辈子也不会变会看图，别挂起（2026-10-25 抓到的自己的 bug ——
       //   第一版让它在循环里被误判成"已恢复"，然后又被视觉过滤清空，最后回了一句"池子里没有可用通道"）。
-      const visionBlocked = wantsImage && chosenLive && chosenLive.vision !== true;
-      const needWait = !chain.length || waitMsForChannel(chain[0], root) > 0;
+      // 2026-11-01：按整组判断 —— 组里只要有一条能看图，就不算"看不了图"。
+      const groupVision = chosenLive ? live.some((c) => inChosenGroup(c) && c.vision === true) : false;
+      const visionBlocked = wantsImage && chosenLive && !groupVision;
+      // 组里任何一条还有余量就不用等（三把 Agnes 钥匙是分开限速的）
+      const waitMs = () => (chain.length ? Math.min(...chain.map((c) => waitMsForChannel(c, root))) : 0);
+      const needWait = !chain.length || waitMs() > 0;
       if (gone || visionBlocked) {
-        const offer = live.filter((c) => c.kind === "free" && c.id !== chosen && (!wantsImage || c.vision === true));
+        const offer = live.filter((c) => c.kind === "free" && !inChosenGroup(c) && (!wantsImage || c.vision === true));
         const why = gone ? "gone" : "vision";
         const tip = gone
           ? "现在已经不存在了（可能被撤掉或改了名字）"
@@ -1722,21 +2012,21 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
         lastAnswers.set(user, {
           at: Date.now(), asked, chosen, chosenLabel: chosenLabel || chosen, channel: null, channelLabel: null, free: true,
           degraded: false, fellBackFrom: [], status: 429, ms: Date.now() - t0,
-          needConsent: { chosen, chosenLabel: chosenLabel || chosen, offer: offer.map((c) => ({ id: c.id, label: c.label })), why },
+          needConsent: { chosen, chosenLabel: chosenLabel || chosen, offer: offer.map((c) => ({ id: c.id, label: c.groupLabel || c.label })), why },
         });
         res.writeHead(429, { "content-type": "application/json; charset=utf-8", "retry-after": "1" })
           .end(JSON.stringify({
             error: "你选的「" + (chosenLabel || chosen) + "」" + tip + "。换成哪一家？" +
               (offer.length ? "在上方那条里点一下，或者" : "") + "把「免费模式用」改成「自动（推荐）」。",
-            needConsent: true, chosen, offer: offer.map((c) => ({ id: c.id, label: c.label })), why, asked,
+            needConsent: true, chosen, offer: offer.map((c) => ({ id: c.id, label: c.groupLabel || c.label })), why, asked,
           }, null, 2));
         return;
       }
       if (needWait) {
         const why = chain.length ? "rpm" : (degradeWhy || "unavailable");
-        const offer = live.filter((c) => c.kind === "free" && c.id !== chosen && (!wantsImage || c.vision === true));
+        const offer = live.filter((c) => c.kind === "free" && !inChosenGroup(c) && (!wantsImage || c.vision === true));
         const until = Date.now() + WAIT_CONSENT_MS;
-        pendingConsent.set(user, { chosen, chosenLabel, offer: offer.map((c) => ({ id: c.id, label: c.label })),
+        pendingConsent.set(user, { chosen, chosenLabel, offer: offer.map((c) => ({ id: c.id, label: c.groupLabel || c.label })),
           why, at: Date.now(), until });
         log("[pool] " + user + " " + asked + "：选了 " + chosen + " 但它" +
           (why === "rpm" ? "这一分钟已满" : "现在不可用") + " → 挂着等学生点头（最多 " + Math.round(WAIT_CONSENT_MS / 1000) + "s）");
@@ -1744,7 +2034,7 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
         while (Date.now() < until) {
           const now = freePreferenceOf(root, user);
           if (now !== chosen) { picked = now || "auto"; break; }            // 学生点了"改用 X"或改回自动
-          if (chain.length && waitMsForChannel(chain[0], root) === 0) { picked = chosen; break; }   // 自己缓过来了
+          if (chain.length && waitMs() === 0) { picked = chosen; break; }   // 自己缓过来了
           await new Promise((r) => setTimeout(r, 250));
         }
         pendingConsent.delete(user);
@@ -1756,19 +2046,20 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
               error: "你选的「" + (chosenLabel || chosen) + "」现在" + (why === "rpm" ? "这一分钟已经用满" : "不可用") +
                 "，我等了 " + Math.round(WAIT_CONSENT_MS / 1000) + " 秒也没等到。要不要换成别家？" +
                 "在上方那条里点一下「改用」，或者把「免费模式用」改成「自动（推荐）」。",
-              needConsent: true, chosen, offer: offer.map((c) => ({ id: c.id, label: c.label })), why, asked,
+              needConsent: true, chosen, offer: offer.map((c) => ({ id: c.id, label: c.groupLabel || c.label })), why, asked,
             }, null, 2));
           return;
         }
-        const nextSolo = live.find((c) => c.id === picked);
+        const nextPick = live.find((c) => c.id === picked) ?? null;
         chain = picked === "auto"
           ? live.filter((c) => c.kind === "free")
-          : (nextSolo ? [nextSolo] : []);
+          : (nextPick ? live.filter((c) => c.kind === "free" &&
+              (c.id === nextPick.id || (nextPick.group && c.group === nextPick.group))) : []);
         if (wantsImage) chain = chain.filter((c) => c.vision === true);
         log("[pool] " + user + " " + asked + "：学生选了 " + picked + " → 用它接着发");
       } else {
-        // 正常情况：只留他选的那一家
-        chain = chain.filter((c) => c.id === chosen);
+        // 正常情况：只留他选的那一组（Agnes 三把钥匙 = 一组）
+        chain = chain.filter(inChosenGroup);
       }
     }
     if (!chain.length) {
@@ -1786,6 +2077,23 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
             error: "「" + asked + "」这条测试线路现在**没有挂任何模型**（原来那个测试模型已下架、被撤掉了），" +
               "所以这次发不出去。它不影响别的：把模型切回「免费模式」或「稳定模式」就能继续用。",
             testRouteEmpty: true, asked,
+          }, null, 2));
+        return;
+      }
+      // 实验通道（2026-11-01）：链空只可能是两种情况 —— 这个人不在白名单，或那条上游这次没配好。
+      // 两种都要说人话，别回「池子里没有可用通道」让人去查钥匙。
+      if (askedKinds.length && askedKinds.every((k) => k === "luna")) {
+        // 注意这里要查 `pool.channels` 而不是 `live`：`live` 已经按本人过滤过，
+        // 对名单外的人来说它**永远**是空的 —— 用它判断会把"没资格"说成"没配好"。
+        const open = pool.channels.some((c) => c.kind === "luna" && c.enabled !== false && c.model);
+        appendLedger(root, user, { at: Date.now(), user, asked, channel: null, status: 0, ms: Date.now() - t0,
+          estPromptTokens, error: open ? "luna-route-not-for-this-user" : "luna-route-no-channel" });
+        res.writeHead(403, { "content-type": "application/json; charset=utf-8" })
+          .end(JSON.stringify({
+            error: open
+              ? "这个「GPT-6 Luna」是实验通道，只对指定账号开放，你的账号不在名单里。把模型切回「免费模式」或「稳定模式」就能继续用。"
+              : "这个「GPT-6 Luna」实验通道现在不可用（钥匙/配置没配好）。把模型切回「免费模式」或「稳定模式」就能继续用。",
+            experimental: true, asked,
           }, null, 2));
         return;
       }
@@ -1840,7 +2148,7 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
           takeKeySlot(ch, useKey);          // 发之前记账：宁可多算一次，也别把上游惹毛
           const r = await fetch(upstream, {
             method: "POST", signal: ac.signal,
-            headers: { "content-type": "application/json", authorization: "Bearer " + useKey },
+            headers: { "content-type": "application/json", authorization: "Bearer " + useKey, ...channelHeaders(ch) },
             // 流式要显式要 usage：否则大多数上游的 SSE 里**不带** token 数，账就是空的
             // （长对话项目全靠这个记账，不能漏）。个别不吃这个字段的通道可以用 noStreamUsage 关掉。
             body: JSON.stringify({
@@ -1901,7 +2209,7 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
           // 学生自己选的那家没答成 → 明确标出来，工作台据此提醒"这一轮已经降级到谁"。
           // 为什么不用 x-pool-fallback 兼任：那个是"自动链路过了谁"，这次是"你选的那家没成"，
           // 语义不同（自动模式下第一家常挂很正常，不该每次都说"降级"）。
-          const degraded = Boolean(chosen) && ch.id !== chosen;
+          const degraded = Boolean(chosen) && !inChosenGroup(ch);
           if (degraded) {
             headers["x-pool-degraded"] = "1";
             headers["x-pool-degraded-from"] = chosen;
@@ -2017,11 +2325,12 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
           // 流式请求中途断开时不该被算成"上一轮正常回答"。
           lastAnswers.set(user, {
             at: Date.now(), asked, chosen: chosen || null, chosenLabel,
-            channel: ch.id, channelLabel: ch.label || ch.id,
+            channel: ch.id, channelLabel: ch.groupLabel || ch.label || ch.id,
             // 这次实际答的是不是免费通道：稳定路（含额度用完降级）也会进这里，界面只该拿它说免费的事
-            free: ch.kind === "free",
-            degraded: Boolean(chosen) && ch.id !== chosen,
-            degradedReason: chosen && ch.id !== chosen ? (degradeWhy || "failed") : null,
+            // 台账里"是不是免费"要看**花没花钱**：API 池（kind:"api"）也是免费的。
+            free: ch.kind === "free" || ch.kind === "api",
+            degraded: Boolean(chosen) && !inChosenGroup(ch),
+            degradedReason: chosen && !inChosenGroup(ch) ? (degradeWhy || "failed") : null,
             fellBackFrom: i > 0 ? chain.slice(0, i).map((c) => c.id) : null,
             status: r.status, ms: Date.now() - t0,
           });
@@ -2067,7 +2376,8 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
     // 而不是让界面停在上一轮的正常状态里（看起来像什么事都没发生）。
     lastAnswers.set(user, {
       at: Date.now(), asked, chosen: chosen || null, chosenLabel,
-      channel: null, channelLabel: null, free: chain.some((c) => c.kind === "free"),
+      channel: null, channelLabel: null,
+      free: chain.some((c) => c.kind === "free" || c.kind === "api"),
       degraded: Boolean(chosen),
       fellBackFrom: chain.map((c) => c.id), status: 0, ms: Date.now() - t0, error: String(lastErr).slice(0, 160),
     });
@@ -2101,20 +2411,21 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
     // 学生看到"池子里所有通道都失败了"，既不知道是"你选的那家满了"，也没机会换。
     // 这里补上：回 429 + needConsent + 可换的候选，工作台据此把顶部那条变成"要不要换"。
     if (chosen) {
-      const offer = live.filter((c) => c.kind === "free" && c.id !== chosen && (!wantsImage || c.vision === true));
+      // 同一组里的其它钥匙不算"另一家"：选 Agnes 挂了，不该建议他换成 "Agnes · 2 号"
+      const offer = live.filter((c) => c.kind === "free" && !inChosenGroup(c) && (!wantsImage || c.vision === true));
       appendLedger(root, user, { at: Date.now(), user, asked, channel: null, status: 429, ms: Date.now() - t0,
         estPromptTokens, img: wantsImage || null, error: "chosen-failed-need-consent:" + chosen });
       lastAnswers.set(user, {
         at: Date.now(), asked, chosen, chosenLabel, channel: null, channelLabel: null, free: true,
         degraded: false, fellBackFrom: [], status: 429, ms: Date.now() - t0,
-        needConsent: { chosen, chosenLabel, offer: offer.map((c) => ({ id: c.id, label: c.label })), why: "failed" },
+        needConsent: { chosen, chosenLabel, offer: offer.map((c) => ({ id: c.id, label: c.groupLabel || c.label })), why: "failed" },
       });
       log("[pool] " + user + " " + asked + "：学生选的 " + chosen + " 这轮失败了 → 问他换不换（不自动换）");
       res.writeHead(429, { "content-type": "application/json; charset=utf-8", "retry-after": "10" })
         .end(JSON.stringify({
           error: "你选的「" + (chosenLabel || chosen) + "」这次没能回答（" + lastErr + "）。" +
             "要在上方那条里点一下「改用」，或者把「免费模式用」改成「自动（推荐）」吗？",
-          needConsent: true, chosen, offer: offer.map((c) => ({ id: c.id, label: c.label })), asked, lastError: lastErr,
+          needConsent: true, chosen, offer: offer.map((c) => ({ id: c.id, label: c.groupLabel || c.label })), asked, lastError: lastErr,
         }, null, 2));
       return;
     }

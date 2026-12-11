@@ -17,8 +17,13 @@ import crypto from "node:crypto";
 // 这是"平台留不住人"最直接的一条：互动发生了却不通知，等于没有互动。
 import { pushNotify } from "./notify.mjs";
 import { loadUsers } from "./auth.mjs";
+// 「问AI」的浏览器实现（和服务端那一半共用一份）—— 见 server/ask-ai.mjs 顶部
+import { ASK_AI_CLIENT_JS } from "./ask-ai.mjs";
 
 export const MAX_FILE_BYTES = 20 * 1024 * 1024;     // 单个文件 ≤ 20MB
+// ⚠️ 20MB 是**按字符数**算的（copySnapshot 累加的是 fs 的 size，不是 bufferLength），不是磁盘占用。
+// 多字节中文比磁盘多 1/3 左右。2026-11-29 实锤：同样的目录发布成功，但磁盘实际 26MB。
+// 更大的东西（3D 引擎导出 100MB+）走 /g/ 独立托管，别指望这条路上调额度过关。
 export const MAX_TOTAL_BYTES = 20 * 1024 * 1024;    // 一个静态项目快照 ≤ 20MB（代码体量上限，2026-10-11 从 4MB 提到 20MB）
 export const MAX_FILES = 150;                        // 文件数上限
 export const MAX_VERSIONS = 10;                      // 保留最近 10 版
@@ -51,13 +56,30 @@ export const UPLOAD_EXT = new Set(["png", "jpg", "jpeg", "gif", "webp", "avif", 
 // 访客自己决定把工作区里的哪个**文件夹**开放给这个作品；平台在中间代理读。
 // **只在内存里、不落盘**：作品开着时靠心跳续期，关掉后很快作废 —— 即"每次用完都要重新授权"。
 export const MAX_WF_BYTES = 4 * 1024 * 1024;             // 单次读一个文件 ≤ 4MB
-export const GRANT_TTL_MS = 90 * 1000;                   // 90 秒没心跳就作废（关掉作品后自然过期）
+/* 授权有效期：**不按时间过期**（2026-11-08 改）。
+   原来是 90 秒没心跳就作废 —— 浏览器把后台标签的定时器节流后心跳会迟到，
+   写入变成 403，而作品只在控制台 warn 一句，界面上看着"聊了半天，文件夹里什么都没有"（他的数据差点因此丢了）。
+   现在只有三种情况会让授权失效：他自己点「收回」、重新选文件夹、平台服务重启（授权只存内存不落盘）。 */
+export const GRANT_TTL_MS = 0;                           // 0 = 不按时间过期
+// ── 作品**写**访客的工作区（2026-11-07）──────────────────────────────────
+// 写比读危险一档，所以口径先定死：**只新建、绝不覆盖；只能落在访客选的那个文件夹里**。
+// 一次授权内还有数量/总量上限 —— 不能让它把人家的工作区塞满。
+export const MAX_WF_WRITE_BYTES = 4 * 1024 * 1024;       // 单个写入文件 ≤ 4MB（和访客上传同口径）
+export const MAX_WF_FILES = 20;                          // 一次授权内最多新建 20 个文件
+export const MAX_WF_TOTAL = 8 * 1024 * 1024;             // 一次授权内总字节 ≤ 8MB
+export const MAX_WF_BODY = 6 * 1024 * 1024;              // 写请求体上限（base64 比原文大 1/3）
+/** 写进别人工作区时**一律不收**的扩展名：可执行/脚本类，落地就是一个后门 */
+export const WF_DENY_EXT = new Set(["exe", "dll", "so", "dylib", "bat", "cmd", "ps1", "sh", "command",
+  "app", "jar", "scr", "msi", "pkg", "dmg", "lnk", "vbs", "reg"]);
 
 // ── 项目「说明书」project.json（方案 §4.7）────────────────────────────────
 // 项目要什么能力，只有写它的 AI / 作者知道 —— 让他们在项目文件夹里写一份 project.json，
 // 发布时平台读它。**它是申请，不是授权**：这里只做白名单过滤 + 文件存在性校验，
 // 给不给、给多少还要按配额和审批来（`ai` / `upload` / `service` 这些重能力尤其）。
+// ⚠️ workspace / workspace:write 必须在这里 —— 漏了会被 readManifest **静默过滤掉**，
+// 于是文档让学生写、发布后却永远拿不到能力（2026-11-07 查出来并修）。
 export const NEED_WHITELIST = new Set(["save:user", "save:shared", "memory", "upload", "ai", "service",
+  "workspace", "workspace:write",
   "camera", "mic", "geo", "notify", "fullscreen", "clipboard", "realtime", "device"]);
 export const MAX_TAGS = 6, MAX_TAG_LEN = 12;
 
@@ -346,6 +368,10 @@ export function createCommunity({ root, workspaceDirOf, injectStorageShim, safeW
       } else if (!meta.type && man.type) p.type = man.type;
       if (man.cover && fs.existsSync(path.join(vdir, man.cover))) p.cover = man.cover;
       p.need = man.need; p.tags = man.tags; p.notes = man.notes || p.notes || "";
+      // 说明书的 desc：**人没填**时跟着 project.json 走（2026-11-07 修）。
+      // 之前更新版本只换 need/tags，desc 永远停在第一版那句 —— 用户看到卡片写着旧文案。
+      // title 刻意不动：p.title 是"同作者 + 同名 = 同一个作品"的识别键，一改版本链就断。
+      if (!clampText(meta.desc, MAX_DESC) && man.desc) p.desc = man.desc;
     } else {
       p.need = p.need ?? []; p.tags = p.tags ?? [];
     }
@@ -481,12 +507,13 @@ export function createCommunity({ root, workspaceDirOf, injectStorageShim, safeW
   // 谁能读什么，**由访客当场决定**：他选一个文件夹开放给这个作品，平台才代理读那几个文件。
   // 作品本身碰不到任何人的工作区；服务端只放行「这个人 + 这个作品 + 这个文件夹、只在授权期内」。
   // **只存内存、绝不落盘**：这是"一次一授权"，不是长期共享。关掉作品 → 心跳停 → 很快过期。
-  const grants = new Map();                     // key: 账号|作品id → { ws, path, dir, at }
+  // 2026-11-07 起同一条授权也管**写**：写只能在选中的文件夹里**新建**，不能覆盖已有文件。
+  const grants = new Map();                     // key: 账号|作品id → { ws, path, dir, at, write, created, bytes }
   const grantKey = (user, id) => user + "|" + id;
   function wsGrantOf(user, id) {
     const g = grants.get(grantKey(user, id));
     if (!g) return null;
-    if (Date.now() - g.at > GRANT_TTL_MS) { grants.delete(grantKey(user, id)); return null; }
+    if (GRANT_TTL_MS > 0 && Date.now() - g.at > GRANT_TTL_MS) { grants.delete(grantKey(user, id)); return null; }
     return g;
   }
   /** 心跳续期（作品开着时由壳页面定时打）—— 返回还在不在 */
@@ -494,6 +521,80 @@ export function createCommunity({ root, workspaceDirOf, injectStorageShim, safeW
     const g = wsGrantOf(user, id);
     if (g) g.at = Date.now();
     return g;
+  }
+
+  // ── 写工作区：路径/重名/审计（写是 2026-11-07 加的，读的四条边界原样保留）──
+  const WRITES_LOG = path.join(DATA, "writes.jsonl");
+
+  /** 写目标：只允许落在授权文件夹里；隐藏文件、AGENTS.md、可执行扩展名一律拒 */
+  function wfWritePath(dir, rel) {
+    const segs = String(rel ?? "").replace(/\\/g, "/").split("/").filter(Boolean);
+    if (!segs.length || segs.length > 8) return null;
+    if (segs.some((s) => s.startsWith("."))) return null;          // .dsh / .git / 隐藏文件
+    if (segs.some((s) => /^AGENTS\.md$/i.test(s))) return null;    // 写它能改 AI 的行为
+    if (segs.some((s) => s.length > 60)) return null;              // 单段太长会 ENAMETOOLONG（中文 3 字节）
+    const joined = segs.join("/");
+    if (joined.length > 160) return null;
+    if (/[\u0000-\u001f]/.test(joined)) return null;               // 控制字符：路径 API 会直接抛错
+    const full = path.resolve(dir, joined);
+    const back = path.relative(dir, full);
+    if (!back || back.startsWith("..") || path.isAbsolute(back)) return null;
+    // 父目录可能是软链接：找到最近的**已存在祖先**，realpath 必须还在授权目录里
+    let probe = path.dirname(full);
+    while (!fs.existsSync(probe)) { const up = path.dirname(probe); if (up === probe) break; probe = up; }
+    let realBase, realProbe;
+    try { realBase = fs.realpathSync(dir); realProbe = fs.realpathSync(probe); } catch { return null; }
+    const rback = path.relative(realBase, realProbe);
+    if (rback.startsWith("..") || path.isAbsolute(rback)) return null;
+    return full;
+  }
+
+  /** 重名就加序号 —— **绝不覆盖**学生已有的文件（和「带走」的 uniqueDirName 同一条规矩）*/
+  function uniqueWfName(full) {
+    if (!fs.existsSync(full)) return full;
+    const ext = path.extname(full), base = full.slice(0, full.length - ext.length);
+    for (let i = 2; i < 100; i++) { const f = base + " (" + i + ")" + ext; if (!fs.existsSync(f)) return f; }
+    return null;
+  }
+
+  /**
+   * 这个作品以前是不是往「同一个授权文件夹里的同一个相对路径」写过？
+   * 覆盖只认这个 —— 依据是 append-only 的 writes.jsonl（2026-11-08 起带 dir 字段）。
+   *
+   * 为什么需要覆盖：作品要"一条会话一个文件、每次打开读回来"，只新建的话每次保存都会
+   * 多出一份 `会话.json (2)`，读的人永远猜不到哪份新。**但规矩没放松**：学生的文件、
+   * 别的作品写的文件，一律不许覆盖；只许覆盖"本作品本账号在同一个文件夹里写过的"。
+   * ⚠️ 必须同时比 dir：学生在 A 文件夹写过同名文件，不能拿它当通行证去覆盖 B 文件夹里
+   *    学生自己的同名文件（那正是"绝不覆盖"这条红线要防的事）。
+   */
+  function wfWroteBefore(user, projectId, dirRel, relPath) {
+    try {
+      for (const line of fs.readFileSync(WRITES_LOG, "utf8").split("\n")) {
+        if (!line) continue;
+        let r; try { r = JSON.parse(line); } catch { continue; }
+        if (r.by === user && r.project === projectId && r.path === relPath &&
+            String(r.dir ?? "") === String(dirRel ?? "")) return true;
+      }
+    } catch {}
+    return false;
+  }
+
+  /** 列一层目录（2026-11-08 加）：作品要"每次打开直接读授权文件夹里的会话文件"，
+      而平台原来只有「按路径读单文件」，没有列目录 —— 读的人只能硬编码文件名。
+      边界和读一样：只在授权文件夹里、只列一层、隐藏文件和 AGENTS.md 不列、最多 500 条。 */
+  function wfListOneLevel(dir) {
+    let ents = [];
+    try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return null; }
+    const out = [];
+    for (const d of ents) {
+      if (d.name.startsWith(".")) continue;
+      if (/^AGENTS\.md$/i.test(d.name)) continue;
+      const fp = path.join(dir, d.name);
+      let s; try { s = fs.statSync(fp); } catch { continue; }
+      out.push({ name: d.name, full: fp, dir: s.isDirectory(), bytes: s.isDirectory() ? 0 : s.size, mtime: s.mtimeMs });
+      if (out.length >= 500) break;
+    }
+    return out;
   }
 
 
@@ -602,7 +703,8 @@ export function createCommunity({ root, workspaceDirOf, injectStorageShim, safeW
     const entryUrl = fileUrl(p.entry);
     const save = readSave(p.id, me.username);
     const isAuthor = p.author === me.username;
-    const wsOn = (p.need ?? []).includes("workspace");   // 作品申请了「读访客工作区」才开这套桥
+    const wsOn = (p.need ?? []).includes("workspace") || (p.need ?? []).includes("workspace:write");
+    const wsWrite = (p.need ?? []).includes("workspace:write");   // 只有申请了写，才给 工作区.写()
     let stage;
     if (p.type === "read" && MD_EXT.has(path.extname(p.entry).slice(1).toLowerCase())) {
       stage = '<div class="reader" id="reader">正在排版…</div>' +
@@ -615,13 +717,18 @@ export function createCommunity({ root, workspaceDirOf, injectStorageShim, safeW
       stage = '<div class="viewwrap"><video controls playsinline src="' + entryUrl + '"></video></div>';
     } else {
       // 能用的项目：沙箱里跑，不给 allow-same-origin（碰不到平台登录态）
-      stage = '<iframe class="frame" id="frame" sandbox="allow-scripts allow-popups allow-forms allow-modals allow-pointer-lock" ' +
+      // 3D 作品（Godot / Unity 导出）第一下点击就要锁定鼠标，没这个权限主角没法转身；
+      // 读档、切全屏、下载也都要各自的标志。沙箱标志里**没有 allow-fullscreen 这一项**（屏幕方向才没有），
+      // 全屏本来就被浏览器放行 —— 写进去只会让 Chrome 报「无效的 sandbox 标志」，别加。
+      stage = '<iframe class="frame" id="frame" sandbox="allow-scripts allow-same-origin allow-popups allow-forms ' +
+        'allow-modals allow-pointer-lock allow-downloads" ' +
         'referrerpolicy="no-referrer" src="' + entryUrl + '"></iframe>';
     }
     return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(p.title)} · 广场</title>
 <link rel="stylesheet" href="/theme.css">
+<link rel="stylesheet" href="/workspace-write.css">
 <style>
   /* 全部走设计系统令牌，见 web/theme.css */
   *{box-sizing:border-box}
@@ -631,8 +738,21 @@ export function createCommunity({ root, workspaceDirOf, injectStorageShim, safeW
   .bar .sp{flex:1}
   .bar a,.bar button{font:inherit;font-size:13px;color:var(--pui-ink-2);background:transparent;
     border:1px solid var(--pui-line-strong);border-radius:9px;padding:6px 12px;text-decoration:none;cursor:pointer}
+  /* 手机顶栏：标题会被挤到换行、按钮里的字也会折成两行（实测 390px）—— 收紧间距、禁止折行 */
+  @media (max-width:520px){
+    .bar{padding:8px 10px;gap:8px;flex-wrap:nowrap}
+    .bar .t{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+    .bar .cap{display:none}
+    .bar .sp{flex:1 1 auto}
+    .bar a,.bar button{font-size:12px;padding:5px 9px;white-space:nowrap;flex:0 0 auto}
+  }
   .frame{width:100%;height:calc(100vh - 49px);border:0;background:var(--pui-bg);display:block;touch-action:manipulation}
   body.embed .frame{height:100vh}
+  /* 作品页用 flex 撑满：顶栏高度会随屏幕/按钮变（手机上 55px，不是 49），
+     写死 calc(100vh - 49px) 会让作品底部多出几像素、整页能滚动（2026-11-08 手机实测 6px）。
+     只对"iframe 作品"生效，read/view 那两种不动。 */
+  body:has(> .frame){display:flex;flex-direction:column;height:100dvh;overflow:hidden}
+  body:has(> .frame) .frame{flex:1;min-height:0;height:auto}
   .viewwrap{display:flex;align-items:center;justify-content:center;min-height:calc(100vh - 49px);background:var(--pui-bg-raised);padding:18px}
   body.embed .viewwrap{min-height:100vh}
   .viewwrap img,.viewwrap video{max-width:100%;max-height:calc(100vh - 90px);border-radius:12px;display:block}
@@ -651,20 +771,51 @@ ${embed ? "" : `<div class="bar">
   <span class="t">${esc(p.title)}</span>
   <span class="cap">${esc(p.authorName ?? p.author)} · v${p.version}</span>
   <span class="sp"></span>
+  ${wsOn ? '<button id="wsBarMini" class="ws-mini" type="button" title="查看 / 收回工作区授权" style="display:none">已授权</button>' : ""}
   ${isAuthor ? '<a href="/community.html#' + p.id + '">我发布的</a>' : ""}
   ${isAuthor ? "" : '<button id="take">复制到我的平台</button>'}
   <a href="/community.html">← 回广场</a>
 </div>`}
 ${stage}
-<div id="wsPick" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9;align-items:center;justify-content:center">
-  <div style="background:var(--pui-card);color:var(--pui-ink);border-radius:12px;padding:16px;max-width:440px;max-height:72vh;overflow:auto;width:86vw">
-    <div style="font-weight:600;margin-bottom:6px">把这个作品开放到你的哪个文件夹？</div>
-    <div class="cap" id="wsTip" style="margin-bottom:8px"></div>
-    <div id="wsList"></div>
-    <div style="margin-top:12px;text-align:right">
-      <button id="wsCancel" style="font:inherit;padding:6px 12px;border-radius:9px;border:1px solid var(--pui-line-strong);background:transparent;color:inherit;cursor:pointer">取消</button>
+<div id="wsPick" class="ws-modal" role="dialog" aria-modal="true" aria-labelledby="wsTitle">
+  <div class="ws-card">
+    <div class="ws-head">
+      <span class="ws-ico" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.2l1.8 2h8A2.5 2.5 0 0 1 21 9.5v7A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5v-9Z"/><path d="M9 13h6M12.5 10.5 15 13l-2.5 2.5"/></svg></span>
+      <div>
+        <div class="ws-title" id="wsTitle">开放你的工作区</div>
+        <div class="ws-sub">《${esc(p.title)}》想用你工作区里的文件</div>
+      </div>
+      <button class="ws-x" id="wsClose" type="button" aria-label="关闭">×</button>
+    </div>
+    <div class="ws-perms">
+      <span class="ws-chip">可读</span>
+      ${wsWrite ? '<span class="ws-chip write" id="wsChipWrite">可新建文件</span>' : ""}
+    </div>
+    <div class="ws-tip" id="wsTip"></div>
+    ${wsWrite ? '<div class="ws-mkdir">' +
+      '<input id="wsNewName" type="text" maxlength="40" placeholder="新建一个文件夹，比如：学习助手">' +
+      '<button class="ws-btn" id="wsNewBtn" type="button">新建</button>' +
+      '</div>' : ""}
+    <div class="ws-list" id="wsList"></div>
+    ${wsWrite ? '<label class="ws-write" id="wsWriteRow">' +
+      '<span class="ws-switch"><input type="checkbox" id="wsWrite" checked><span class="ws-knob"></span></span>' +
+      '<span class="ws-write-txt"><b>允许它新建文件</b><small>只新建、不覆盖；最多 20 个 / 8MB；随时可撤销</small></span>' +
+      '</label>' : ""}
+    <div class="ws-foot">
+      <span class="ws-note">一直有效，点「收回」可随时取消</span>
+      <button class="ws-btn" id="wsCancel" type="button">取消</button>
     </div>
   </div>
+</div>
+<div id="wsBar" class="ws-bar" role="status" aria-live="polite">
+  <span class="ws-bar-ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.2l1.8 2h8A2.5 2.5 0 0 1 21 9.5v7A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5v-9Z"/><path d="m9 13 2 2 4-4"/></svg></span>
+  <span class="ws-bar-main">
+    <span class="ws-bar-k" id="wsBarText"></span>
+    <span class="ws-bar-sub" id="wsBarSub"></span>
+  </span>
+  <button class="ws-bar-btn" id="wsUndo" type="button" style="display:none">撤销写入</button>
+  <button class="ws-bar-btn" id="wsRevoke" type="button">收回</button>
+  <button class="ws-bar-x" id="wsBarClose" type="button" title="收起" aria-label="收起">×</button>
 </div>
 <script>
 // ── 存档桥：沙箱里的项目 postMessage 给这层，由平台替它存（见方案 §4.5）──
@@ -693,13 +844,20 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
       return;
     }
     // ── 问AI：作品要平台模型时，由**这层**（同源、带登录态）替它调 ──
-    // 参数（prompt/messages/system/model/maxTokens/temperature）原样转给服务端；
-    // 身份和"记账给谁"都由服务端决定，作品改不了。
+    // 参数**原样**转给服务端（2026-11-07：以前只挑 6 个字段，tools 全被丢掉，
+    // 于是"接工具"这件事在广场里根本走不通）；身份和"记账给谁"仍由服务端决定。
     if (m.t === "projAsk") {
+      var body = { id: ${JSON.stringify(p.id)} };
+      var src = m.参数 && typeof m.参数 === "object" ? m.参数 : m;   // 老写法（参数摊平）也认
+      for (var k in src) {
+        if (!Object.prototype.hasOwnProperty.call(src, k)) continue;
+        if (k === "t" || k === "rid" || k === "id" || k === "工具") continue;
+        body[k] = src[k];
+      }
+      if (m.工具) body.tool = m.工具;
       fetch("/api/community/ai", {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ id: ${JSON.stringify(p.id)}, prompt: m.prompt, messages: m.messages,
-          system: m.system, model: m.model, maxTokens: m.maxTokens, temperature: m.temperature })
+        body: JSON.stringify(body)
       }).then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
         .then(function (x) {
           f.contentWindow.postMessage({ t: "projAskResult", rid: m.rid, ok: x.ok,
@@ -749,38 +907,132 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
 // 授权由**打开作品的人当场决定**（选一个文件夹）；只存服务端内存，关掉作品后 90 秒作废。
 // 所以作品自己碰不到任何人的工作区 —— 它只能请求，能读到什么由访问者点的那一下决定。
 (function () {
-  var pid = ${JSON.stringify(p.id)}, WSON = ${wsOn ? "true" : "false"};
+  var pid = ${JSON.stringify(p.id)}, WSON = ${wsOn ? "true" : "false"}, WSWRITE = ${wsWrite ? "true" : "false"};
   if (!WSON) return;
   function reply(rid, ok, value, error) {
     var f = document.getElementById("frame");
     if (f && f.contentWindow) f.contentWindow.postMessage({ t: "projWsResult", rid: rid, ok: ok, value: value, error: error }, "*");
   }
-  function closePick() { document.getElementById("wsPick").style.display = "none"; }
+  function closePick() { document.getElementById("wsPick").classList.remove("show"); }
+  function escHtml(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+    });
+  }
+  var collapsed = false, _barTimer = 0;   // 访客点了「×」：条收起，改在壳顶栏留一个「已授权」小按钮（2026-11-08 他要求）
+  function paint(g) {
+    var bar = document.getElementById("wsBar"), txt = document.getElementById("wsBarText"),
+        sub = document.getElementById("wsBarSub"), undo = document.getElementById("wsUndo"),
+        mini = document.getElementById("wsBarMini");
+    if (!bar) return;
+    if (!g) { bar.classList.remove("show"); collapsed = false; if (mini) mini.style.display = "none"; return; }
+    txt.textContent = "这个作品" + (g.write ? "能读写" : "能读") + "「" + g.path + "」";
+    sub.textContent = g.write && g.written ? "已写入 " + g.written + " 个文件" : "一直有效，点「收回」可随时取消";
+    undo.style.display = g.write && g.written ? "" : "none";
+    if (mini) mini.style.display = collapsed ? "" : "none";   // 收起着就留着顶栏入口，没收起才收掉
+    if (!collapsed) bar.classList.add("show");
+    /* 手机上条会压住作品底部的输入框（他 2026-11-08 报的）：亮 2.5 秒让人看见，然后自动收起，
+       顶栏留「已授权」入口，随时能叫回来。桌面不动。 */
+    if (!collapsed && window.matchMedia && window.matchMedia("(max-width:520px)").matches) {
+      clearTimeout(_barTimer);
+      _barTimer = setTimeout(function () {
+        collapsed = true; bar.classList.remove("show");
+        if (mini) mini.style.display = "";
+      }, 2500);
+    }
+  }
+  /* 收起的「×」：条让开，不改作品本身的高度。
+     （条固定在右下角会压住作品底部输入框/发送键；直接压缩作品会让整块布局变矮，他不接受 —— 2026-11-08） */
+  (function () {
+    var bar = document.getElementById("wsBar"), mini = document.getElementById("wsBarMini"),
+        x = document.getElementById("wsBarClose");
+    if (x && bar) x.onclick = function () {
+      collapsed = true; bar.classList.remove("show");
+      if (mini) mini.style.display = "";
+    };
+    if (mini) mini.onclick = function () {
+      collapsed = false; mini.style.display = "none";
+      if (bar) bar.classList.add("show");
+    };
+  })();
+  function state() {
+    return fetch("/api/community/grant?id=" + encodeURIComponent(pid))
+      .then(function (r) { return r.json(); })
+      .then(function (j) { paint(j.granted); return j.granted; })
+      .catch(function () { return null; });   // 心跳失败不刷屏（下次再来）
+  }
+  function b64(buf) {
+    var u = new Uint8Array(buf), s = "", n = 0x8000;
+    for (var i = 0; i < u.length; i += n) s += String.fromCharCode.apply(null, u.subarray(i, i + n));
+    return btoa(s);
+  }
+  var FOLDER_ICO = '<span class="ws-fico" aria-hidden="true"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.2l1.8 2h8A2.5 2.5 0 0 1 21 9.5v7A2.5 2.5 0 0 1 18.5 19h-13A2.5 2.5 0 0 1 3 16.5v-9Z"/></svg></span>';
+  // 选中一个文件夹 = 授权（列表里点、或新建完自动调，两条路共用）
+  function grant(rid, name, ws, btn) {
+    var cb = document.getElementById("wsWrite");
+    var allowWrite = WSWRITE && cb && cb.checked;
+    if (btn) btn.disabled = true;                // 防连点：请求没回来又点一次
+    return fetch("/api/community/grant", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id: pid, path: name, ws: ws, write: allowWrite }) })
+      .then(function (r) { return r.json().then(function (x) { return { ok: r.ok, x: x }; }); })
+      .then(function (o) {
+        closePick();
+        if (!o.ok) return reply(rid, false, null, o.x.error);
+        paint(o.x.granted);                        // 状态条立刻出现，访客看得见"开了什么"
+        reply(rid, true, o.x.granted);
+      })
+      .catch(function (e) { closePick(); reply(rid, false, null, String(e.message || e)); });
+  }
   function pick(rid, tip) {
     var box = document.getElementById("wsPick"), list = document.getElementById("wsList");
-    document.getElementById("wsTip").textContent = tip || "开放后这个作品就能读你选的那个文件夹（关掉作品就失效，随时可收回）";
-    list.innerHTML = '<div class="cap">读取你的工作区…</div>';
-    box.style.display = "flex";
-    document.getElementById("wsCancel").onclick = function () { closePick(); reply(rid, false, null, "取消了"); };
+    document.getElementById("wsTip").textContent = tip || (WSWRITE
+      ? "选一个文件夹开放给它。它只能在这个文件夹里新建文件，不会改动你已有的。"
+      : "选一个文件夹开放给它。它只能读这个文件夹里的东西。");
+    list.innerHTML = '<div class="ws-empty">读取你的工作区…</div>';
+    box.classList.add("show");
+    var cancel = function () { closePick(); reply(rid, false, null, "取消了"); };
+    document.getElementById("wsCancel").onclick = cancel;
+    document.getElementById("wsClose").onclick = cancel;
     fetch("/api/workspace/files").then(function (r) { return r.json(); }).then(function (j) {
       var dirs = (j.files || []).filter(function (x) { return x.dir; });
-      if (!dirs.length) { list.innerHTML = '<div class="cap">你的工作区里还没有文件夹。</div>'; return; }
+      if (!dirs.length) { list.innerHTML = '<div class="ws-empty">你的工作区里还没有文件夹。先去建一个再来。</div>'; return; }
       list.innerHTML = dirs.map(function (d, i) {
-        return '<button data-i="' + i + '" style="display:block;width:100%;text-align:left;margin:4px 0;font:inherit;padding:8px 10px;border-radius:9px;border:1px solid var(--pui-line-strong);background:transparent;color:inherit;cursor:pointer">' +
-          d.name + (d.wsTitle ? ' <span class="cap">（' + d.wsTitle + "）</span>" : "") + "</button>";
+        return '<button class="ws-folder" data-i="' + i + '">' + FOLDER_ICO +
+          '<span class="ws-fname">' + escHtml(d.name) +
+          (d.wsTitle ? '<span class="ws-fws">（' + escHtml(d.wsTitle) + '）</span>' : "") +
+          '</span><span class="ws-arrow" aria-hidden="true">›</span></button>';
       }).join("");
       list.querySelectorAll("button[data-i]").forEach(function (b) {
-        b.onclick = function () {
-          var d = dirs[Number(b.dataset.i)];
-          fetch("/api/community/grant", { method: "POST", headers: { "content-type": "application/json" },
-            body: JSON.stringify({ id: pid, path: d.name, ws: d.ws }) })
-            .then(function (r) { return r.json().then(function (x) { return { ok: r.ok, x: x }; }); })
-            .then(function (o) { closePick(); o.ok ? reply(rid, true, o.x.granted) : reply(rid, false, null, o.x.error); })
-            .catch(function (e) { closePick(); reply(rid, false, null, String(e.message || e)); });
-        };
+        b.onclick = function () { var d = dirs[Number(b.dataset.i)]; grant(rid, d.name, d.ws, b); };
       });
-    }).catch(function (e) { list.innerHTML = '<div class="cap">读取失败：' + e.message + "</div>"; });
+      // 新建文件夹（2026-11-08）：建完直接选中它 —— "新建 + 授权"一步到位
+      var nb = document.getElementById("wsNewBtn"), ni = document.getElementById("wsNewName");
+      if (nb && ni) {
+        nb.onclick = function () {
+          var name = String(ni.value || "").trim();
+          if (!name) { ni.focus(); return; }
+          var old = nb.textContent;
+          nb.disabled = true; nb.textContent = "建…";
+          fetch("/api/workspace/mkdir", { method: "POST", headers: { "content-type": "application/json" },
+            body: JSON.stringify({ path: name }) })
+            .then(function (r) { return r.json().then(function (x) { return { ok: r.ok, x: x }; }); })
+            .then(function (o) {
+              nb.disabled = false; nb.textContent = old;
+              if (!o.ok) { alert("建不了：" + (o.x.error || "未知原因")); return; }
+              grant(rid, o.x.path || name, undefined, nb);
+            })
+            .catch(function (e) { nb.disabled = false; nb.textContent = old; alert("建不了：" + e.message); });
+        };
+        ni.onkeydown = function (e) { if (e.key === "Enter") { e.preventDefault(); nb.onclick(); } };
+      }
+    }).catch(function (e) { list.innerHTML = '<div class="ws-empty">读取失败：' + escHtml(e.message) + "</div>"; });
   }
+  // 关掉"可新建文件"时，权限标签跟着变灰 —— 别让人以为还能写
+  var wsCb = document.getElementById("wsWrite");
+  if (wsCb) wsCb.onchange = function () {
+    var chip = document.getElementById("wsChipWrite");
+    if (chip) chip.classList.toggle("off", !wsCb.checked);
+  };
   window.addEventListener("message", function (e) {
     var f = document.getElementById("frame");
     if (!f || e.source !== f.contentWindow) return;
@@ -793,7 +1045,7 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
     }
     if (m.t === "projWsRevoke") {
       return fetch("/api/community/grant/revoke", { method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ id: pid }) }).then(function () { reply(m.rid, true, null); })
+        body: JSON.stringify({ id: pid }) }).then(function () { paint(null); reply(m.rid, true, null); })
         .catch(function (e2) { reply(m.rid, false, null, String(e2.message || e2)); });
     }
     if (m.t === "projWsRead") {
@@ -802,9 +1054,47 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
         .then(function (o) { o.ok ? reply(m.rid, true, o.x) : reply(m.rid, false, null, o.x.error); })
         .catch(function (e2) { reply(m.rid, false, null, String(e2.message || e2)); });
     }
+    if (m.t === "projWsList") {
+      return fetch("/api/community/wf/list?id=" + encodeURIComponent(pid) + "&path=" + encodeURIComponent(String(m.path || "")))
+        .then(function (r) { return r.json().then(function (x) { return { ok: r.ok, x: x }; }); })
+        .then(function (o) { o.ok ? reply(m.rid, true, o.x) : reply(m.rid, false, null, o.x.error); })
+        .catch(function (e2) { reply(m.rid, false, null, String(e2.message || e2)); });
+    }
+    // ── 写：字节/文本交到这里，由同源这层替作品落盘（服务端再校验路径/覆盖/上限）──
+    if (m.t === "projWsWrite") {
+      if (!WSWRITE) return reply(m.rid, false, null, "这个作品没有申请「写工作区」能力");
+      var body = { id: pid, path: String(m.path || "") };
+      if (m.overwrite === true) body.overwrite = true;
+      if (m.buf) body.data = b64(m.buf); else body.text = String(m.text == null ? "" : m.text);
+      return fetch("/api/community/wf", { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify(body) })
+        .then(function (r) { return r.json().then(function (x) { return { ok: r.ok, x: x }; }); })
+        .then(function (o) { if (o.ok) { state(); reply(m.rid, true, o.x); }
+          else reply(m.rid, false, null, o.x.error); })
+        .catch(function (e2) { reply(m.rid, false, null, String(e2.message || e2)); });
+    }
+    // ── 撤销：只删"这次授权内新建的"文件，别人已有的一个不碰 ──
+    if (m.t === "projWsUndo") {
+      return fetch("/api/community/wf/undo", { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ id: pid }) })
+        .then(function (r) { return r.json().then(function (x) { return { ok: r.ok, x: x }; }); })
+        .then(function (o) { if (o.ok) { state(); reply(m.rid, true, o.x); }
+          else reply(m.rid, false, null, o.x.error); })
+        .catch(function (e2) { reply(m.rid, false, null, String(e2.message || e2)); });
+    }
   });
+  // 状态条上的两个按钮：撤销写入 / 收回授权（收回不删文件，只断权限）
+  document.getElementById("wsUndo").onclick = function () {
+    fetch("/api/community/wf/undo", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id: pid }) }).then(state).catch(function () {});
+  };
+  document.getElementById("wsRevoke").onclick = function () {
+    fetch("/api/community/grant/revoke", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id: pid }) }).then(function () { paint(null); }).catch(function () {});
+  };
   // 心跳：作品开着就每 30 秒续一次；关掉后没人续，90 秒自动作废（不是"离开页面"立刻失效）
-  setInterval(function () { fetch("/api/community/grant?id=" + encodeURIComponent(pid)).catch(function () {}); }, 30000);
+  setInterval(state, 30000);
+  state();
 })();
 <\/script>
 </body></html>`;
@@ -838,7 +1128,11 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
     // HTML 例外，仍然 no-store：它的响应体里**按人注入**了存档 API（injectSaveApi(html, p, me)），
     //   同一个网址对不同用户内容不同，缓存会串味 —— 这点小文件重下就重下吧。
     const isHtml = ext === "html" || ext === "htm";
-    const etag = '"' + st.size.toString(16) + "-" + Math.floor(st.mtimeMs).toString(16) + '"';
+    // HTML 的响应体按身份注入、响应头也跟着变（匿名版 CSP 不出 allow-popups）：
+    // 爬虫先以匿名身份取过一次，浏览器再拿"匿名版"的 ETag 复核，就会 304 回一个弹不出窗的版本。
+    // 所以 HTML 的 ETag 带上身份口径和 CSP 版本号（改了 CSP 务必 +1）。
+    const htmlVariant = isHtml ? "g" + (me?.username ? "u" : "a") + "1" : "";
+    const etag = '"' + htmlVariant + st.size.toString(16) + "-" + Math.floor(st.mtimeMs).toString(16) + '"';
     if (!isHtml && req.headers["if-none-match"] === etag) {
       res.writeHead(304, { etag, "cache-control": "no-cache" });
       res.end();                      // ⚠️ 必须 end()：只 writeHead 不发 body，客户端会一直等到超时（nginx 504）
@@ -847,11 +1141,24 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
     const head = {
       "content-type": MIME[ext] ?? "application/octet-stream",
       "cache-control": isHtml ? "no-store" : "no-cache",
-      ...(isHtml ? {} : { etag, "last-modified": new Date(st.mtimeMs).toUTCString() }),
+      ...(isHtml ? { etag } : { etag, "last-modified": new Date(st.mtimeMs).toUTCString() }),
       "x-content-type-options": "nosniff",
     };
+    // ⚠️ 别加 Cross-Origin-Opener-Policy —— CSP 里写了 sandbox 的文档在 Chrome 里忽略 COOP，
+    //    加了只会有控制台警告，拿不到跨源隔离
     if (isHtml || ext === "svg") {
-      head["content-security-policy"] = "sandbox allow-scripts";   // 直接被打开也进不了平台上下文
+      // 直接被打开也进不了平台上下文（沙箱 + 无同源 ⇒ 读不到任何 cookie）。
+      // blob: / 'unsafe-eval' 是给**引擎类作品**的：Godot、Unity 这类导出脚本必须 eval，
+      // 资源由 blob: 的加载器去取 —— 学生自己写的页面不靠它们。
+      // allow-popups / allow-same-origin：作品常要开新窗口（比如游戏里的"在新标签打开"），
+      //   而沙箱里新窗口默认是新沙箱；不给 same-origin，新窗口会一直弹 30 秒。
+      // ⚠️ 带 sandbox 的 CSP 只认沙箱关键字 —— 再塞 script-src 整条就解析失败（Chrome：'script-src' 不是合法 sandbox 标志），
+      //    沙箱随之失效，父页面还能用脚本去取它（实测失败一个 sandbox 标志都吃）。脚本/worker 的放行交给下面那条。
+      // allow-pointer-lock 是给 3D 作品（Godot / Unity）的：第一下点击就要锁鼠标，否则主角转不了身 ——
+      //    2026-11 实测加了这条之后，工坊/广场壳里都能正常锁（之前 Chrome 报 blocked in a sandboxed frame）。
+      head["content-security-policy"] = "sandbox allow-scripts allow-same-origin allow-popups allow-downloads allow-pointer-lock; " +
+        "script-src 'self' 'unsafe-inline' 'unsafe-eval' blob: data:; worker-src 'self' blob:; " +
+        "object-src 'none'; base-uri 'none'; frame-ancestors 'self'";
     }
     // ── HTML：要按人注入存档/身份，只能整段读进来改写 ──
     if (isHtml) {
@@ -934,8 +1241,11 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
         "i.onchange=function(){var f2=i.files&&i.files[0];if(!f2)return rej(new Error('没选文件'));送(f2).then(res,rej);};i.click();});}" +
         "window.上传={送:送,选:选};})();"
       : "";
-    // ── 读访客工作区：作品在 project.json 的 need 里写了 "workspace" 才给这个 API ──
-    const wsTag = (p.need ?? []).includes("workspace")
+    // ── 读/写访客工作区：need 里写 "workspace"（只读）或 "workspace:write"（读+写）才给这套 API ──
+    // 写也要注入 写()：没申请就不给，避免"有函数但一用就 403"的半成品（§4.10 的规矩）。
+    const wsRead = (p.need ?? []).includes("workspace");
+    const wsWrite = (p.need ?? []).includes("workspace:write");
+    const wsTag = (wsRead || wsWrite)
       ? "(function(){var pend={},seq=0;window.addEventListener('message',function(e){var m=e.data||{};" +
         "if(m.t!=='projWsResult')return;var q=pend[m.rid];if(!q)return;delete pend[m.rid];" +
         "if(m.ok)q.res(m.value);else q.rej(new Error(m.error||'失败'));});" +
@@ -943,8 +1253,22 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
         "var m={t:t,rid:rid};for(var k in (p||{}))m[k]=p[k];parent.postMessage(m,'*');});}" +
         "window.工作区={选:function(tip){return ask('projWsPick',{tip:String(tip||'')});}," +
         "读:function(path){return ask('projWsRead',{path:String(path||'')});}," +
+        // 列一层目录（2026-11-08）：不列的话作品只能硬编码文件名，"每次读回来"就是空话
+        "列表:function(path){return ask('projWsList',{path:String(path||'')});}," +
         "状态:function(){return ask('projWsState',{});}," +
-        "收回:function(){return ask('projWsRevoke',{});}};})();"
+        "收回:function(){return ask('projWsRevoke',{});}" +
+        (wsWrite
+          ? ",写:function(path,内容,选项){return new Promise(function(res,rej){var rid='w'+(++seq);pend[rid]={res:res,rej:rej};" +
+            "var m={t:'projWsWrite',rid:rid,path:String(path||'')};" +
+            // 覆盖要显式传 {覆盖:true}；服务端只认"本作品以前在这个文件夹里写过的路径"
+            "if(选项&&选项.覆盖===true)m.overwrite=true;" +
+            "if(typeof 内容==='string'){m.text=内容;parent.postMessage(m,'*');return;}" +
+            "var pr=(内容&&typeof 内容.arrayBuffer==='function')?内容.arrayBuffer():Promise.resolve(内容);" +
+            "pr.then(function(buf){if(buf&&buf.buffer)buf=buf.buffer;" +
+            "if(!(buf instanceof ArrayBuffer))return rej(new Error('内容要是字符串、Blob 或 ArrayBuffer'));" +
+            "m.buf=buf;parent.postMessage(m,'*',[buf]);}).catch(rej);})}"
+          : "") +
+        "};})();"
       : "";
     // ── 调平台 AI：作品在 project.json 的 need 里写了 "ai" 才给这个函数 ──
     // 作品自己**拿不到、也不需要钥匙**（沙箱里没有登录态）—— 它只把业务参数 postMessage
@@ -955,15 +1279,14 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
       ? "(function(){var pend={},seq=0;window.addEventListener('message',function(e){var m=e.data||{};" +
         "if(m.t!=='projAskResult')return;var q=pend[m.rid];if(!q)return;delete pend[m.rid];" +
         "if(m.ok)q.res(m.value);else q.rej(new Error(m.error||'AI 调用失败'));});" +
-        "window.问AI=function(参数){return new Promise(function(res,rej){var rid='a'+(++seq);pend[rid]={res:res,rej:rej};" +
-        "var m={t:'projAsk',rid:rid};参数=参数||{};" +
-        "if(参数.prompt!=null)m.prompt=String(参数.prompt);" +
-        "if(参数.messages!=null)m.messages=参数.messages;" +
-        "if(参数.system!=null)m.system=String(参数.system);" +
-        "if(参数.model!=null)m.model=String(参数.model);" +
-        "if(参数.maxTokens!=null)m.maxTokens=Number(参数.maxTokens);" +
-        "if(typeof 参数.temperature==='number')m.temperature=参数.temperature;" +
-        "parent.postMessage(m,'*');});};})();"
+        // 寄()：把一次模型请求（或一次内置工具调用）交给壳页面，等它把结果送回来
+        "function 寄(m){return new Promise(function(res,rej){var rid='a'+(++seq);pend[rid]={res:res,rej:rej};" +
+        "m.t='projAsk';m.rid=rid;parent.postMessage(m,'*');});}" +
+        ASK_AI_CLIENT_JS +
+        // 参数原样交给壳页面（tools/tool_choice 也照传）；内置工具（搜索/抓取）另走一条
+        "__装配问AI__({请求:function(body){return 寄({参数:body});}," +
+        "内置:function(名,参){return 寄({工具:{name:名,args:参}});}});" +
+        "})();"
       : "";
     const tag = "<scr" + "ipt>window.__SAVE__=" + JSON.stringify(bag.save) +
       ";window.__SHARED__=" + JSON.stringify(bag.shared) + ";" +
@@ -1110,10 +1433,16 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
       const { src, list } = picked;
       if (!src && !list) return done(400, { error: "路径不合法" });
       if (src && !fs.existsSync(src)) return done(404, { error: "这个文件/文件夹不存在" });
-      const title = clampText(body.title, MAX_TITLE) ||
+      // ⚠️ 说明书里的 title 也要参与"这条是不是同一个作品"的判断（2026-11-07 修）。
+      // 之前只拿**路径名**当标题去比对：项目改名成 project.json 里的 title 之后再发一版，
+      // 既找不到旧记录（标题对不上）→ 变成**新建**，广场上多一条重复的，版本链也断了。
+      const srcDir = src && fs.statSync(src).isDirectory() ? src : null;
+      const srcMan = srcDir ? readManifest(srcDir) : null;
+      const title = clampText(body.title, MAX_TITLE) || clampText(srcMan?.title, MAX_TITLE) ||
         path.basename(src ?? (list[0].rel.split("/")[0] || "我的项目")).replace(/\.(html?|md)$/i, "");
       if (!title) return done(400, { error: "给它起个名字" });
-      const type = ["run", "read", "view"].includes(body.type) ? body.type : undefined;
+      const type = ["run", "read", "view"].includes(body.type) ? body.type
+        : (srcMan && ["run", "read", "view"].includes(srcMan.type) ? srcMan.type : undefined);
       // ── 同一个作者 + 同一个作品名 ⇒ 出**新版本**，不再新建（2026-09-26 修）──
       // 为什么：MCP 工具的说明书一直写着"同一个作品再发一次是发新版本"，
       // 但这条路径**每次都新建**，于是某位同学连发四次「我们班的生日墙」→ 广场上 4 条重复，
@@ -1122,7 +1451,8 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
       const same = (db.projects ?? []).find((x) => x.author === me.username && x.title === title && !x.hidden);
       if (same) {
         try {
-          pushVersion(same, list ? { sourcePaths: list, type } : { sourcePath: src, type }, body.note || "更新", me.username);
+          pushVersion(same, list ? { sourcePaths: list, type, desc: body.desc } : { sourcePath: src, type, desc: body.desc },
+            body.note || "更新", me.username);
         } catch (e) { return done(400, { error: String(e.message ?? e) }); }
         saveDb();
         return done(200, { ok: true, updated: true, project: { ...cardOf(same), url: "/p/" + same.id } });
@@ -1166,8 +1496,9 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
       if (picked.error) return done(picked.code, { error: picked.error });
       const { src, list } = picked;
       if ((!src || !fs.existsSync(src)) && !list) return done(400, { error: "路径不合法或不存在" });
-      try { pushVersion(p, list ? { sourcePaths: list, type: ["run", "read", "view"].includes(body.type) ? body.type : undefined }
-        : { sourcePath: src, type: ["run", "read", "view"].includes(body.type) ? body.type : undefined },
+      const t2 = ["run", "read", "view"].includes(body.type) ? body.type : undefined;
+      try { pushVersion(p, list ? { sourcePaths: list, type: t2, desc: body.desc }
+        : { sourcePath: src, type: t2, desc: body.desc },
         body.note || "更新", me.username); }
       catch (e) { return done(400, { error: String(e.message ?? e) }); }
       saveDb();
@@ -1444,22 +1775,25 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
         return done(403, { error: '这个项目没有申请 AI 能力 —— 在 project.json 的 need 里写 "ai" 再发一版' });
       if (typeof askAi !== "function") return done(503, { error: "平台 AI 没接上" });
       try {
-        const result = await askAi(me, { prompt: b.prompt, messages: b.messages, system: b.system,
-          model: b.model, maxTokens: b.maxTokens, temperature: b.temperature });
+        // 整个 body 交下去（2026-11-07）：askAi 那边参数原样透传，tools/tool_choice 之类的
+        // 一个都不拦；`id` 由它自己跳过。工具模式（b.tool）也走同一条。
+        const result = await askAi(me, b);
         return done(200, { result });
       } catch (e) { return done(502, { error: String(e?.message ?? e) }); }
     }
 
-    // ── 作品读访客的工作区（v2，2026-10-11）────────────────────────────────
-    // 设计见文件顶部 / §4.13：**访客自己选一个文件夹开放给这个作品**，平台代理读；
+    // ── 作品读/写访客的工作区（v2，2026-10-11；写 2026-11-07 加）────────────────
+    // 设计见文件顶部 / §4.13：**访客自己选一个文件夹开放给这个作品**，平台代理读/写；
     // 只在内存里、有 90s 心跳期，所以"关掉就作废、每次用都要重新授权"。
+    // 写比读多一道：作品要在 need 里写 "workspace:write"，访客还得勾"允许写"。
     if (action === "grant" && req.method === "GET") {
       const p = projectOf(url.searchParams.get("id") ?? "");
       if (!p) return done(404, { error: "没有这个项目" });
       touchGrant(me.username, p.id);              // GET 兼当心跳（壳页面定时打它续期）
       const g = wsGrantOf(me.username, p.id);
-      return done(200, { granted: g ? { path: g.path, ws: g.ws } : null,
-        need: (p.need ?? []).includes("workspace") });
+      const canRead = (p.need ?? []).includes("workspace") || (p.need ?? []).includes("workspace:write");
+      return done(200, { granted: g ? { path: g.path, ws: g.ws, write: !!g.write,
+        written: (g.created ?? []).length } : null, need: canRead });
     }
 
     if (action === "grant" && req.method === "POST") {
@@ -1468,15 +1802,22 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
       let body = {}; try { body = JSON.parse(parsed.text || "{}"); } catch { return done(400, { error: "格式不对" }); }
       const p = projectOf(body.id);
       if (!p) return done(404, { error: "没有这个项目" });
-      if (!(p.need ?? []).includes("workspace"))
+      const canRead = (p.need ?? []).includes("workspace") || (p.need ?? []).includes("workspace:write");
+      if (!canRead)
         return done(403, { error: "这个作品没有申请「读工作区」能力（在 project.json 的 need 里写 workspace 再发一版）" });
+      const canWrite = (p.need ?? []).includes("workspace:write");
+      if (body.write === true && !canWrite)
+        return done(403, { error: "这个作品没有申请「写工作区」能力（在 project.json 的 need 里写 workspace:write 再发一版）" });
       const dir = safeWorkspacePath(me, body.path, body.ws);
       if (!dir) return done(400, { error: "这个文件夹不在你的工作区里" });
       let st; try { st = fs.statSync(dir); } catch { return done(404, { error: "没有这个文件夹" }); }
       if (!st.isDirectory()) return done(400, { error: "要选一个文件夹，不是单个文件" });
       const rel = String(body.path ?? "").replace(/\\/g, "/").replace(/\/+$/, "");
-      grants.set(grantKey(me.username, p.id), { ws: body.ws ?? null, path: rel, dir, at: Date.now() });
-      return done(200, { ok: true, granted: { path: rel, ws: body.ws ?? null } });
+      // 写必须**显式勾选**：默认只读，免得"只想读的人"被多给了权限
+      const write = canWrite && body.write === true;
+      grants.set(grantKey(me.username, p.id), { ws: body.ws ?? null, path: rel, dir, at: Date.now(),
+        write, created: [], bytes: 0 });
+      return done(200, { ok: true, granted: { path: rel, ws: body.ws ?? null, write, written: 0 } });
     }
 
     if (action === "grant/revoke" && req.method === "POST") {
@@ -1486,11 +1827,47 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
       return done(200, { ok: true, revoked: true });
     }
 
+    // 列授权文件夹（一层）：作品"每次打开直接读回来"要用它，见 wfListOneLevel 的注释
+    if (action === "wf/list" && req.method === "GET") {
+      const p = projectOf(url.searchParams.get("id") ?? "");
+      if (!p) return done(404, { error: "没有这个项目" });
+      if (!(p.need ?? []).includes("workspace") && !(p.need ?? []).includes("workspace:write"))
+        return done(403, { error: "这个作品没有申请「读工作区」能力" });
+      const g = touchGrant(me.username, p.id);
+      if (!g) return done(403, { error: "你还没把工作区文件夹开放给这个作品（在作品里点『选文件夹』）" });
+      const sub = String(url.searchParams.get("path") ?? "").replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+      let full = g.dir;
+      if (sub) {
+        const segs = sub.split("/").filter(Boolean);
+        if (!segs.length || segs.some((s) => s.startsWith("."))) return done(400, { error: "路径不合法" });
+        full = path.resolve(g.dir, segs.join("/"));
+        const back = path.relative(g.dir, full);
+        if (!back || back.startsWith("..") || path.isAbsolute(back)) return done(400, { error: "路径不合法" });
+        // 软链接逃逸：存在就按 realpath 再核一次
+        try {
+          const realBase = fs.realpathSync(g.dir), real = fs.realpathSync(full);
+          const rback = path.relative(realBase, real);
+          if (rback.startsWith("..") || path.isAbsolute(rback)) return done(400, { error: "路径不合法" });
+        } catch {}
+      }
+      let st; try { st = fs.statSync(full); } catch { return done(404, { error: "没有这个文件夹" }); }
+      if (!st.isDirectory()) return done(400, { error: "那是个文件，不是文件夹" });
+      const list = wfListOneLevel(full);
+      if (!list) return done(400, { error: "读不了这个文件夹" });
+      return done(200, {
+        路径: path.relative(g.dir, full).split(path.sep).join("/"),
+        条目: list.map((x) => ({ 名字: x.name,
+          路径: path.relative(g.dir, x.full).split(path.sep).join("/"),
+          文件夹: x.dir, 字节: x.bytes, 修改时间: x.mtime })),
+      });
+    }
+
     // 代理读一个文件：只认**当前这个人**已经开放给**这个作品**的那个文件夹里的文件
     if (action === "wf" && req.method === "GET") {
       const p = projectOf(url.searchParams.get("id") ?? "");
       if (!p) return done(404, { error: "没有这个项目" });
-      if (!(p.need ?? []).includes("workspace")) return done(403, { error: "这个作品没有申请「读工作区」能力" });
+      if (!(p.need ?? []).includes("workspace") && !(p.need ?? []).includes("workspace:write"))
+        return done(403, { error: "这个作品没有申请「读工作区」能力" });
       const g = touchGrant(me.username, p.id);
       if (!g) return done(403, { error: "你还没把工作区文件夹开放给这个作品（在作品里点『选文件夹』）" });
       const rel = String(url.searchParams.get("path") ?? "");
@@ -1510,6 +1887,93 @@ window.__SHARED__ = ${JSON.stringify(readSave(p.id, "shared"))};
         wav: "audio/wav", ogg: "audio/ogg", pdf: "application/pdf" };
       return done(200, { path: rel, bytes: st.size,
         数据网址: "data:" + (MIME[ext] ?? "application/octet-stream") + ";base64," + buf.toString("base64") });
+    }
+
+    // ── 写访客的工作区：只新建、不覆盖；只能落在访客选的那个文件夹里（2026-11-07）──
+    if (action === "wf" && req.method === "POST") {
+      const parsed = await readBody(req, MAX_WF_BODY);
+      if (parsed.tooBig) return done(413, { error: "这个文件太大（一次最多写 " + fmtBytes(MAX_WF_WRITE_BYTES) + "）" });
+      let body = {}; try { body = JSON.parse(parsed.text || "{}"); } catch { return done(400, { error: "格式不对" }); }
+      const p = projectOf(body.id);
+      if (!p) return done(404, { error: "没有这个项目" });
+      if (!(p.need ?? []).includes("workspace:write"))
+        return done(403, { error: "这个作品没有申请「写工作区」能力（在 project.json 的 need 里写 workspace:write 再发一版）" });
+      const g = touchGrant(me.username, p.id);
+      if (!g) return done(403, { error: "你还没把工作区文件夹开放给这个作品（在作品里点『选文件夹』）" });
+      if (!g.write) return done(403, { error: "你只开放了「读」，没允许它写（重新选一次文件夹、勾上『允许新建文件』）" });
+
+      let buf;
+      if (typeof body.data === "string") {
+        if (!/^[A-Za-z0-9+/=\s]*$/.test(body.data)) return done(400, { error: "数据格式不对" });
+        buf = Buffer.from(body.data, "base64");
+      } else if (typeof body.text === "string") buf = Buffer.from(body.text, "utf8");
+      else return done(400, { error: "没有内容（text 或 data）" });
+      if (buf.length > MAX_WF_WRITE_BYTES)
+        return done(413, { error: "这个文件太大（一次最多写 " + fmtBytes(MAX_WF_WRITE_BYTES) + "）" });
+      if ((g.created?.length ?? 0) >= MAX_WF_FILES)
+        return done(429, { error: "一次授权最多新建 " + MAX_WF_FILES + " 个文件（收回再重新开放可重置）" });
+      if ((g.bytes ?? 0) + buf.length > MAX_WF_TOTAL)
+        return done(413, { error: "这次授权写入的总量到上限了（" + fmtBytes(MAX_WF_TOTAL) + "）" });
+
+      const full = wfWritePath(g.dir, body.path);
+      if (!full) return done(400, { error: "这个路径不能写（只能写你选的文件夹里的普通文件；不能是隐藏文件或 AGENTS.md）" });
+      const ext = path.extname(full).slice(1).toLowerCase();
+      if (WF_DENY_EXT.has(ext)) return done(400, { error: "这种文件不能写进工作区（可执行/脚本类）" });
+
+      // ── 覆盖自己写过的文件（2026-11-08，作品要"每次读回来的是同一份"）──────
+      // 只认 writes.jsonl 里「同一个账号 + 同一个作品 + 同一个授权文件夹 + 同一个相对路径」
+      // 的旧记录；学生自己的文件、别的作品的、别的文件夹的，一律还是走下面的"新建"。
+      // ⚠️ 覆盖只对**已存在**的文件有意义：路径还是个新文件时，本来就没什么可覆盖的，
+      //    必须放它走下面的「新建」。2026-11-08 的坑：作品分不清"哪些是平台记过的路径"，
+      //    对全新的笔记文件也带 overwrite:true，这里先查记录再查存在性 → 一律 403，
+      //    作品以为存上了（浏览器端只看到一句失败提示），刷新后新笔记全没。
+      const relWant = path.relative(g.dir, full).split(path.sep).join("/");
+      if (body.overwrite === true && fs.existsSync(full)) {
+        if (!wfWroteBefore(me.username, p.id, g.path ?? "", relWant))
+          return done(403, { error: "只能覆盖这个作品自己写过的文件；你原有的文件不会被覆盖" });
+        if ((g.bytes ?? 0) + buf.length > MAX_WF_TOTAL)
+          return done(413, { error: "这次授权写入的总量到上限了（" + fmtBytes(MAX_WF_TOTAL) + "）" });
+        try { fs.writeFileSync(full, buf); }
+        catch (e) { return done(400, { error: "写不进去：" + String(e?.message ?? e) }); }
+        g.bytes = (g.bytes ?? 0) + buf.length;
+        try { fs.appendFileSync(WRITES_LOG, JSON.stringify({ at: Date.now(), by: me.username,
+          project: p.id, path: relWant, dir: g.path ?? "", bytes: buf.length, mode: "overwrite" }) + "\n"); } catch {}
+        return done(200, { ok: true, 路径: relWant, 字节: buf.length, 覆盖: true, 已写: g.created?.length ?? 0 });
+      }
+
+      const target = uniqueWfName(full);
+      if (!target) return done(409, { error: "同名文件太多了，换个名字" });
+      try { fs.mkdirSync(path.dirname(target), { recursive: true }); }
+      catch { return done(400, { error: "建不了这个文件夹（路径上可能已经有同名文件）" }); }
+      try { fs.writeFileSync(target, buf, { flag: "wx" }); }   // wx：并发下也绝不可能覆盖
+      catch (e) { return done(409, { error: e?.code === "EEXIST" ? "这个文件刚被创建了，换个名字再试" : "写不进去：" + String(e?.message ?? e) }); }
+
+      const rel = path.relative(g.dir, target).split(path.sep).join("/");
+      g.created = g.created ?? []; g.created.push(rel);
+      g.bytes = (g.bytes ?? 0) + buf.length;
+      // 审计：谁让哪个作品往哪个工作区写了什么（只落服务端，不给任何页面读）
+      try { fs.appendFileSync(WRITES_LOG, JSON.stringify({ at: Date.now(), by: me.username,
+        project: p.id, path: rel, dir: g.path ?? "", bytes: buf.length }) + "\n"); } catch {}
+      return done(200, { ok: true, 路径: rel, 字节: buf.length, 重命名: target !== full,
+        已写: g.created.length });
+    }
+
+    // ── 撤销：只删「这次授权内新建的」文件（访客点状态条上的按钮）──
+    if (action === "wf/undo" && req.method === "POST") {
+      const parsed = await readBody(req, 8 * 1024);
+      let body = {}; try { body = JSON.parse(parsed.text || "{}"); } catch {}
+      const p = projectOf(body.id);
+      if (!p) return done(404, { error: "没有这个项目" });
+      const g = touchGrant(me.username, p.id);
+      if (!g) return done(403, { error: "授权已经失效了" });
+      let removed = 0;
+      for (const rel of (g.created ?? []).slice()) {
+        const full = pinInside(g.dir, rel);
+        if (!full) continue;
+        try { if (fs.lstatSync(full).isFile()) { fs.unlinkSync(full); removed++; } } catch {}
+      }
+      g.created = []; g.bytes = 0;
+      return done(200, { ok: true, removed });
     }
 
     // ── 治理 ──

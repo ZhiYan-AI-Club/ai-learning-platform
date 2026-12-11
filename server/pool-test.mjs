@@ -14,7 +14,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { keyOf, loadPool, buildUpstreamBody } from "./llm-gateway.mjs";
+import { keyOf, loadPool, buildUpstreamBody, channelHeaders } from "./llm-gateway.mjs";
 
 /** 测试结果的家：每条通道一行，只留最近一次 */
 const file = (root) => path.join(root, "data", "platform", "llm-tests.json");
@@ -77,7 +77,9 @@ export async function probeChannel(root, ch, { pool = loadPool(root), timeoutMs 
     }, pool);
     const r = await fetch(ch.baseURL.replace(/\/+$/, "") + "/chat/completions", {
       method: "POST", signal: ac.signal,
-      headers: { "content-type": "application/json", authorization: "Bearer " + key },
+      // ⚠️ 必须和网关发同一组头（2026-11-01 实测踩到）：需要门禁头的通道（gpt-luna 的 X-Relay-Key）
+      // 漏掉它 → 测试按钮永远回 403「forbidden」，看着像"key 坏了"，其实只是少了一个头。
+      headers: { "content-type": "application/json", authorization: "Bearer " + key, ...channelHeaders(ch) },
       body: JSON.stringify(body),
     });
     const text = await r.text();

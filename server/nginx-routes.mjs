@@ -13,6 +13,10 @@
 //   NGINX_ROUTES_FILE           生成的路由表文件路径（被 nginx include）
 //   NGINX_RELOAD_CMD            重载命令（如 "sudo /usr/sbin/nginx -s reload"）
 //   NGINX_INSTANCE_LISTEN       路由 server 块监听的端口（生产 80，本地开发 8080）
+//
+// ⚠️ 本文件只生成工作台子域那张表（/opt/ai-platform/nginx/instances.d/instances.conf）。
+//    主站 80 口那份（/etc/nginx/conf.d/ai-platform.conf）是**手改**的 —— /p/、/w/、/g/ 这些 location
+//    都不在这里。产物在 /opt/ai-platform/nginx/ 下，谁也不许整目录覆盖它（一覆盖，子域路由全断）。
 import fs from "node:fs";
 import path from "node:path";
 import { exec } from "node:child_process";

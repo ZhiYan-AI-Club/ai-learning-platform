@@ -41,6 +41,18 @@ export const INSTANCES_ROOT = process.env.AI_PLATFORM_INSTANCES_DIR
  */
 export const REF_WHITELIST = ["PLATFORM_POOL_KEY"];
 
+/**
+ * 平台人设：中文思维链 + 输出精简 + 面向初学者，每次请求都拼进系统提示。
+ *
+ * 为什么由 platform-persona 插件注册成 section，而不是写 dsh 的 system-prompt 行：
+ *   0.2.x 的 standard preset 自带 @deepseek-ai/dsh-persona，会**遮蔽**部署级 persona；
+ *   继续用 system-prompt 写，升级后这段会静默失效（2026-11-01 查到的）。
+ *   systemPrompt.section 是普通段落，preset 遮蔽不到，两个版本都生效。
+ * ⚠️ 文本里不能出现 {{...}}：未注册的变量会让提示词组装直接失败。
+ * ⚠️ 这段每次请求都要读，别往里加"用到才需要"的细节（那些放 AGENTS.md / 平台文档）。
+ */
+const PERSONA = "默认用简体中文回答和解释。**思考过程也必须用中文**（推理、计划、判断、自言自语都要中文），只有代码、命令、文件名、路径、报错原文保留英文。用户明确要求用别的语言时，按用户说的来。**输出要精简**：先说结果/结论，再补一两句必要理由；不要复述你刚写进文件的代码或文字（只说改了哪个文件、怎么验证）；不要写流水账（\"首先…然后…接着…\"）和客套话（\"希望有帮助\"）；一次回复默认几行就够。他是初学者：**该解释的必须讲清楚、不许甩没解释的术语**，但同一个意思只说一遍；只有他明确问原理时才展开。写进文件的代码和内容照常写齐全，不要为了短而省略。关于联网搜索（实测它有固定弱项，按这几条用）：① 查论文/学术资料时查询词带上 site:arxiv.org（或具体会议站），并尽量加 after:<年份>；② 优先采信官方文档、官方公告、论文原文和权威媒体，转发站、聚合站、别人博客的转述只能当线索；③ 搜索里出现\"已发布\"\"曝光\"之类的说法但没有官方来源时，**直接说\"没找到官方说法\"**，不要当成事实转述；④ 精确事实（时间、价格、地址、版本号）以打开原文核对为准，摘要不够就去抓原网页。";
+
 export function writeSkinPatch(dir, opts = {}) {
   const patchFile = path.join(dir, "skin.patch.yml");
   const skin = "file://" + encodeURI(path.join(REPO, "packages", "platform-skin", "plugins", "skin.mjs"));
@@ -56,6 +68,16 @@ export function writeSkinPatch(dir, opts = {}) {
   if (fs.existsSync(uiEntry)) {
     lines.push("    - id: platform-ui");
     lines.push("      name: 'file://" + encodeURI(uiEntry) + "'");
+  }
+  // ③ 平台人设（中文思维链 / 输出精简 / 面向初学者）—— 一个独立小插件，注册成普通系统提示 section。
+  //    为什么不用 dsh 的 system-prompt 行：0.2.x 的 standard preset 自带 persona，会把它盖掉（见 PERSONA）。
+  //    文本通过 config.text 传进去，保证文案只有 PERSONA 一处来源。
+  const personaEntry = path.join(REPO, "packages", "platform-skin", "plugins", "persona.mjs");
+  if (fs.existsSync(personaEntry)) {
+    lines.push("    - id: platform-persona");
+    lines.push("      name: 'file://" + encodeURI(personaEntry) + "'");
+    lines.push("      config:");
+    lines.push("        text: '" + PERSONA.replace(/'/g, "''") + "'");
   }
   // ② 浏览器工具（MCP）：服务器上装一份 Chromium，这里以 MCP 形式挂进工作台，
   //    AI 就多出 mcp__browser__* 这组原生工具（开网页/点击/抓内容/截图），
@@ -145,31 +167,7 @@ export function writeSkinPatch(dir, opts = {}) {
     "  name: '@deepseek-ai/dsh-client-ui-settings-models'",
     "  disabled: true",
   );
-  // ⑤ 语言规矩写进 dsh 自己的「部署人格」（system-prompt 行），而不是只靠工作区的 AGENTS.md。
-  //    依据（官方 handbook: troubleshooting/response-language-and-reasoning）：
-  //      · 界面语言（locale）不影响模型说什么；
-  //      · 工作区 AGENTS.md 属于"项目说明"级，影响力弱；
-  //      · **部署人格（system-prompt 行的 persona）才是"每次请求都拼进系统提示"的那一层**；
-  //      · 但推理语言由 provider 决定，人格只能"影响"、不能"保证"——所以还要实测。
-  //    ⚠️ patch 的 config 是**整行替换**不是深合并：原来那两个字段必须原样带上，否则 cwd 就丢了。
-  // ⑥ 输出精简（2026-09-27 他给的数据：一天 9 亿 token 里输出只有 450 万，却占了**一半的钱**）。
-  //    所以"让模型少说废话"是省钱最大的一把，比省输入划算得多（输入 99.8% 是缓存命中，只值 1/50 的价）。
-  //    参考的开源做法（都是**提示词**，不是二进制 —— 这类需求只能靠指令）：
-  //      · 0p9b/TLDR —— "verdict-first"：先给结论，再补理由，砍掉铺垫和客套；
-  //      · tim-hub/cc-simpler-token-saver —— 用 Claude Code 的 output style 压输出；
-  //      · caveman / genshijin（"山顶洞人"体）—— 压到极致，但**不适合我们**：学生是要看解释的。
-  //    所以下面这份是"TLDR 的思路 + 保留教学所需的解释"，写成中文，放在**每次请求都拼进系统提示**的这一层。
-  //    注意别塞进 tool 里的代码/内容：那是真活儿，不算废话（也别为省而截断文件写入）。
-  lines.push(
-    "- id: system-prompt",
-    "  name: '@deepseek-ai/dsh-system-prompt'",
-    "  config:",
-    "    personaPrefix: '默认用简体中文回答和解释。**思考过程也必须用中文**（推理、计划、判断、自言自语都要中文），只有代码、命令、文件名、路径、报错原文保留英文。用户明确要求用别的语言时，按用户说的来。**输出要精简**：先说结果/结论，再补一两句必要理由；不要复述你刚写进文件的代码或文字（只说改了哪个文件、怎么验证）；不要写流水账（\"首先…然后…接着…\"）和客套话（\"希望有帮助\"）；一次回复默认几行就够。他是初学者：**该解释的必须讲清楚、不许甩没解释的术语**，但同一个意思只说一遍；只有他明确问原理时才展开。写进文件的代码和内容照常写齐全，不要为了短而省略。关于联网搜索（实测它有固定弱项，按这几条用）：① 查论文/学术资料时查询词带上 site:arxiv.org（或具体会议站），并尽量加 after:<年份>；② 优先采信官方文档、官方公告、论文原文和权威媒体，转发站、聚合站、别人博客的转述只能当线索；③ 搜索里出现\"已发布\"\"曝光\"之类的说法但没有官方来源时，**直接说\"没找到官方说法\"**，不要当成事实转述；④ 精确事实（时间、价格、地址、版本号）以打开原文核对为准，摘要不够就去抓原网页。'",
-    "    personaSuffix: Your working directory is {{cwd}}.",
-  );
-  //    ⑦ 搜索纪律已经**并在上面那一句 personaPrefix 的末尾**（2026-10-17）：
-  //    patch 里同一个 id 第二次出现是**整行替换**，而 `dsh-system-prompt` 又是"一份人格"的装配器 ——
-  //    另起一行同名插件，最后注册的会盖掉前一个，原文的输出精简规矩会**悄悄消失**。所以只许一处。
+  // ⑤ 人设行（platform-persona）在上面的 insert 块里加 —— 见 PERSONA 的注释。
 
   // ⑧ 搜索走网关的「专用 Search API」，不走模型轮次搜索（2026-10-17）：
   //    · 默认 provider（deepseek-official）= 每次搜索发一次**完整的辅助模型请求**（实测 6.5s、
@@ -204,7 +202,7 @@ export function writeSkinPatch(dir, opts = {}) {
  * 设计见 doc/硬隔离-容器方案.md（P3）。
  * ──────────────────────────────────────────────────────────────────────── */
 const RUNNER = process.env.PLATFORM_RUNNER === "docker" ? "docker" : "native";
-const DOCKER_IMAGE = process.env.PLATFORM_DOCKER_IMAGE ?? "platform-dsh:0.1.5-rc.2";
+const DOCKER_IMAGE = process.env.PLATFORM_DOCKER_IMAGE ?? "platform-dsh:0.2.1-rc.5";
 const DOCKER_MEMORY = process.env.PLATFORM_DOCKER_MEMORY ?? "768m";
 const DOCKER_CPUS = process.env.PLATFORM_DOCKER_CPUS ?? "1";
 const DOCKER_PIDS = process.env.PLATFORM_DOCKER_PIDS ?? "512";
@@ -649,7 +647,7 @@ export async function pickPort(from = 3100, to = 3199) {
 //   所以说明书现在只留「身份 + 原则」，**具体接口一律指到 /docs.html**。
 //   MANUAL_NAME 保留，只用来**清理**老实例里那份过期手册（见 seedAgentsDoc）。
 const MANUAL_NAME = "平台手册.md";
-const AGENTS_VERSION = "platform-agents v23";   // v23：写明公网 API 地址 + 「API 钥匙」页（学生问"地址填什么"不再含糊）。（2026-10-23）   // v22：加「读打开它的人的工作区」—— need 写 workspace，用 工作区.选()/读()/收回()；放行与否由访客当场决定。（2026-10-11）   // v21：加「访客上传」—— project.json 的 need 写 upload，项目里用 上传.选()/送(file)。（2026-10-11）   // v20：加「项目说明书 project.json」—— 发布到广场时平台会读它（tags 上卡片、need 是要申请的能力）。（2026-10-11）   // v19：加「他可能有多个工作区」—— 发布默认只找主工作区，文件在子工作区时会报"不存在"，要填 ws；并写明别用符号链接（指向工作区外会被拒）（2026-10-06）   // v18：**文档页引用改成完整地址** —— 原来写 `/docs.html`，而工作台跑在 u<账号>.<suffix> 上，学生在工作台里照抄这个路径会落到本机 dsh → 404（2026-10-05 用户反馈）。同时 server/nginx-routes.mjs 给子域加了一条 `/docs.html` → 平台站点的兜底跳转   // v17：**平台手册并进文档页**，说明书去掉工具细节，只留身份/原则/人设；新增「你是谁（人设）」一节（2026-10-05）   // v16：**瘦身** —— 把"用到才查"的参考拆到 `平台手册.md`（2026-10-05；v17 起改为并进 /docs.html）   // v15：加「网页里直接调 问AI()」；补全 MCP 各工具的参数/返回表（2026-10-05）   // v14：加「平台模型接口」（学生想在自己程序里调 AI 时不用去上游申钥匙）；并**改掉**旧那句"不要把钥匙原文打印出来"——他现在正当需要它，改成分场合（2026-10-03）   // v13：写明「平台钥匙不是管理员」—— 管理操作服务端一律拒绝，哪怕账号是管理员（2026-10-02，和 §75 同一条）   // v12：这份说明书**每次请求都要读一遍**，所以给全文瘦身（147→128 行，11.8KB→10.0KB），规矩一条没少（2026-09-27 他：稍微精简一点点）   // v11：加「先缩小范围再看内容」——rg -l/-c 先把范围缩掉，别 cat 整个文件/整份日志；并给容器装了 ripgrep（2026-09-27）   // v10：加「输出要精简」——先说结果/别复述/别流水账（2026-09-27 他给的账：输出只占 token 的 0.5%，却占一半的钱）   // v9：加「项目大了先看地图（repomix）」   // v8：最多先问一次 + 先产出能看的东西再迭代（治「连问三次、十几分钟没输出」）   // v7：平台工具（MCP）上线 —— 发布/反馈/用量变成原生工具，钥匙退到"工具用不了才手动用"（2026-09-26）   // v4：加「一件作品=一个文件夹」的打包规矩（2026-09-26）   // v3：补上"存档/公共"与"发到广场"（2026-09-26）   // 改了 AGENTS.md 就要在这里升版本，否则老实例不会重新写入
+const AGENTS_VERSION = "platform-agents v29";   // v29：作品可以**写**访客的工作区（need 写 workspace:write，用 工作区.写()；只新建、可撤销；访客勾了才给写）。（2026-11-07）   // v27：平台工具手册入口改成 platform_manual 工具（2026-11-07）   // v26：问AI 能接工具/联网搜；说明书里的手册入口改成 platform_manual 工具（2026-11-07）   // v25：加「调平台工具前先读 MCP resource platform://tools/manual」（2026-11-01）   // v24：精简（165→83 行，13.1KB→5.6KB）：只留人设/原则/指路；「访客上传」「读访客工作区」两节搬进 /docs.html #guest-files（2026-11-01）   // v23：写明公网 API 地址 + 「API 钥匙」页（学生问"地址填什么"不再含糊）。（2026-10-23）   // v22：加「读打开它的人的工作区」—— need 写 workspace，用 工作区.选()/读()/收回()；放行与否由访客当场决定。（2026-10-11）   // v21：加「访客上传」—— project.json 的 need 写 upload，项目里用 上传.选()/送(file)。（2026-10-11）   // v20：加「项目说明书 project.json」—— 发布到广场时平台会读它（tags 上卡片、need 是要申请的能力）。（2026-10-11）   // v19：加「他可能有多个工作区」—— 发布默认只找主工作区，文件在子工作区时会报"不存在"，要填 ws；并写明别用符号链接（指向工作区外会被拒）（2026-10-06）   // v18：**文档页引用改成完整地址** —— 原来写 `/docs.html`，而工作台跑在 u<账号>.<suffix> 上，学生在工作台里照抄这个路径会落到本机 dsh → 404（2026-10-05 用户反馈）。同时 server/nginx-routes.mjs 给子域加了一条 `/docs.html` → 平台站点的兜底跳转   // v17：**平台手册并进文档页**，说明书去掉工具细节，只留身份/原则/人设；新增「你是谁（人设）」一节（2026-10-05）   // v16：**瘦身** —— 把"用到才查"的参考拆到 `平台手册.md`（2026-10-05；v17 起改为并进 /docs.html）   // v15：加「网页里直接调 问AI()」；补全 MCP 各工具的参数/返回表（2026-10-05）   // v14：加「平台模型接口」（学生想在自己程序里调 AI 时不用去上游申钥匙）；并**改掉**旧那句"不要把钥匙原文打印出来"——他现在正当需要它，改成分场合（2026-10-03）   // v13：写明「平台钥匙不是管理员」—— 管理操作服务端一律拒绝，哪怕账号是管理员（2026-10-02，和 §75 同一条）   // v12：这份说明书**每次请求都要读一遍**，所以给全文瘦身（147→128 行，11.8KB→10.0KB），规矩一条没少（2026-09-27 他：稍微精简一点点）   // v11：加「先缩小范围再看内容」——rg -l/-c 先把范围缩掉，别 cat 整个文件/整份日志；并给容器装了 ripgrep（2026-09-27）   // v10：加「输出要精简」——先说结果/别复述/别流水账（2026-09-27 他给的账：输出只占 token 的 0.5%，却占一半的钱）   // v9：加「项目大了先看地图（repomix）」   // v8：最多先问一次 + 先产出能看的东西再迭代（治「连问三次、十几分钟没输出」）   // v7：平台工具（MCP）上线 —— 发布/反馈/用量变成原生工具，钥匙退到"工具用不了才手动用"（2026-09-26）   // v4：加「一件作品=一个文件夹」的打包规矩（2026-09-26）   // v3：补上"存档/公共"与"发到广场"（2026-09-26）   // 改了 AGENTS.md 就要在这里升版本，否则老实例不会重新写入
 
 /**
  * 把平台身份说明书写进实例的 DSH_HOME。规则：
@@ -706,7 +704,10 @@ function welcomeNoticeVersion() {
   if (process.env.PLATFORM_WELCOME_NOTICE_VERSION) return process.env.PLATFORM_WELCOME_NOTICE_VERSION;
   const rel = "node_modules/@deepseek-ai/dsh-client-ui-settings-models/lib/client.js";
   const candidates = [
-    "/usr/lib/" + rel,                                                   // 服务器上全局装的那份
+    // 0.2.x 起依赖装在 dsh 自己的 node_modules 下（宿主实测：顶层只有 dsh 一个包）。
+    // 漏了这条，读到的永远是下面的兜底值 —— dsh 一升级，"内测声明"弹窗就悄悄回来（2026-11-01）。
+    "/usr/lib/node_modules/@deepseek-ai/dsh/" + rel,
+    "/usr/lib/" + rel,                                                   // 老布局（包被拍平）
     path.join(path.dirname(path.dirname(process.execPath)), "lib", rel), // 本地 npm -g
     path.join(os.homedir(), ".npm-global/lib", rel),
   ];

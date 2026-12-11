@@ -202,8 +202,8 @@ export function describeCap(cap) {
  *   · 当前生效额度（含来源：覆盖 / 环境变量 / 免限）
  *   · 还剩多少
  *
- * 口径必须和网关一致（llm-gateway.mjs 的 paidSpend）：**按 `kind === "free"` 分免费/付费**，
- * 付费还要 `cost > 0`（没算出钱的记录不算占额度）。这两个数学生端和管理端必须是同一个尺子 ——
+ * 口径必须和网关一致（llm-gateway.mjs 的 paidSpend）：付费 = `cost > 0`（真花了钱）；
+ * 免费 = `kind === "free"`（开发池）或 `kind === "api"`（API 池）。这两个数学生端和管理端必须是同一个尺子 ——
  * 否则管理员看到的"还剩多少"和网关真正拦的线对不上，那就白做了。
  */
 export function quotaBoard(root, users, { env = process.env, day = new Date().toISOString().slice(0, 10) } = {}) {
@@ -261,7 +261,8 @@ export function quotaBoard(root, users, { env = process.env, day = new Date().to
  * 口径（必须和 pool-view.mjs 一致，否则管理页的数和模型池页的数对不上）：
  *   · **只有成功的请求（status === 200）才算"用了通道"** —— 一次失败的尝试（status 0/4xx/5xx）
  *     根本没在这条通道上跑出结果，把它算成"免费额度用了 1 次"会让"免费池还剩多少"虚高。
- *   · 免费 = `kind === "free"`；付费 = **真的算出了钱**（`cost > 0`）。
+ *   · 免费 = `kind === "free"` 或 `kind === "api"`（开发池 / API 池都不花钱）；
+ *     付费 = **真的算出了钱**（`cost > 0`）。
  *     付费这条要 cost > 0 是跟网关一致：没有 usage / 价目表里没有的模型 cost 是 null，
  *     那不代表花了钱；算进去的话额度就凭空虚报了。
  *   · `failed` 数的是**所有没成功的记录**（含换家前失败的），和 pool-view 的「失败」同一个意思。
@@ -277,7 +278,9 @@ export function readLedgerDay(root, user, day) {
     out.total++;
     if (r.status !== 200) { out.failed++; continue; }   // 没成功的不算"用了通道"
     const tok = (r.hit ?? 0) + (r.miss ?? 0) + (r.out ?? 0);
-    if (r.kind === "free") { out.freeRequests++; out.freeTokens += tok; }
+    // 2026-11-01：免费通道分成了「开发池 free」和「API 池 api」两档，两者都不花钱。
+    // 这里按"不花钱"统计，否则学生在 API 池里的请求会从管理页凭空消失。
+    if (r.kind === "free" || r.kind === "api") { out.freeRequests++; out.freeTokens += tok; }
     else if (r.cost > 0) { out.paidRequests++; out.paidTokens += tok; out.paidCost += r.cost; }
   }
   return out;

@@ -12,8 +12,10 @@ import { fileURLToPath } from "node:url";
 import { decodeFrames, parseEvents } from "../tools/dsh-session-export.mjs";
 import { ensureSecret, loadUsers, saveUsers, findUser, nameTaken, verifyPassword, signSession, verifySession, publicUser, hashPassword } from "./auth.mjs";
 import { consumeInvite, loadInvites, saveInvites, newCode, findInvite } from "./invites.mjs";
-import { applyUserModel, clearUserModel, readUserModel, publicProviders, applyPoolModel, readPoolModel, ensureReasoningEffort, ensurePoolModelInput } from "./mymodel.mjs";
-import { startLlmGateway, quotaView, loadPool, liveChannels, freePreferenceOf, setFreePreference, lastAnswerOf, pendingOf } from "./llm-gateway.mjs";
+import { applyUserModel, clearUserModel, readUserModel, publicProviders, applyPoolModel, readPoolModel, ensureReasoningEffort, ensurePoolModelInput, ensurePoolModelNames } from "./mymodel.mjs";
+import { startLlmGateway, quotaView, loadPool, keyOf } from "./llm-gateway.mjs";
+// 实验 key 的白名单（管理页可改）：谁的账号能用 GPT-6 Luna —— 见 server/experiment-whitelist.mjs
+import { loadWhitelist, saveWhitelist, whitelistFile, experimentModel } from "./experiment-whitelist.mjs";
 // 管理员的「额度管理」（按账号临时加量 + 全平台额度总表）—— 见 server/quota-admin.mjs 顶部说明
 import { quotaBoard, addBonus, clearQuota, setUnlimited } from "./quota-admin.mjs";
 import { poolView } from "./pool-view.mjs";
@@ -21,12 +23,18 @@ import { poolView } from "./pool-view.mjs";
 import { probeChannel, writeTestResult, readTestResults } from "./pool-test.mjs";
 import { summarize as usSummarize, summarizeWeb as usSummarizeWeb, readUserLedger as usRead, allUsersWithUsage as usAllUsers } from "./usage-stats.mjs";
 import { groupProjects } from "./projects.mjs";
+import { moveWorkspaceEntry } from "./workspace-move.mjs";
+import { listWorkspaceFiles } from "./workspace-list.mjs";
 // 一个账号可能有**好几个**工作区（dsh 侧栏能加），平台以前只读默认那个 —— 见 workspaces.mjs 顶部
 import { workspacesFor, pickWorkspace, publicWorkspaces } from "./workspaces.mjs";
 import { collectEntries, buildZip, contentDisposition, zipName, safeZipBase, MAX_TOTAL } from "./workspace-download.mjs";
 import { start as startInstance, stop as stopInstance, isAlive, adoptOrReap, reapOrphans, forgetInstance, refreshDockerAlive, containerAlive, runnerInfo, runnerFor, ensureBridges, INSTANCES_ROOT, paths as instancePaths, seedAgentsDoc } from "./instances.mjs";
 import { syncRoutes, waitRouteReady, subdomainEnabled, subdomainOf, legacySubdomainOf } from "./nginx-routes.mjs";
 import { createCommunity } from "./community.mjs";
+// 「问AI」的两半（注入页面的那段 + 服务端替作品调模型）—— 见 server/ask-ai.mjs 顶部
+import { createAskPlatformAi, ASK_AI_CLIENT_JS } from "./ask-ai.mjs";
+// 「工具说明书」纯文本（MCP 在容器里读不到 web/，只能由平台发过去）—— 见 tool-manual.mjs 顶部
+import { toolManualText } from "./tool-manual.mjs";
 // 平台内 Git（社团协作）：裸仓 + 智能 HTTP + 只读 REST —— 见 server/git-host.mjs / doc/多人协作-Git-方案.md
 import { serveGitHttp, handleGitApi, setPlazaPublisher } from "./git-host.mjs";
 // 每人一份的消息通知（项目邀请等）—— 见 server/notify.mjs
@@ -39,11 +47,36 @@ import { getApiKey, createApiKey, revokeApiKey, listApiKeys, setApiKeyBillTo, us
 // 工作台 AI 的钥匙永远是"学生本人"，不是管理员 —— 见模块开头
 import { scopeToStudent } from "./token-scope.mjs";
 // 远程 MCP + 设备码登录：让平台外的电脑连进工作区（见 server/mcp-remote.mjs）
-import { createRemoteMcp } from "./mcp-remote.mjs";
+import { createRemoteMcp, MODEL_SCOPE, lookupDeviceToken } from "./mcp-remote.mjs";
 import { startWsCompress } from "./ws-compress.mjs";
 
 // 正在运行的实例（内存表：账号 → {pid, port, token, url}）
 const running = new Map();
+
+// ── 实验通道：工作台下拉里**只给白名单账号**多出的一项（2026-11-01 加，同日改成管理页可改）──
+// 名单**只有一份**：data/platform/experiment-whitelist.json（管理员在「模型与额度」里勾选）。
+// 这里管"看得见"，网关那边（llm-gateway 的 loadPool + liveChannels）管"调得到"，
+// 两边读同一个文件 —— 不会再出现"看得见但一点就报错"或"根本看不见"那种一半一半的状态。
+// ⚠️ 这条通道烧的是**他自己掏钱买的 key**（走 Val Town 中转，绕地区限制、随时可能封）——
+//    所以谁在名单里谁才看得到，不进任何默认路线。
+// ⚠️ 模型 id 用 `pool-luna`（网关的一条路线名），不用 `ch:gpt-luna`：后者要在 dsh 的
+//    settings.yaml 里带冒号，得赌 dsh 不拆 —— 路线名是普通标识符，少一个不确定。
+// ⚠️ 下拉是**开工作台那一刻**写进 settings.yaml 的：刚加进名单的人要重开一次工作台才会出现
+//    （网关权限是立刻生效的）。管理页上已经写了这句话，别在别处再说一遍。
+function experimentalModelsFor(user) {
+  try {
+    const pool = loadPool(ROOT);
+    const 实验 = pool.channels
+      .filter((c) => c.experiment === true && Array.isArray(c.allowUsers) && c.allowUsers.includes(user))
+      .map(experimentModel);
+    // 「点菜」模型（picks）：同一个池子里某条具体通道，只给指定账号摆出来。
+    // 配置在 data/platform/llm-pool.json 的 picks；网关那边按 id 认人和路由（见 llm-gateway 的 pick）。
+    const 点菜 = (Array.isArray(pool.picks) ? pool.picks : [])
+      .filter((p) => p && p.id && Array.isArray(p.users) && p.users.includes(user))
+      .map((p) => ({ id: String(p.id), name: String(p.name || p.id), input: "[text, image]" }));
+    return [...实验, ...点菜];
+  } catch { return []; }   // 读不到池子配置就当没有实验通道，别把开台搞挂
+}
 
 // 平台启动时：**先认领还在跑的工作台，认不了才回收** —— 这样发版重启不会把正在用的同学踢下线。
 // 认领回来的实例也要立刻写回 nginx 路由表，同学的页面才能马上接上。
@@ -156,39 +189,42 @@ const HTML_SHIM = "<scr" + "ipt>(function(){var ok=true;try{window.localStorage.
 // 他的原话：「有一个函数，学生开发时用这个函数可以调用平台的 AI 能力，但是这个函数有一个参数是
 //   平台决定的，测试的时候传的就是开发者本人，就是谁用这个函数，直接编译的时候读登录态，
 //   这样自己开发还是广场都 ok 了」。
-// 这段就是这个设计的第一半：**本机预览**版。
+// 这段是这个设计的第一半：**本机预览**版（另一半在 ask-ai.mjs 的 ASK_AI_CLIENT_JS，
+// 两边共用同一份浏览器实现，只是"怎么发请求"不同）。
 //
 // 核心两点：
-//   ① 学生（更准确地说：给助教）只传**业务参数**（prompt / messages / model / maxTokens），
-//      **不传钥匙、不传身份** —— 那些由平台注入，学生改不了；
-//   ② 函数体里那个 `__AI_钥匙__` 是**注入时**填的：预览时是"打开这个页面的那个人"的钥匙。
+//   ① 学生只传**业务参数**，**不传钥匙、不传身份** —— 钥匙由平台注入，学生改不了；
+//   ② 函数体里那把钥匙是**注入时**填的：预览时是"打开这个页面的那个人"的钥匙。
 //      这就是他说的"编译的时候读登录态" —— 同一个函数，两个环境各自注入不同的身份。
+//
+// 2026-11-07：改了"只认几个参数"的老做法 —— 他要求**像直接调 API 那样**（tools / tool_choice /
+// response_format 都要能带，返回里 tool_calls 原样给）。现在参数原样透传，见 ask-ai.mjs 顶部。
 //
 // ⚠️ 为什么不在页面里直接写钥匙：作品一旦发到广场，写了钥匙 = 把钥匙公开给全班
 //    （AGENTS.md 里专门警告过这条）。所以钥匙**只存在于平台注入的这段代码里**，
 //    而且**只在预览时才有**；广场上是另一套实现（见 community.mjs 的注入）。
 function aiShimFor(key, { base = "/v1" } = {}) {
-  // 注意：整段拼成字符串时**不能有反引号冲突**，所以下面一律用普通引号 + 字符串相加。
   const js = "(function(){" +
     "var K=" + JSON.stringify(key) + ",B=" + JSON.stringify(base) + ";" +
-    "window.问AI=function(参数){" +
-    "参数=参数||{};" +
-    "var msg=参数.messages||(参数.prompt?[{role:'user',content:String(参数.prompt)}]:null);" +
-    "if(!msg)return Promise.reject(new Error('要给我 prompt 或者 messages'));" +
-    "var body={model:参数.model||'pool',messages:msg,max_tokens:Number(参数.maxTokens)>0?Number(参数.maxTokens):2048};" +
-    "if(typeof 参数.temperature==='number')body.temperature=参数.temperature;" +
-    "if(参数.system)body.messages=[{role:'system',content:String(参数.system)}].concat(body.messages);" +
-    "return fetch(B+'/chat/completions',{method:'POST'," +
+    ASK_AI_CLIENT_JS +
+    "__装配问AI__({" +
+    "请求:function(body){return fetch(B+'/chat/completions',{method:'POST'," +
     "headers:{'content-type':'application/json','authorization':'Bearer '+K}," +
     "body:JSON.stringify(body)}).then(function(r){return r.text().then(function(t){" +
     "var j={};try{j=JSON.parse(t)}catch(e){}" +
-    "if(!r.ok){throw new Error((j&&j.error)||('模型接口返回 '+r.status))}" +
-    "var m=(j.choices&&j.choices[0]&&j.choices[0].message)||{};" +
-    "var u=j.usage||{};" +
-    "return {文字:String(m.content||''),通道:r.headers.get('x-pool-channel')||'',模型:j.model||body.model," +
-    "花的是谁:r.headers.get('x-pool-billed-to')==='__platform__'?'平台':'你自己的账号'," +
-    "用量:{输入:u.prompt_tokens||0,输出:u.completion_tokens||0}};" +
-    "})})};" +
+    "if(!r.ok)throw new Error((j&&j.error)||('模型接口返回 '+r.status));" +
+    // 网关把"走了哪条通道、花谁的额度"放在响应头上，附到返回体里给调用方看
+    "j.通道=r.headers.get('x-pool-channel')||'';" +
+    "j.花的是谁=r.headers.get('x-pool-billed-to')==='__platform__'?'平台':'你自己的账号';" +
+    "return j;})});}," +
+    // 内置工具走平台自己的 /v1/tools（按次计费，网关那边有每日次数闸）
+    "内置:function(名,参){var w=名==='抓取'?'/tools/fetch':'/tools/search';" +
+    "var b=名==='抓取'?{url:String(参.url||'')}:{query:String(参.query||参.q||''),count:Number(参.count)>0?Number(参.count):8};" +
+    "return fetch(B+w,{method:'POST',headers:{'content-type':'application/json','authorization':'Bearer '+K}," +
+    "body:JSON.stringify(b)}).then(function(r){return r.text().then(function(t){" +
+    "var j={};try{j=JSON.parse(t)}catch(e){}" +
+    "if(!r.ok)throw new Error((j&&j.error)||('工具接口返回 '+r.status));return j;})});}" +
+    "});" +
     "})();";
   return "<scr" + "ipt>" + js + "</scr" + "ipt>";
 }
@@ -199,7 +235,9 @@ function injectStorageShim(html, opts = {}) {
   // opts.aiKey：给这段 HTML 注入"问AI"。不传 = 不注入（老行为一个字不变）。
   //   —— 为什么用"传参"而不是"总是注入"：有些位置（管理页、文档页）根本没有登录态，
   //      硬注入会得到一个"有函数但一用就报错"的半成品，比没有更糟。
-  const extra = opts.aiKey ? aiShimFor(opts.aiKey, opts.aiBase ? { base: opts.aiBase } : {}) : "";
+  const extra = opts.aiKey
+    ? aiShimFor(opts.aiKey, { base: opts.aiBase || process.env.PLATFORM_AI_BASE || "/v1" })
+    : "";
   const m = html.match(/<head[^>]*>/i);
   if (m) return html.slice(0, m.index + m[0].length) + HTML_SHIM + extra + html.slice(m.index + m[0].length);
   const d = html.match(/<!doctype[^>]*>/i);
@@ -301,72 +339,20 @@ function platformKeyOf(username) {
 }
 
 /**
- * 「免费模式用哪一家」——工作台底部那个小选择器要的数据（2026-10-23 加）。
- *
- * 只回**能用的免费通道**（有钥匙 + 没被关掉），加一个"你选的那家现在不可用"的占位项。
- * 不回钥匙、不回别人的选择；`last` 是网关记的"上一轮由谁回答"（内存，重启就没）。
- * `managed=false` 表示这台工作台**没被平台接管模型**（学生自带钥匙）—— 界面上就不该出现这个选择器。
+ * 平台替**广场作品**调一次模型 —— 实现搬到了 server/ask-ai.mjs（和服务端那一半共用一份代码）。
+ * 这里只把"这台机器怎么拿钥匙、网关口在哪"接进去。
  */
-function freePickView(username) {
-  const pool = loadPool(ROOT);
-  const liveFree = liveChannels(pool, ROOT).filter((c) => c.kind === "free");
-  const pref = freePreferenceOf(ROOT, username);
-  // 下拉里用短名字：把 label 里那串括号说明（"（免费 · 能看图 · 长上下文）"）去掉，
-  // 否则手机上选中项会被截成"Agnes 3.0 Fl…"。完整说明留在 /v1/pool 和管理页。
-  const short = (c) => String(c.label || c.id).replace(/（[^）]*）/g, "").trim() || c.id;
-  const channels = liveFree.map((c) => ({
-    id: c.id, label: short(c), vision: c.vision === true,
-    note: c.dailyQuota ? "每天约 " + c.dailyQuota + " 次（全班共用这一把钥匙）" : null,
-  }));
-  if (pref && pref !== "auto" && !liveFree.some((c) => c.id === pref)) {
-    channels.push({ id: pref, label: pref, vision: false, ready: false, note: "这条现在不可用（没钥匙或被关掉了）" });
-  }
-  let managed = true;
-  try { managed = Boolean(readPoolModel(instancePaths(username).dshHome)); } catch { /* 读不到就别挡着 */ }
-  // 有没有一个请求正挂着等你点头（"你选的 X 满了，要不要换"）—— 见 llm-gateway 的 pendingConsent
-  return { managed, prefer: pref || "auto", channels, last: lastAnswerOf(username), pending: pendingOf(username) };
-}
-
-/**
- * 平台替**广场作品**调一次模型（作品的 `need` 里有 "ai" 时，见 community.mjs 的 projAsk 桥）。
- *
- * 两条边界，改之前先读：
- *   · 身份 = **打开作品的那个人**（服务端从登录态认出来，作品改不了）；
- *     钥匙只在这一层用，**绝不下发到页面** —— 页面里只有平台注入的空壳 问AI()。
- *   · 账记到**平台**头上（`X-Pool-Bill-To: platform`）—— 这才是"用平台额度、学生不用自己的 key"。
- *     网关只认 self / platform 两个值（见 llm-gateway.mjs 的 resolveBillTo），伪造账号名会被记回自己。
- * 走**本机**网关口（127.0.0.1）：容器里那个 host.docker.internal 是给容器里的 AI 用的。
- */
-async function askPlatformAi(me, p = {}) {
-  const key = (() => { try { const f = ensureToken(ROOT, me.username, instancePaths(me.username).dshHome);
-    return f ? fs.readFileSync(f, "utf8").trim() : ""; } catch { return ""; } })();
-  if (!key) throw new Error("平台模型钥匙还没准备好，稍后再试");
-  const clip = (s, n) => String(s == null ? "" : s).slice(0, n);
-  const msgs = Array.isArray(p.messages)
-    ? p.messages.filter((m) => m && m.content != null).slice(0, 40)
-        .map((m) => ({ role: ["system", "assistant", "user"].includes(m.role) ? m.role : "user", content: clip(m.content, 20000) }))
-    : (p.prompt != null ? [{ role: "user", content: clip(p.prompt, 20000) }] : []);
-  if (p.system) msgs.unshift({ role: "system", content: clip(p.system, 8000) });
-  if (!msgs.length) throw new Error("要给我 prompt 或者 messages");
-  const body = { model: p.model ? clip(p.model, 60) : "pool", messages: msgs,
-    max_tokens: Number(p.maxTokens) > 0 ? Math.min(Number(p.maxTokens), 8192) : 2048 };
-  if (typeof p.temperature === "number") body.temperature = p.temperature;
-  const r = await fetch("http://127.0.0.1:" + LLM_PORT + "/v1/chat/completions", {
-    method: "POST",
-    headers: { "content-type": "application/json", authorization: "Bearer " + key, "x-pool-bill-to": "platform" },
-    body: JSON.stringify(body),
-  });
-  const t = await r.text();
-  let j = {}; try { j = JSON.parse(t); } catch {}
-  if (!r.ok) {
-    const msg = typeof j?.error === "string" ? j.error : (j?.error?.message || ("模型接口返回 " + r.status));
-    throw new Error(msg);
-  }
-  const m = (j.choices && j.choices[0] && j.choices[0].message) || {};
-  const u = j.usage || {};
-  return { 文字: String(m.content || ""), 模型: j.model || body.model,
-    通道: "平台额度", 用量: { 输入: u.prompt_tokens || 0, 输出: u.completion_tokens || 0 } };
-}
+const askPlatformAi = createAskPlatformAi({
+  llmPort: LLM_PORT,
+  // ⚠️ 参数名必须和 createAskPlatformAi 的签名一致（keyFor）。2026-11-07 这里写成 keyOf，
+  //    结果广场的「问AI」全 502（keyFor is not a function），而预览那条路不走这里、测不出来。
+  keyFor: (username) => {
+    try {
+      const f = ensureToken(ROOT, username, instancePaths(username).dshHome);
+      return f ? fs.readFileSync(f, "utf8").trim() : "";
+    } catch { return ""; }
+  },
+});
 // 公网 IP：dsh 的 /api 信任栅栏需要（旧模式 IP:端口 仍要能访问）
 const PUBLIC_IP = process.env.PLATFORM_PUBLIC_IP ?? "";
 const SUBDOMAIN_SUFFIX = process.env.PLATFORM_SUBDOMAIN_SUFFIX ?? "";
@@ -506,6 +492,12 @@ async function sweepIdle() {
       if (pi.changed) console.log("[pool] " + u + " 的模型声明补上图片能力（" +
         pi.fixed.join("、") + " → [text, image]）");
     } catch (e) { console.error("[pool] 补图片能力失败（不影响用它）:", u, String(e?.message ?? e)); }
+    // ── 路线名里补上具体模型名（2026-11-01 他要求「展示具体模型名」）──
+    // 同样只改文件：dsh 进程下次读取才生效，但至少"下次重开一定对"。
+    try {
+      const pn = ensurePoolModelNames(instancePaths(u).dshHome);
+      if (pn.changed) console.log("[pool] " + u + " 的路线名补上模型名（" + pn.fixed.join("、") + "）");
+    } catch (e) { console.error("[pool] 补路线名失败（不影响用它）:", u, String(e?.message ?? e)); }
     // ── 说明书 / 平台手册自愈（2026-10-05）──────────────────────────────
     // 实据：他今天问「助教真的能看到反馈的回复吗？」——答案是不能，
     //   因为 my_feedback 写进了**源文件**、也发了版，但实例手里那份手册还是旧的
@@ -808,6 +800,15 @@ async function runProfile(username, workspaceDirs) {
   job.status = "done"; job.progress = "完成"; job.report = md; job.at = Date.now();
 }
 function json(res, code, body) {
+  // ⚠️ 2026-11-08：同一条 res 被回过两次时，第二次 writeHead 会抛
+  //   "Cannot write headers after they are sent to the client"；外层 catch 只看到
+  //   「已经回过响应」，查不出是谁回重了（线上刷了 1.7 万条，全是这句话，一直在猜）。
+  //   在这里挡住并打出调用栈：谁重复回、回在哪一行，一眼能看出来。
+  if (res.headersSent) {
+    const at = String(new Error().stack ?? "").split("\n").slice(1, 5).map((s) => s.trim().replace(/^at /, "")).join(" ← ");
+    console.error("[api] 同一条响应被回了两次（第二次已忽略）：" + at);
+    return;
+  }
   const s = JSON.stringify(body);
   res.writeHead(code, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
   res.end(s);
@@ -1043,7 +1044,37 @@ const server = http.createServer(async (req, res) => {
       me = findUser(loadUsers(USERS_FILE), platformKey()) ?? null;
       viaPlatformKey = true;
     }
+    // 外部程序的两种钥匙：设备码（mcp_，qiao login）和长期 API 钥匙（pk_，API 钥匙页）。
+    // 只对两条「外部程序」接口开 —— 仓库（qiao git）和直传发布（qiao upload）。
+    // 管理员拿它们也一样降成学生（钥匙代表"这个人"，不代表管理员会话）。
+    let viaDeviceToken = null;
+    let viaApiKey = false;
+    if (!me && (url.pathname.startsWith("/api/repos") || url.pathname === "/api/community/upload-project")) {
+      const bt = /^Bearer\s+(.+)$/i.exec(String(req.headers.authorization ?? ""));
+      if (bt) {
+        const raw = bt[1].trim();
+        const d = lookupDeviceToken(ROOT, raw);
+        if (d) {
+          me = findUser(loadUsers(USERS_FILE), d.user) ?? null;
+          if (me) { viaDeviceToken = d; me = scopeToStudent(me); }
+        } else if (raw.startsWith("pk_")) {
+          const k = userByApiKey(ROOT, raw);
+          if (k?.user) {
+            me = findUser(loadUsers(USERS_FILE), k.user) ?? null;
+            if (me) { viaApiKey = true; me = scopeToStudent(me); }
+          }
+        }
+      }
+    }
     if (!me) return json(res, 401, { error: "未登录" });
+    if (viaDeviceToken) {
+      const scopes = viaDeviceToken.scopes || [];
+      const repoPath = url.pathname.startsWith("/api/repos");
+      const ok = repoPath
+        ? (req.method === "GET" ? (scopes.includes("repo:read") || scopes.includes("repo:write")) : scopes.includes("repo:write"))
+        : scopes.includes("project:publish");
+      if (!ok) return json(res, 403, { error: "这把设备钥匙没有" + (repoPath ? "仓库" : "发布作品") + "权限。请在终端里重新登录一次（qiao login）。" });
+    }
     if (viaPlatformKey) {
       // 钥匙 = "这个学生本人"，管理员账号也不例外。
       // 管理接口单独说清楚原因，别让 AI 以为是"接口坏了"或"我没登录"。
@@ -1053,13 +1084,62 @@ const server = http.createServer(async (req, res) => {
       }
     }
 
+    // ── 直传：本机文件夹 → 项目广场（qiao upload 默认走这条，不建仓库）──
+    // 请求体：{ title, desc, projectId?, files: [{ path, data(base64) }] }
+    // 归属 = 这把钥匙的人；第二次带 projectId 就是更新同一个作品。
+    if (url.pathname === "/api/community/upload-project" && req.method === "POST") {
+      let body = {};
+      try { body = JSON.parse((await readBody(req)) || "{}"); } catch { return json(res, 400, { error: "格式不对" }); }
+      const files = Array.isArray(body.files) ? body.files : [];
+      if (!files.length) return json(res, 400, { error: "没有文件" });
+      if (files.length > 1000) return json(res, 413, { error: "文件太多了（上限 1000 个）" });
+      const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "qiao-upload-"));
+      try {
+        let total = 0;
+        for (const f of files) {
+          const rel = String(f?.path ?? "");
+          if (!rel || rel.startsWith("/") || rel.includes("..") || rel.includes("\\")) {
+            return json(res, 400, { error: "文件路径不对：" + rel });
+          }
+          const data = Buffer.from(String(f?.data ?? ""), "base64");
+          total += data.length;
+          if (total > 12 * 1024 * 1024) return json(res, 413, { error: "太大了：单次上限 12MB" });
+          const full = path.join(tmp, rel);
+          fs.mkdirSync(path.dirname(full), { recursive: true });
+          fs.writeFileSync(full, data);
+        }
+        const card = await community.publishFromDir(me, {
+          dir: tmp,
+          projectId: body.projectId ? String(body.projectId) : null,
+          title: body.title, fallbackTitle: body.title || "未命名",
+          desc: body.desc, fallbackDesc: "",
+          note: "上传（来自 qiao）",
+        });
+        return json(res, 200, { ok: true, id: card.id, url: "/p/" + card.id, version: card.version });
+      } catch (e) {
+        return json(res, 400, { error: String(e?.message ?? e) });
+      } finally {
+        fs.rmSync(tmp, { recursive: true, force: true });
+      }
+    }
+
+    // ── 工作台 MCP 的「工具说明书」（2026-11-07 修）──────────────────────────
+    // 为什么走接口而不是让 MCP 读文件：MCP 跑在**容器里**，容器只挂了
+    // /opt/ai-platform/{packages,data}，`web/docs.html` 根本不在 → 原来那个
+    // `../../web/docs.html` 在容器里是 ENOENT，`platform_manual` / resource 全挂。
+    // 这里由**平台**（宿主机、能读到 web/）抽成纯文本发过去，容器里也不依赖挂载。
+    if (url.pathname === "/api/tool-manual") {
+      try { return json(res, 200, { text: toolManualText() }); }
+      catch (e) { return json(res, 500, { error: String(e?.message ?? e) }); }
+    }
+
     // ── 远程 MCP / 设备授权（登录之后那部分）：批准设备、查看/撤销已授权电脑 ──
     if (await mcp.handlePrivate(req, res, url, me)) return;
 
     // ── 协作中心（Git 仓库）：列表 / 建仓 / 文件树 / 提交历史 / 文件内容 / 组员邀请 ──
     if (await handleGitApi(ROOT, req, res, url, me, {
       json, readBody,
-      isAdmin: adminOf,
+      isAdmin: (viaDeviceToken || viaApiKey) ? () => false : adminOf,
       userExists: (u) => Boolean(findUser(loadUsers(USERS_FILE), u)),
     })) return;
 
@@ -1277,6 +1357,8 @@ const server = http.createServer(async (req, res) => {
         // 学生拿到的 byUser 只有他自己那一行 —— 结构不变，前端好画；但看不到别人。
         ...stat,
         byUser: admin ? stat.byUser : stat.byUser.filter((x) => x.user === me.username),
+        // 「每人 × 每个模型」矩阵：**只给管理员**。学生的 byUser 都只有自己那一行，这里同理给空。
+        matrix: admin ? stat.matrix : [],
         users: admin ? usAllUsers(ROOT) : [me.username],
         hasUsage: admin ? usAllUsers(ROOT).length : stat.total.requests,
       });
@@ -1290,28 +1372,11 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, quotaView(ROOT, me.username));
     }
 
-    // ── 免费模式用哪一家：学生自己选（2026-10-23 他定的）──
-    // GET  → 能选的免费通道 + 自己选的那条 + 上一轮实际由谁回答
-    // POST → 改自己的选择（{id:"agnes"} 或 {id:"auto"}），下一次请求就生效（不用重开工作台）
-    //
-    // 边界（别放宽）：
-    //   · 只认**当前活着的免费通道**（有钥匙 + 没被关掉）；选一条不存在的 → 400，不静默吞掉；
-    //   · 只写自己的账号（me.username），接口不收"帮谁选"这种参数；
-    //   · 它只影响免费路线，稳定路线一个字不动（见 llm-gateway 的 freePreferenceOf）。
-    if (url.pathname === "/api/pool/free") {
-      if (req.method === "POST") {
-        let body = {}; try { body = JSON.parse((await readBody(req)) || "{}"); } catch {}
-        const id = String(body.id ?? "").trim();
-        const liveFree = liveChannels(loadPool(ROOT), ROOT).filter((c) => c.kind === "free");
-        if (id !== "auto" && !liveFree.some((c) => c.id === id)) {
-          return json(res, 400, { error: "这个免费模型现在不可用（没钥匙 / 被关掉 / 名字不对）", id });
-        }
-        setFreePreference(ROOT, me.username, id === "auto" ? "" : id);
-        console.log("[pool] " + me.username + " 把免费模式选成：" + (id === "auto" ? "自动" : id));
-        return json(res, 200, freePickView(me.username));
-      }
-      return json(res, 200, freePickView(me.username));
-    }
+    // ── 「免费模式用哪一家」接口：**2026-11-01 已删除** ────────────────────
+    // 他改主意：「日常开发只提供免费组，内部转发逻辑我们自己做，不让学生选了」。
+    // 免费路线现在由网关的 `free` 链自动排队（Agnes 三把钥匙 → 魔搭），没有"按账号存的偏好"。
+    // 旧前端的轮询会拿到 404 —— 工作台插件里那段组件也已删除（见 platform-ui/lib/client.js）。
+    // ⚠️ 项目 API 的自选**不在这里**：那是 model 写 `api-light` / `ch:<通道id>`，走 /v1/models。
 
     // ── 学生自己写程序时要用的那把「平台钥匙」（2026-10-03 加）──
     // 为什么要有它：网关（9002）现在从 /v1/ 对外开放了，学生能用自己的 Python / 网页调平台模型
@@ -1541,6 +1606,53 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { ok: true, ...quotaBoard(ROOT, data.users) });
     }
 
+    // ── 管理端：实验 key 的白名单（2026-11-01 他要求「在管理页选择让谁用」）──
+    //   GET  → 有哪些实验通道、现在对谁开放、全部账号（页面画勾选框用）
+    //   POST → 整份覆盖某条通道的名单 { channel, users: [账号...] }
+    // 为什么放在这里（和额度同一栏）：两件事都是"让谁用平台的模型"，运维时就近看。
+    // 只给管理员。名单外的学生**不需要**知道这条通道存在 —— pool-view 那边直接不列给他。
+    // 改完立刻生效（网关每个请求都读这份文件）；已经开着的工作台要重开一次下拉里才有。
+    if (url.pathname === "/api/admin/experiment") {
+      if (me.role !== "admin") return json(res, 403, { error: "只有管理员能改实验 key 的白名单" });
+      let pool = loadPool(ROOT);
+      let exps = pool.channels.filter((c) => c.experiment === true);
+      if (req.method === "POST") {
+        const body = JSON.parse((await readBody(req)) || "{}");
+        const ch = exps.find((c) => c.id === String(body.channel ?? ""));
+        if (!ch) return json(res, 404, { error: "没有这条实验通道" });
+        if (!Array.isArray(body.users)) return json(res, 400, { error: "users 要是账号数组" });
+        // 只收**真实存在的账号**：名单里写了不存在的名字，网关会当成"谁都不匹配"，
+        // 而管理员会以为自己加上了人 —— 不如当场拒掉（和改额度那里同一个口径）。
+        const all = loadUsers(USERS_FILE).users.map((u) => u.username);
+        const want = [...new Set(body.users.map((u) => String(u)))].filter(Boolean);
+        const unknown = want.filter((u) => !all.includes(u));
+        if (unknown.length) return json(res, 400, { error: "没有这些账号：" + unknown.join("、") });
+        const map = loadWhitelist(ROOT);
+        map[ch.id] = want;
+        saveWhitelist(ROOT, map);
+        console.log("[experiment] " + me.username + " 把 " + ch.id + " 的白名单改成：" + (want.join("、") || "(空)"));
+        // 保存后重新加载：返回给页面的必须是**新的**名单，不是保存前那份（否则页面显示旧勾选）
+        pool = loadPool(ROOT);
+        exps = pool.channels.filter((c) => c.experiment === true);
+      }
+      const wl = loadWhitelist(ROOT);
+      return json(res, 200, {
+        channels: exps.map((c) => ({
+          id: c.id, label: c.label, model: c.model || null,
+          dshModel: c.dshModel || ("ch:" + c.id),
+          enabled: c.enabled !== false,
+          hasKey: Boolean(keyOf(ROOT, c)),
+          // 已经合并过白名单 = 现在的真实名单；edited 区分"管理页改过"和"代码里的出厂默认"
+          allowUsers: Array.isArray(c.allowUsers) ? c.allowUsers : [],
+          edited: Object.prototype.hasOwnProperty.call(wl, c.id),
+        })),
+        users: loadUsers(USERS_FILE).users.map((u) => ({ username: u.username, displayName: u.displayName || u.username, role: u.role })),
+        // 给页面看的是**相对路径**：绝对路径（/opt/ai-platform/…）是服务器内部布局，管理页上没人需要它
+          file: path.relative(ROOT, whitelistFile(ROOT)),
+        note: "改完立刻对网关生效；已经开着的工作台要重开一次，模型下拉里才会出现这一项。",
+      });
+    }
+
     if (url.pathname === "/api/admin/stop" && req.method === "POST") {
       if (me.role !== "admin") return json(res, 403, { error: "只有管理员能操作" });
       const target = String(JSON.parse((await readBody(req)) || "{}").username ?? "");
@@ -1699,7 +1811,10 @@ const server = http.createServer(async (req, res) => {
             const key = platformKeyOf(me.username);
             if (!key) throw new Error("还没有平台钥匙");
             const setDefault = true;   // 全员接管：默认模型也指向池子（见上面这段注释）
-            applyPoolModel(instancePaths(me.username).dshHome, { baseURL: poolBaseURL(me.username), apiKey: key, model: "pool", setDefault });
+            applyPoolModel(instancePaths(me.username).dshHome, { baseURL: poolBaseURL(me.username), apiKey: key, model: "pool", setDefault,
+              // 实验通道只给白名单（名单来自 data/platform/experiment-whitelist.json，
+              // 管理页可改；和网关那边读的是**同一份**，见 experimentalModelsFor）
+              extraModels: experimentalModelsFor(me.username) });
             console.log("[pool] 已把 " + me.username + " 的模型指向网关：" + poolBaseURL(me.username) + (setDefault ? "（含默认模型）" : "（只摆选项，默认模型不动）"));
             // 开台这一刻也补一次「不开思考」：applyPoolModel 只在 setDefault 时写 reasoningEffort，
             // 而老实例的 agent-default-model 可能已经被界面改过（切模式会丢掉那一行）。
@@ -1848,6 +1963,43 @@ const server = http.createServer(async (req, res) => {
       return res.end(body);
     }
 
+    // ── 新建文件夹（2026-11-08）──
+    // 为什么加：作品要授权时，弹窗里只能"从已有文件夹里挑"，没有就先得跑去文件页建一个。
+    // 所以要权这一步就能顺手建（他原话：「允许他在要权的时候我们新建一个文件夹」）。
+    // 边界和别的写接口一样：钉在自己工作区内、不许隐藏文件、不许穿越、重名就告诉他已经有了。
+    if (url.pathname === "/api/workspace/mkdir" && req.method === "POST") {
+      let body = {}; try { body = JSON.parse((await readBody(req)) || "{}"); } catch { return json(res, 400, { error: "格式不对" }); }
+      const root = workspaceRootOf(me, body.ws);
+      if (!root) return json(res, 400, { error: "工作区不存在" });
+      const rel = String(body.path ?? "").replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+      if (!rel) return json(res, 400, { error: "要填个文件夹名" });
+      const segs = rel.split("/");
+      if (segs.some((s) => !s || s.startsWith(".") || s.length > 60))
+        return json(res, 400, { error: "名字不合法（不能是隐藏文件，每段 ≤60 个字）" });
+      if (rel.length > 160) return json(res, 400, { error: "路径太长了" });
+      const full = path.resolve(root.dir, rel);
+      const back = path.relative(root.dir, full);
+      if (!back || back.startsWith("..") || path.isAbsolute(back)) return json(res, 400, { error: "路径不合法" });
+      if (fs.existsSync(full)) {
+        let st = null; try { st = fs.statSync(full); } catch {}
+        if (st && st.isDirectory()) return json(res, 200, { ok: true, path: rel, existed: true });
+        return json(res, 409, { error: "已经有同名的文件了，换个名字" });
+      }
+      try { fs.mkdirSync(full, { recursive: true }); }
+      catch (e) { return json(res, 500, { error: "建不了：" + String(e?.message ?? e) }); }
+      return json(res, 200, { ok: true, path: rel, existed: false });
+    }
+
+    if (url.pathname === "/api/workspace/move" && req.method === "POST") {
+      try {
+        const body = JSON.parse((await readBody(req)) || "{}");
+        const root = workspaceRootOf(me, body.ws);
+        if (!root) return json(res, 400, { error: "工作区不存在" });
+        moveWorkspaceEntry(root.dir, body.path, body.destination);
+        return json(res, 200, { ok: true });
+      } catch (e) { return json(res, 400, { error: e.code === "ENOENT" ? "文件或目标文件夹不存在" : e.message }); }
+    }
+
     // ── 改工作区里的文本文件（"点开就能改"）──
     // 为什么单独开一个口：工作台里才是正经改代码的地方；这里只服务于"看笔记/小文件顺手改一句"。
     // 三道限制：路径必须钉在自己工作区内、只允许文本类型、单次 ≤256KB（二进制/图片一律拒绝）。
@@ -1863,6 +2015,7 @@ const server = http.createServer(async (req, res) => {
       if (!TEXT_EXT.has(ext)) return json(res, 400, { error: "这个类型不让在线改（怕写坏文件）" });
       let st; try { st = fs.statSync(full); } catch { return json(res, 404, { error: "文件不存在" }); }
       if (st.isDirectory()) return json(res, 400, { error: "这是文件夹" });
+      if (body.mtime != null && st.mtimeMs !== body.mtime) return json(res, 409, { error: "文件已被其他地方修改，请重新打开后再编辑" });
       try { fs.writeFileSync(full, text); } catch (e) { return json(res, 500, { error: "写不进去：" + String(e.message ?? e) }); }
       return json(res, 200, { ok: true, bytes: Buffer.byteLength(text) });
     }
@@ -1948,7 +2101,7 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, {
         dir: roots.find((w) => w.primary)?.dir ?? workspaceDirOf(me),
         workspaces: publicWorkspaces(roots),
-        files: listFilesAll(me, 2).slice(0, 400),
+        files: await listWorkspaceFiles(roots),
       });
     }
 
@@ -2068,7 +2221,12 @@ const server = http.createServer(async (req, res) => {
     //   这里再 json() 就是「往已经发过的响应上再写一次头」—— 抛异常、进 unhandledRejection，日志刷屏。
     //   做法：发过就不再发（响应已经交出去了，补一个 500 没有意义）。
     if (!res.headersSent) json(res, 500, { error: String(e.message ?? e) });
-    else console.error("[api] 路由已经回过响应之后又抛错（不再补 500，也写不进去）:", String(e?.message ?? e));
+    else {
+      // 2026-11-08：只打 message 查不出是哪条路由 —— 补上「什么请求 + 抛在哪一行」。
+      const at = String(e?.stack ?? "").split("\n").slice(1, 5).map((s) => s.trim().replace(/^at /, "")).join(" ← ");
+      console.error("[api] 路由已经回过响应之后又抛错（不再补 500，也写不进去）：" + req.method + " " + url.pathname +
+        " -> " + String(e?.message ?? e) + "  在 " + at);
+    }
   }
 });
 
@@ -2087,7 +2245,20 @@ try {
       // ⚠️ 这里要传**令牌字符串**，不是 req —— 2026-10-25 之前写成 userByApiKey(ROOT, req)，
       // 于是 pk_ 长期钥匙在网关上永远 401（api.html 上说能用，实际只有工作台那把能用）。
       const m = /^Bearer\s+(.+)$/i.exec(String(req.headers.authorization ?? ""));
-      const k = m ? userByApiKey(ROOT, m[1].trim()) : null;
+      const raw = m ? m[1].trim() : "";
+      // ── 设备 token（mcp_…）：社团公用电脑走这条（2026-10-30）──
+      // 为什么不是 pk_：pk_ 一次生成就轮换、旧钥匙立刻失效 —— 公用电脑每登一次
+      // 会把同学自己机器上的钥匙踢下线。设备 token 每次独立、能单独撤销。
+      // **必须按 scope 判**：已经发出去的旧 token 没有 model:chat，放它进来等于
+      // 绕过"授权页上写清楚的那句话"。
+      if (raw.startsWith("mcp_")) {
+        const d = mcp.userByToken(raw);
+        if (d && Array.isArray(d.scopes) && d.scopes.includes(MODEL_SCOPE)) {
+          return { user: d.user, via: "key", billTo: "self" };   // via:"key" = 默认只记自己，不占平台账
+        }
+        return null;
+      }
+      const k = raw ? userByApiKey(ROOT, raw) : null;
       if (k) return { user: k.user, via: "key", billTo: k.billTo };
       return null;
     },
