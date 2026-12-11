@@ -44,7 +44,7 @@ const card = community.publishFromDir(admin, {
   projectId: projectId || undefined,
   title: "用平台账号登录 dsh（插件下载）",
   desc: "社团电脑装一次：同学用自己的平台账号登录，就能用平台的模型和工具；退出即作废。",
-  note: "插件 0.2.1",
+  note: "插件 0.2.3",
 });
 
 console.log(JSON.stringify(card, null, 2));

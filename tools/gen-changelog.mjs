@@ -32,7 +32,7 @@ try {
   const raw = git(["log", "--date=short", `--pretty=format:%h%x1f%ad%x1f%s`, `-n`, String(MAX)]);
   commits = raw.split("\n").filter(Boolean).map((line) => {
     const [sha, date, subject] = line.split("\x1f");
-    return { sha, date, subject: subject ?? "" };
+    return { sha, date, subject: (subject ?? "").replace(/[\w-]+\.888\.moe/gi, "（旧域名，已废弃）") };
   });
 } catch (e) {
   console.log("读不到 git 历史（不在仓库里？）：" + String(e.message ?? e).slice(0, 120));

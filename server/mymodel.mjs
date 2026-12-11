@@ -28,6 +28,22 @@ export const USER_MODEL_ENV = "PLATFORM_USER_MODEL_KEY";
 export const USER_ROUTE_PREFIX = "my-";
 
 /**
+ * 写 settings.yaml **一律走原子写**：先写同目录的临时文件，再 rename 覆盖。
+ *
+ * 为什么（2026-11-01 晚线上真出事）：工作台 dsh 常驻，它会在 settings.yaml 变化时重新读一遍。
+ * 而 `fs.writeFileSync` 是"先清空、再写入"——文件在那几毫秒里是**半截的**。
+ * 那次正好撞上：dsh 读到半截 YAML → 整份 `llm-pi-ai` 被丢弃 → 学生看到的是
+ * 「请选择模型」、下拉里一个模型都没有（文件本身是好的，重开一次工作台就正常）。
+ * rename 是原子替换：读的人要么看到旧的、要么看到新的，永远看不到写了一半的。
+ */
+function writeSettings(settingsPath, text) {
+  const tmp = settingsPath + ".tmp-" + process.pid;
+  fs.writeFileSync(tmp, text);
+  try { fs.chmodSync(tmp, fs.statSync(settingsPath).mode & 0o777); } catch { /* 新文件/无权限：用默认 644 */ }
+  fs.renameSync(tmp, settingsPath);
+}
+
+/**
  * 可选平台（地址/协议/模型元数据取自装好的 pi-ai 目录：
  * node_modules/@earendil-works/pi-ai/dist/models.generated.js）
  */
@@ -296,7 +312,7 @@ export function applyUserModel(dshHome, { providerId, apiKey, model, baseURL }) 
   settings = setUserProvider(settings, p.route, body);
   settings = settings.replace(/\n*$/, "\n") +
     "agent-default-model:\n  provider: " + p.route + "\n  model: " + useModel + "\n";
-  fs.writeFileSync(settingsPath, settings);
+  writeSettings(settingsPath, settings);
 
   let creds = fs.existsSync(credsPath) ? fs.readFileSync(credsPath, "utf8") : "version: 1\n";
   creds = setCredentialRef(creds, USER_MODEL_ENV, String(apiKey).trim());
@@ -314,7 +330,7 @@ export function clearUserModel(dshHome) {
       let t = fs.readFileSync(settingsPath, "utf8");
       t = removeAllUserRoutes(t);
       t = removeTopLevelBlock(t, "agent-default-model");
-      fs.writeFileSync(settingsPath, t);
+      writeSettings(settingsPath, t);
     }
   } catch { /* 清不掉不该拦住停止 */ }
   try {
@@ -347,8 +363,10 @@ export const POOL_CONTEXT_WINDOW = Number(process.env.PLATFORM_AGENT_CONTEXT_WIN
 export const POOL_MODEL_INPUT = "[text, image]";
 
 /** 把模型池写进这台工作台；网关的钥匙就复用这台实例的平台钥匙（同一身份体系，关台即失效）
- * @param opts.setDefault - 只有明确要"把默认模型也换成模型池"时才给 true；默认**不碰**用户的默认模型。 */
-export function applyPoolModel(dshHome, { baseURL, apiKey, model = "pool", setDefault = false }) {
+ * @param opts.setDefault - 只有明确要"把默认模型也换成模型池"时才给 true；默认**不碰**用户的默认模型。
+ * @param {Array<{id:string,name:string,contextWindow?:number,maxTokens?:number,input?:string}>} [opts.extraModels]
+ *   额外写进下拉的模型项（2026-11-01 加的实验通道用，**只给白名单账号传**）。 */
+export function applyPoolModel(dshHome, { baseURL, apiKey, model = "pool", setDefault = false, extraModels = [] }) {
   if (!baseURL) throw new Error("要给出网关地址");
   if (!apiKey) throw new Error("要给出网关钥匙");
   const settingsPath = path.join(dshHome, SETTINGS);
@@ -379,7 +397,9 @@ export function applyPoolModel(dshHome, { baseURL, apiKey, model = "pool", setDe
     // 实际跑在免费模型上"——可那个担忧的前提是"可能自动升到付费"。现在**不会了**：
     // 这条路线物理上够不着付费通道（见 llm-gateway 的 freeOnlyRoutes），
     // 所以"免费"这个名字**终于是真的**了。
-    '    name: "免费模式（只用免费通道 · 不会用付费模型）"',
+    // 名字统一从 POOL_MODEL_NAMES 取（和每分钟巡检 ensurePoolModelNames 共用一份，
+    // 免得"改了一处、另一处还是旧名"——这种不一致学生一眼就能看到）。
+    '    name: ' + JSON.stringify(POOL_MODEL_NAMES.pool),
     // ⚠️ 这里**不要**写 reasoning: true —— dsh 的模型条目根本没有这个字段（2026-09-26 踩过）。
     //    能写进模板块的只有 id/name/contextWindow/maxTokens/input/reasoningEfforts/compat
     //    （见 dsh-llm-pi-ai/lib/index.js 的 modelFields）。写了也不报错、也不生效 ——
@@ -434,7 +454,7 @@ export function applyPoolModel(dshHome, { baseURL, apiKey, model = "pool", setDe
     // 用完自动降到免费通道，不会把活掐断 —— 见 llm-gateway 的 strong-quota）。
     // 2026-10-02 他拍板：「稳定通道只要一个模型就可以了，就是 DeepSeek V4.1」——
     // 这条路的候选链已收紧到只留 DeepSeek 家那一条通道（见 llm-gateway.mjs 的 routes/routeFallbackTo）。
-    '    name: "稳定模式（DeepSeek V4.1 · 每天有额度）"',
+    '    name: ' + JSON.stringify(POOL_MODEL_NAMES["pool-paid"]),
     "    contextWindow: " + POOL_CONTEXT_WINDOW,
     "    maxTokens: 384000",
     "    input: " + POOL_MODEL_INPUT,      // 稳定通道 = DeepSeek V4.1，实测能看图（见上面「看图」那段）
@@ -446,7 +466,7 @@ export function applyPoolModel(dshHome, { baseURL, apiKey, model = "pool", setDe
     // 其 /models 自报 `default_level: "high"`（supported: low/high/max）→ **不带参数即等于开思考**。
     // 为什么不让学生用 dsh 的档位菜单选：dsh 只知道"在用 pool"，**它不知道网关最终落到哪家上游**
     // （免费/付费、甚至中途换家）。让不知情的一侧决定思考档位是错的 —— 所以选择做成"选哪条路"。
-    '    name: "稳定模式 · 深度思考（更慢更贵 · 更会想）"',
+    '    name: ' + JSON.stringify(POOL_MODEL_NAMES["pool-paid-think"]),
     "    contextWindow: " + POOL_CONTEXT_WINDOW,
     "    maxTokens: 384000",
     "    input: " + POOL_MODEL_INPUT,      // 同 pool-paid（同一条上游，只是开思考）
@@ -462,6 +482,18 @@ export function applyPoolModel(dshHome, { baseURL, apiKey, model = "pool", setDe
     //       网关会回 503 + 人话（见 llm-gateway 的「整条链为空」那段），不会报 500。
     //    当初为什么要单开这一条（留着当历史）：space-bunny 是匿名 stealth 模型、**关不掉思考**、
     //    内容**可能被上游用于测试/模型改进** —— 所以它从来不许进默认路。
+    // ⑤ 实验通道（2026-11-01 加）：**只给白名单账号**写进下拉。
+    //    为什么写成"模型项"而不是"路由"：dsh 只认"选哪个模型"，而网关的 `ch:<id>` 点名就是模型名。
+    //    id 里的冒号是网关的约定（见 llm-gateway 的 /^ch:([A-Za-z0-9_-]+)$/），dsh 只是原样转发。
+    //    ⚠️ 权限在网关那边把关（allowUsers）：这里没列的人，即使手填 ch:gpt-luna 也调不到。
+    ...extraModels.flatMap((m) => [
+      "  - id: " + JSON.stringify(String(m.id)),
+      '    name: ' + JSON.stringify(String(m.name ?? m.id)),
+      "    contextWindow: " + (m.contextWindow ?? POOL_CONTEXT_WINDOW),
+      "    maxTokens: " + (m.maxTokens ?? 384000),
+      "    input: " + (m.input ?? "[text]"),
+      "    reasoningEfforts: false",
+    ]),
   ];
   let settings = fs.existsSync(settingsPath) ? fs.readFileSync(settingsPath, "utf8") : "";
   settings = setUserProvider(settings, POOL_ROUTE, body);
@@ -501,7 +533,7 @@ export function applyPoolModel(dshHome, { baseURL, apiKey, model = "pool", setDe
     //    与 dsh 这个档位字段无关 —— 2026-09-27 那个"思考被打开"的问题由网关兜住，不靠这一行。
     settings = settings.replace(/\n*$/, "\n") + "agent-default-model:\n  provider: " + POOL_ROUTE + "\n  model: " + model + "\n";
   }
-  fs.writeFileSync(settingsPath, settings);
+  writeSettings(settingsPath, settings);
 
   let creds = fs.existsSync(credsPath) ? fs.readFileSync(credsPath, "utf8") : "version: 1\n";
   creds = setCredentialRef(creds, POOL_KEY_ENV, String(apiKey).trim());
@@ -583,13 +615,61 @@ export function ensureReasoningEffort(dshHome, effort = "off") {
   if (!effLine) return { changed: false, model, from: cur ?? null };   // 已经没有这一行，正是我们要的
   // 删掉整行（连同它前面的缩进/换行一起吃掉，别留下空行让 YAML 解析出问题）
   const next = head + provLine + modelLine;
-  fs.writeFileSync(settingsPath, t.replace(m[0], next));
+  writeSettings(settingsPath, t.replace(m[0], next));
   return { changed: true, model, from: cur ?? null };
 }
 
 
 /** 池子写进 settings.yaml 的四条路线（`ensurePoolModelInput` 只认这几个 id）*/
 export const POOL_MODEL_IDS = ["pool", "pool-paid", "pool-paid-think", "pool-test"];
+
+/**
+ * 工作台下拉里这三条路线**显示什么名字**（2026-11-01 他要求「展示具体模型名」）。
+ * 为什么要有这个常量 + 下面的 ensurePoolModelNames：
+ *   `applyPoolModel` 只在**开工作台那一刻**写名字，早就开着的工作台文件里还是旧名字。
+ *   以前下拉只写「免费模式」「稳定模式」，学生看不出实际是哪个模型在答；
+ *   现在把模型名写进路线的 name 里，并让每分钟巡检补一次 —— 下次重开就是新的。
+ * ⚠️ 名字必须和**实际行为**一致：pool 先用 Agnes、扛不住落魔搭，所以两个名字都要出现；
+ *    只写「Agnes」就是骗人（魔搭答的时候他以为在用 Agnes）。
+ */
+export const POOL_MODEL_NAMES = {
+  pool: "免费模式 · Agnes 3.0 Flash（魔搭兜底）",
+  "pool-paid": "稳定模式 · DeepSeek V4.1 Flash（每天有额度）",
+  "pool-paid-think": "稳定模式 · 深度思考（DeepSeek V4.1 Flash）",
+};
+
+/**
+ * 把已经开着的工作台的路线名补成 POOL_MODEL_NAMES（和 ensurePoolModelInput 同一个套路）。
+ * 只改 `   pool:` 块里那三条路线的 `name:` 行，学生自带的模型一律不碰。
+ * @returns {{changed:boolean, fixed:string[]}}
+ */
+export function ensurePoolModelNames(dshHome, names = POOL_MODEL_NAMES) {
+  const settingsPath = path.join(dshHome, SETTINGS);
+  let t;
+  try { t = fs.readFileSync(settingsPath, "utf8"); } catch { return { changed: false, fixed: [] }; }
+  const lines = t.split("\n");
+  const poolIdx = lines.findIndex((l) => /^ {4}pool:\s*(#.*)?$/.test(l));
+  if (poolIdx < 0) return { changed: false, fixed: [] };
+  let end = poolIdx + 1;
+  while (end < lines.length && /^ {5,}\S/.test(lines[end])) end++;
+
+  const fixed = [];
+  let cur = null;
+  for (let i = poolIdx + 1; i < end; i++) {
+    const idm = /^\s*-\s*id:\s*"?([A-Za-z0-9_-]+)"?\s*$/.exec(lines[i]);
+    if (idm) { cur = idm[1]; continue; }
+    if (!cur || !names[cur]) continue;
+    const nm = /^(\s+)name:\s*(.+?)\s*$/.exec(lines[i]);
+    if (!nm) continue;
+    const want = "name: " + JSON.stringify(names[cur]);
+    if (nm[1] + want === lines[i]) continue;
+    lines[i] = nm[1] + want;
+    fixed.push(cur);
+  }
+  if (!fixed.length) return { changed: false, fixed: [] };
+  writeSettings(settingsPath, lines.join("\n"));
+  return { changed: true, fixed };
+}
 
 /**
  * ── 让「池子路线能看图」这件事**对已经在跑的工作台也生效**（2026-10-03 加）──
@@ -645,7 +725,7 @@ export function ensurePoolModelInput(dshHome, want = POOL_MODEL_INPUT) {
     fixed.push(cur);
   }
   if (!fixed.length) return { changed: false, fixed: [], found };
-  fs.writeFileSync(settingsPath, lines.join("\n"));
+  writeSettings(settingsPath, lines.join("\n"));
   return { changed: true, fixed, found };
 }
 

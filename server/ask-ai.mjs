@@ -68,7 +68,11 @@ function textOf(c) {
  * @param {number} o.llmPort   本机网关口
  * @param {(username:string)=>string} o.keyFor  该账号的平台钥匙（没有就现生成一把）
  */
-export function createAskPlatformAi({ llmPort, keyFor }) {
+export function createAskPlatformAi({ llmPort, keyFor } = {}) {
+  // 少传/传错名字时**立刻炸**，别等广场来一次请求才回 "keyFor is not a function"
+  // （2026-11-07 真踩过：app.mjs 传的是 keyOf，广场问AI 全 502，而预览那条路不走这里、测不出来）。
+  if (typeof keyFor !== "function") throw new Error("createAskPlatformAi 要传 keyFor（拿某个账号平台钥匙的函数）");
+  if (!Number(llmPort)) throw new Error("createAskPlatformAi 要传 llmPort（模型网关端口）");
   /** 搜一下 / 抓一个网页：直接走网关的 /v1/tools（按次计费、有每日次数闸） */
   async function runTool(key, tool) {
     const name = String(tool?.name ?? "");
@@ -175,20 +179,24 @@ export const ASK_AI_CLIENT_JS = `
     }
     return { type: "object", properties: props, required: req };
   }
+  // 模型侧的函数名必须是 [a-zA-Z0-9_-]（OpenAI 的硬限制，Groq 这类会直接 400）；
+  // 中文名字（「读分数」「搜索」）一律换成英文别名，执行/工具记录里再换回来 —— 学生看到的还是中文。
+  var 合法名 = /^[a-zA-Z0-9_-]{1,64}$/;
   function 内置定义(名) {
-    if (名 === "搜索") return { type: "function", function: { name: "搜索",
+    if (名 === "搜索") return { type: "function", function: { name: "web_search",
       description: "联网搜索。需要最新事实、出处、价格、版本号时先搜再说；返回 results（标题/链接/摘要/日期）。",
       parameters: { type: "object", properties: { query: { type: "string", description: "搜索词" }, count: { type: "number" } }, required: ["query"] } } };
-    return { type: "function", function: { name: "抓取",
+    return { type: "function", function: { name: "web_fetch",
       description: "打开一个网址，取回网页正文（Markdown）。摘要不够、要核对原文时用。",
       parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] } } };
   }
-  // 参数 → { 表: 交给模型的 tools, 本地: 页面里跑的函数, 内置: 搜索/抓取 }
+  // 参数 → { 表: 交给模型的 tools, 本地: 页面里跑的函数, 内置: 搜索/抓取, 反查: 英文别名→中文名 }
   function 备工具(参数) {
-    var 表 = [], 本地 = {}, 内置 = {}, 见 = {};
+    var 表 = [], 本地 = {}, 内置 = {}, 见 = {}, 反查 = {}, 序 = 0;
     function 加(t) {
       if (t && t.function && t.function.name && !见[t.function.name]) { 见[t.function.name] = 1; 表.push(t); }
     }
+    // 调用方自己写的标准 tools 原样用（英文名本来就不用换）
     if (Array.isArray(参数.tools)) for (var i = 0; i < 参数.tools.length; i++) 加(参数.tools[i]);
     var t = 参数.工具;
     if (!t && 参数.搜索 === true) t = { 搜索: true };
@@ -197,16 +205,19 @@ export const ASK_AI_CLIENT_JS = `
       for (var j = 0; j < 名单.length; j++) {
         var 名 = 名单[j], 定义 = Array.isArray(t) ? true : t[名];
         if (定义 === true || 定义 == null) {
-          if (名 === "搜索" || 名 === "抓取") { 内置[名] = 1; 加(内置定义(名)); }
+          if (名 === "搜索" || 名 === "抓取") { 内置[名] = 1; var d = 内置定义(名); 反查[d.function.name] = 名; 加(d); }
           continue;
         }
         var 执行 = typeof 定义 === "function" ? 定义 : 定义.执行;
         var 说明 = (定义 && (定义.说明 || 定义.description)) || 名;
         if (typeof 执行 === "function") 本地[名] = 执行;
-        加({ type: "function", function: { name: 名, description: String(说明), parameters: 转参数表(定义 && 定义.参数) } });
+        var 线上名 = 合法名.test(名) ? 名 : "tool_" + (++序);
+        while (见[线上名] && 线上名 !== 名) 线上名 = "tool_" + (++序);   // 别撞上调用方自己的工具名
+        反查[线上名] = 名;
+        加({ type: "function", function: { name: 线上名, description: String(说明), parameters: 转参数表(定义 && 定义.参数) } });
       }
     }
-    return { 表: 表, 本地: 本地, 内置: 内置 };
+    return { 表: 表, 本地: 本地, 内置: 内置, 反查: 反查 };
   }
   var 跳过 = { prompt: 1, system: 1, messages: 1, maxTokens: 1, "搜索": 1, "工具": 1,
     "最多轮数": 1, "最多工具调用": 1, tools: 1, stream: 1, apiKey: 1, key: 1 };
@@ -223,6 +234,33 @@ export const ASK_AI_CLIENT_JS = `
     return b;
   }
 
+  // 当前日期：模型不知道自己处在哪一年，就会认定"2026 的事还没发生"，连搜都不搜（2026-11-07 实测）。
+  // ⚠️ 只能补到「天」，而且**补在最后一条提问的末尾**（2026-11-07 他提的）：
+  //   写进 system 提示 = 每次请求都改前缀 → 上游的提示词缓存全废，钱和速度一起炸；
+  //   写到时/分更糟（每分钟都变）。补在用户消息末尾时，前面的历史消息仍是原样，缓存照中。
+  function 补日期(消息) {
+    var d = new Date();
+    var 行 = "（当前日期：" + d.getFullYear() + "年" + (d.getMonth() + 1) + "月" + d.getDate() + "日）";
+    var 出 = 消息.slice();
+    for (var i = 出.length - 1; i >= 0; i--) {
+      var m = 出[i];
+      if (!m || m.role !== "user") continue;
+      var 副本 = {};
+      for (var k in m) if (Object.prototype.hasOwnProperty.call(m, k)) 副本[k] = m[k];
+      if (Array.isArray(副本.content)) {
+        副本.content = 副本.content.concat([{ type: "text", text: 行 }]);
+      } else {
+        var 原 = 副本.content == null ? "" : String(副本.content);
+        副本.content = 原 + (原 ? "\\n\\n" : "") + 行;
+      }
+      出[i] = 副本;
+      return 出;
+    }
+    // 一条 user 消息都没有（极少见）：只在末尾补一条，不动最前面的 system
+    出.push({ role: "user", content: 行 });
+    return 出;
+  }
+
   window.__装配问AI__ = function (cfg) {
     function 问AI(参数) {
       return new Promise(function (resolve, reject) {
@@ -233,6 +271,7 @@ export const ASK_AI_CLIENT_JS = `
         if (!消息 && 参数.prompt != null) 消息 = [{ role: "user", content: String(参数.prompt) }];
         if (!消息) { reject(new Error("要给我 prompt 或者 messages")); return; }
         if (参数.system) 消息 = [{ role: "system", content: String(参数.system) }].concat(消息);
+        消息 = 补日期(消息);
         var 记录 = [], 来源 = [], 调用数 = 0;
         var 最多轮 = Number(参数.最多轮数) > 0 ? Number(参数.最多轮数) : 3;
         var 最多调 = Number(参数.最多工具调用) > 0 ? Number(参数.最多工具调用) : 6;
@@ -258,12 +297,13 @@ export const ASK_AI_CLIENT_JS = `
             var 能跑 = calls.length > 0;
             for (var i = 0; 能跑 && i < calls.length; i++) {
               var n = calls[i] && calls[i].function && calls[i].function.name;
+              n = 工具.反查[n] || n;                              // 英文别名换回学生写的名字
               if (!工具.本地[n] && !工具.内置[n]) 能跑 = false;   // 不认识的工具：原样交回去，别替调用方瞎猜
             }
             if (!能跑 || 轮 >= 最多轮 || 调用数 + calls.length > 最多调) return 收尾(j, m);
             消息.push({ role: "assistant", content: m.content == null ? null : m.content, tool_calls: calls });
             return Promise.all(calls.map(function (c) {
-              var 名 = c.function.name, 参 = {};
+              var 名 = 工具.反查[c.function.name] || c.function.name, 参 = {};
               try { 参 = JSON.parse(c.function.arguments || "{}") || {}; } catch (e) { 参 = {}; }
               var 跑;
               try { 跑 = 工具.本地[名] ? Promise.resolve(工具.本地[名](参)) : cfg.内置(名, 参); }
