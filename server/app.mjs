@@ -13,10 +13,11 @@ import { decodeFrames, parseEvents } from "../tools/dsh-session-export.mjs";
 import { ensureSecret, loadUsers, saveUsers, findUser, nameTaken, verifyPassword, signSession, verifySession, publicUser, hashPassword } from "./auth.mjs";
 import { consumeInvite, loadInvites, saveInvites, newCode, findInvite } from "./invites.mjs";
 import { applyUserModel, clearUserModel, readUserModel, publicProviders, applyPoolModel, readPoolModel, ensureReasoningEffort, ensurePoolModelInput, ensurePoolModelNames } from "./mymodel.mjs";
-import { startLlmGateway, quotaView, loadPool, keyOf } from "./llm-gateway.mjs";
+import { startLlmGateway, quotaView, loadPool, keyOf, existingOrbitUpstream } from "./llm-gateway.mjs";
 // 实验 key 的白名单（管理页可改）：谁的账号能用 GPT-6 Luna —— 见 server/experiment-whitelist.mjs
 import { loadWhitelist, saveWhitelist, whitelistFile, experimentModel } from "./experiment-whitelist.mjs";
 // 管理员的「额度管理」（按账号临时加量 + 全平台额度总表）—— 见 server/quota-admin.mjs 顶部说明
+import { subscriptionApi } from './subscription.mjs';
 import { quotaBoard, addBonus, clearQuota, setUnlimited } from "./quota-admin.mjs";
 import { poolView } from "./pool-view.mjs";
 // 「测试线路」：管理员在模型池页面点一下，拿真钥匙发一个极小真请求 —— 见 server/pool-test.mjs
@@ -1341,6 +1342,10 @@ const server = http.createServer(async (req, res) => {
     //   usageOf 读 dsh 会话文件，只有真开过工作台的账号才有。
     //   隐私（他定的）：**学生只看到自己的** —— 全平台和按账号的视图只给管理员。
     //   这条必须在服务端强制：不能靠前端"不显示"，那等于没管。
+    if (url.pathname === '/api/subscriptions') {
+      if (viaPlatformKey || viaDeviceToken || viaApiKey) return json(res, 403, {error:'请使用网页登录'});
+      return subscriptionApi(ROOT, req, res, url, me, {json, readBody, users: () => loadUsers(USERS_FILE).users.map(u => u.username), upstream: (c, env) => existingOrbitUpstream(ROOT, c, env)});
+    }
     if (url.pathname === "/api/usage-stats") {
       const admin = me.role === "admin";
       const days = Number(url.searchParams.get("days") || 14);
