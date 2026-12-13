@@ -28,6 +28,7 @@ import { createHash } from "node:crypto";
 import { effectiveCap, quotaOf } from "./quota-admin.mjs";
 // 实验 key 的白名单（管理员在管理页勾"谁能用实验通道"）—— 见 experiment-whitelist.mjs 顶部说明
 import { applyWhitelist } from "./experiment-whitelist.mjs";
+import { ORBIT_PREFIX, config as orbitConfig, dispatch as orbitDispatch, visibleModels as orbitVisibleModels } from "./subscription.mjs";
 
 /** 默认池配置（可以用 data/platform/llm-pool.json 覆盖，改完不用发版） */
 export const DEFAULT_POOL = {
@@ -1546,7 +1547,15 @@ export function takeRateToken(user, now = Date.now(), perMin = RATE_PER_MIN) {
  * @param {number} [o.port]   监听端口（默认 9002）
  * @param {function} [o.auth] (req) => 账号名 | null（默认调用平台的钥匙校验；单测可注入假实现）
  */
-export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_PORT ?? 9002), host = "127.0.0.1", auth, log = console.log }) {
+// Reuse only the credential for the same fixed upstream URL. Honor any existing account restriction.
+export function existingOrbitUpstream(root, { id, base }, env, pool = loadPool(root)) {
+  const ref = id === "goat" ? "commandcode" : id;
+  const ch = pool.channels.find((c) => c.id === ref && c.baseURL?.replace(/\/+$/, "") === base);
+  const key = ch && keyOf(root, ch, env);
+  return key ? { key, users: ch.allowUsers, headers: channelHeaders(ch, env) } : undefined;
+}
+
+export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_PORT ?? 9002), host = "127.0.0.1", auth, log = console.log, orbitOptions }) {
   const server = http.createServer(async (req, res) => {
     const t0 = Date.now();
     // ── CORS：让沙箱页面（origin 是 null）能直接调 /v1（2026-11-07 加）──
@@ -1570,6 +1579,7 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
 
     const url = new URL(req.url, "http://x");
     const pool = loadPool(root);
+    const orbitUpstream = orbitOptions?.upstream ?? ((c, env) => existingOrbitUpstream(root, c, env, pool));
     const live = liveChannels(pool, root, process.env, user);
 
     // ── 「这次花谁的额度」（2026-10-04 他要求）──────────────────────────────
@@ -1652,6 +1662,12 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
           name: c.label, context_window: c.model || null,
         });
       }
+      try {
+        for (const id of orbitVisibleModels(orbitConfig(root), caller, orbitOptions?.env, orbitUpstream))
+          data.push({ id, object: "model", created: 0, owned_by: "orbit" });
+      } catch {
+        log("[orbit] 模型目录读取失败"); // 不影响旧目录
+      }
       res.writeHead(200, { "content-type": "application/json; charset=utf-8" })
         .end(JSON.stringify({ object: "list", data }, null, 2));
       return;
@@ -1698,6 +1714,39 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
     }
 
     const asked = String(body.model ?? "pool");
+    // Orbit ID 独占命名空间；拒绝后绝不回落到旧池，也不接受客户端代付来换身份。
+    if (asked.startsWith(ORBIT_PREFIX)) {
+      const output = body.max_completion_tokens ?? body.max_tokens ?? 1024;
+      const input = Math.max(1, Buffer.byteLength(JSON.stringify({ messages: body.messages, tools: body.tools, response_format: body.response_format })) + 64);
+      const sendJson = (status, value) => res.writeHead(status, { "content-type": "application/json; charset=utf-8" }).end(JSON.stringify(value));
+      try {
+        const result = await orbitDispatch(root, { user: caller, model: asked, input, output }, body, {
+          ...orbitOptions,
+          upstream: orbitUpstream,
+          onChunk: async (chunk) => {
+            if (res.destroyed) throw Error("stream closed");
+            if (!res.headersSent) res.writeHead(200, {
+              "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache", "x-accel-buffering": "no",
+            });
+            res.write(`data: ${JSON.stringify(chunk)}\n\n`);
+          },
+        });
+        if (res.destroyed) return;
+        if (result.status === 200) {
+          if (!body.stream) return sendJson(200, result.result);
+          if (!res.headersSent) res.writeHead(200, { "content-type": "text/event-stream; charset=utf-8" });
+          return res.end("data: [DONE]\n\n");
+        }
+        const errors = { 403: "此账号未获授权", 429: "超过额度或上游限速", 503: "没有已就绪的模型通道" };
+        const error = errors[result.status] || "Orbit 上游未成功返回结果";
+        if (res.headersSent) return res.end(`data: ${JSON.stringify({ error: { message: error } })}\n\n`);
+        return sendJson(result.status, { error: { message: error } });
+      } catch (e) {
+        if (res.destroyed) return;
+        if (res.headersSent) return res.end();
+        return sendJson(e.status === 400 ? 400 : 503, { error: { message: e.status === 400 ? e.message : "Orbit 暂不可用" } });
+      }
+    }
     // ── 「点名某一条通道」（2026-10-04 他要求）────────────────────────────
     // 他的原话：「模型名字也可以自己指定，可以选择稳定通道，也可以是免费池子里一个特定的模型」。
     // 形态：model 写 `ch:<通道id>`，例如 ch:deepseek / ch:modelscope / ch:zhipu。

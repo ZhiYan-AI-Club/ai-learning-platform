@@ -30,7 +30,7 @@
     { href: "/files.html", label: "我的文件", note: "工作台里做出来的东西，按目录列出来" },
     { href: "/code.html", label: "开发中心", note: "协作仓库 / 做项目" },
     { href: "/pool.html", label: "模型与额度", note: "用了多少、还剩多少" },
-    { href: "/usage.html", label: "用量", note: "钱花在哪" },
+    { href: "/usage.html", label: "用量", note: "用量分析与额度" },
     // 2026-10-23：长期 API 钥匙 + 接口地址（页面里自己生成）。工作台那把会失效的钥匙不在这页。
     { href: "/api.html", label: "API 钥匙", note: "生成钥匙、拿接口地址" },
     { href: "/my-feedback.html", label: "我的反馈", note: "我提过什么、管理员回了什么" },
