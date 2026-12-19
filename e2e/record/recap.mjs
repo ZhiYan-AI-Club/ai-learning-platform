@@ -13,7 +13,7 @@ const log = (m) => console.log("[" + ((Date.now() - T0) / 1000).toFixed(1) + "s]
 
 const r = await fetch(B + "/api/login", {
   method: "POST", headers: { "content-type": "application/json", Host: "43.128.43.12.sslip.io" },
-  body: JSON.stringify({ username: "again", password: "<redacted>" }),
+  body: JSON.stringify({ username: "again", password: process.env.RECORD_PASS }),
 });
 const raw = r.headers.getSetCookie ? r.headers.getSetCookie() : [r.headers.get("set-cookie") || ""];
 const pair = raw.map((c) => c.split(";")[0]).find((c) => c.indexOf("platform_session") === 0) || "";

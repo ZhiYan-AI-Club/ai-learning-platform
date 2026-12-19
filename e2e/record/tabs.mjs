@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const B = "http://43.128.43.12.sslip.io";
-const USER = "again", PASS = "<redacted>";
+const USER = "again", PASS = process.env.RECORD_PASS;
 const OUT = path.resolve(".runtime/video");
 const HEADLESS = process.env.HOME + "/Library/Caches/ms-playwright/chromium_headless_shell-1161/chrome-mac/headless_shell";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

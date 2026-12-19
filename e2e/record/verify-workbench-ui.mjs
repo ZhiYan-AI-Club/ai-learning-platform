@@ -5,7 +5,7 @@
 import { openWorkbench, until } from "./wb-lib.mjs";
 
 const user = process.argv[2] || "again";
-const pass = process.argv[3] || "<redacted>";
+const pass = process.argv[3] || process.env.RECORD_PASS;
 const shot = (n) => ".runtime/video/ui-" + n + ".png";
 const fails = [];
 const check = (ok, what) => { console.log((ok ? "  ✅ " : "  ❌ ") + what); if (!ok) fails.push(what); };

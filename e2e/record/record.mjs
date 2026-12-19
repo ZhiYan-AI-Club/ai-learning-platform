@@ -3,7 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 const B = "http://43.128.43.12.sslip.io";
-const USER = "again", PASS = "<redacted>";
+const USER = "again", PASS = process.env.RECORD_PASS;
 const ASK = "帮我写一个打砖块小游戏：一个单独的 HTML 文件 breakout.html，放在工作区根目录。双击就能玩，手机上也能玩。";
 const OUT = path.resolve(".runtime/video");
 const SHOT = path.join(OUT, "frames");

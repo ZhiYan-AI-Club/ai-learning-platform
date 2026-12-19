@@ -14,7 +14,8 @@ const stamp = () => new Date().toISOString().slice(11, 19);
 /** 打开某个账号的工作台，返回 { browser, page, wf, close() } */
 export async function openWorkbench(opts = {}) {
   const user = opts.user || "again";
-  const pass = opts.pass || "<redacted>";
+  if (!opts.pass) throw new Error("需要密码：传 opts.pass 或设环境变量 RECORD_PASS");
+  const pass = opts.pass || process.env.RECORD_PASS;
   const locale = opts.locale || "zh-CN";
   const log = opts.log || ((...a) => console.log(stamp(), ...a));
   const shot = opts.shot;                       // 可选：出错时截图路径
