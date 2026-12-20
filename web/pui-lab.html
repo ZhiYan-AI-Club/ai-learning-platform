@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>经纬 · 社团视觉实验场</title>
+<link rel="stylesheet" href="theme.css">
+<link rel="stylesheet" href="nav.css">
+<link rel="stylesheet" href="base.css">
+<link rel="stylesheet" href="pui-folio.css">
+<style>
+#mast{padding-block:var(--pui-gap);border-bottom:1px solid var(--pui-ink)}
+#mast strong{font:700 var(--pui-fs-xl) var(--pui-title)}
+#mast select{padding:var(--pui-sp-1);font-size:var(--pui-fs-sm)}
+#tabs{gap:var(--pui-sp-5);padding-block:var(--pui-gap);border-bottom:1px solid var(--pui-line)}
+#tabs button{padding-block:var(--pui-sp-1);color:var(--pui-ink-2);border-bottom:2px solid transparent}
+#tabs [aria-current]{color:var(--pui-accent);border-color:currentColor;font-weight:650}
+main{margin-top:var(--pui-gutter)}
+#settings{margin-block:var(--pui-gap)}
+#settings summary{color:var(--pui-accent)}
+#settings form{padding-block:var(--pui-gap)}
+footer{border-top:1px solid var(--pui-line);margin-top:var(--pui-sp-7);padding-block:var(--pui-gap)}
+@media(max-width:640px){#tabs{gap:var(--pui-sp-3)}#mast .pui-cluster{gap:var(--pui-sp-2)}}
+</style>
+</head>
+<body data-pui="folio" data-style="album">
+<div class="pui-page pui-page--wide">
+<header id="mast" class="pui-cluster pui-between">
+ <div class="pui-cluster"><span id="logo"></span><strong>经纬</strong><span class="pui-num">PUI / 02</span><small>社团视觉实验场</small></div>
+ <div class="pui-cluster">
+ <select form="prefs" aria-label="风格" name="style"><option value="album">画册</option><option value="lab">实验室</option></select>
+ <select form="prefs" aria-label="明暗" name="theme"><option value="light">明亮</option><option value="dark">深色</option><option value="auto">跟随系统</option></select>
+ <select form="prefs" aria-label="密度" name="density"><option value="normal">标准</option><option value="airy">舒展</option><option value="compact">紧凑</option></select>
+ <button class="pui-btn" id="tune" aria-expanded="false" aria-controls="settings">对照设置</button></div>
+</header>
+<div hidden id="settings"><form id="prefs" class="pui-cluster">
+<label>动效 <select name="motion"><option value="full">新版</option><option value="base">旧版按压基准</option><option value="reduce">减弱</option><option value="off">静止</option></select></label>
+<label>印记 <select name="marks"><option value="full">完整</option><option value="simple">简化</option><option value="none">隐藏</option></select></label>
+<label><input name="ambient" type="checkbox">入场压印</label><label><input name="small" type="checkbox">去大印记</label><label><input name="noart" type="checkbox">无图</label><label><input name="gray" type="checkbox">灰度检查</label><label><input name="plain" type="checkbox">去纹理</label><label><input name="fallback" type="checkbox">替代字体</label>
+<button type="button" class="pui-btn" id="bare">一键去装饰</button><button class="pui-btn" type="reset">还原</button></form><small id="motionInfo"></small></div>
+<nav class="pui-cluster" id="tabs" aria-label="实验栏目"></nav>
+<main>
+<section id="space" aria-label="我的空间"></section>
+<section id="projects" hidden aria-label="作品索引"></section>
+<section id="learn" hidden class="pui-stack"><h1>学习与交接</h1><div id="task"></div><h2 class="pui-chapter">桌面交接</h2><div id="device"></div></section>
+<section id="controls" hidden class="pui-stack"><h1>组件与状态</h1><div id="kit"></div></section>
+<section id="atoms" hidden class="pui-stack"></section>
+<section id="brand" hidden class="pui-stack"></section>
+</main>
+<footer class="pui-cluster pui-between"><small>仅本地示例 · 不读取作品，不发送任务，刷新清空</small><span class="pui-num">ZHIYAN　/　经纬</span></footer>
+</div>
+<script src="pui-marks.js"></script><script src="pui-practice.js"></script><script src="pui-controls.js"></script>
+<script src="pui-projects.js"></script><script src="pui-lab.js"></script>
+</body></html>
