@@ -89,7 +89,11 @@ body[data-pui=folio] {
   &[data-ambient=true] .pui-fx-turn .pui-watermark svg{animation:pui-ink-in var(--pui-t-slow) var(--pui-ease-out)}
   &[data-motion=base]{--pui-lift:0px;--pui-t-fast:180ms;--pui-ease-out:var(--pui-ease)}
   &[data-motion=base] .pui-fx-turn{animation:none}
-  &[data-motion=reduce] *, &[data-motion=off] *, &[data-motion=off] *::after, &[data-motion=reduce] *::after{animation:none!important;transition:none!important;transform:none!important}
+  &:is([data-motion=reduce],[data-motion=off]) *, &:is([data-motion=reduce],[data-motion=off]) *::after{animation:none!important;transition:none!important}
+  &:is([data-motion=reduce],[data-motion=off]) :is(button,a,.pui-fx-lift){transform:none!important}
   &:is([data-motion=reduce],[data-motion=off]) :is(button,.pui-btn):not(:disabled):active{transform:none!important;outline:2px solid var(--pui-accent)}
-  @media(prefers-reduced-motion:reduce){& *, & *::after, & button:not(:disabled):active, & .pui-btn:not(:disabled):active{animation:none!important;transition:none!important;transform:none!important}}
+  @media(prefers-reduced-motion:reduce){
+    & *, & *::after{animation:none!important;transition:none!important}
+    & :is(button,a,.pui-fx-lift), & button:not(:disabled):active, & .pui-btn:not(:disabled):active{transform:none!important}
+  }
 }
