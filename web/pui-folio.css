@@ -1,0 +1,92 @@
+/* 明确接入的 PUI 页面。默认不依赖平台导航，实验场不启动登录或轮询。 */
+body[data-pui=folio] {
+  color-scheme:light; accent-color:var(--pui-accent); overflow-wrap:anywhere;
+  font-size:var(--pui-fs-md); line-height:1.7; font-variant-numeric:tabular-nums;
+  &[data-tone=dark]{color-scheme:dark}
+  &[data-style=lab]{background-image:var(--pui-grid);background-size:18px 18px}
+  &[data-plain=true]{background-image:none;--pui-grad-surface:none;--pui-shadow:none}
+  &[data-fallback=true]{--pui-title:serif;--pui-font:system-ui,sans-serif}
+  &[data-gray=true] .pui-page, &[data-gray=true] dialog{filter:grayscale(1)}
+  &[data-style=lab] .pui-album-only, &:not([data-style=lab]) .pui-lab-only,
+  &[data-marks=simple] .pui-mark-detail, &[data-marks=none] .pui-mark,
+  &[data-small=true] .pui-watermark, &[data-noart=true] .pui-art, & [hidden]{display:none!important}
+  & :is(h1,h2,h3,p,figure){margin:0}
+  & :is(h1,h2,h3){font-family:var(--pui-title);line-height:1.32;font-weight:700;text-wrap:balance}
+  & h1{font-size:var(--pui-display)} & h2{font-size:var(--pui-section)} & h3{font-size:var(--pui-fs-xl)}
+  & :is(small,time,.lede){font-size:var(--pui-fs-sm);color:var(--pui-ink-2)}
+  & :is(code,pre,.pui-num){font:var(--pui-fs-sm)/1.65 var(--pui-mono);letter-spacing:.025em}
+  & pre{white-space:pre-wrap;padding:var(--pui-gap);background-color:var(--pui-code)}
+  & .pui-kicker{font:600 var(--pui-fs-caption)/1.6 var(--pui-font);letter-spacing:.12em;color:var(--pui-accent)}
+  &[data-style=lab] .pui-kicker{font-family:var(--pui-mono);letter-spacing:.04em;border-inline-start:3px solid;padding-inline-start:var(--pui-sp-2)}
+  & .pui-stack{display:flex;flex-direction:column;gap:var(--pui-gap)}
+  & .pui-cluster{display:flex;align-items:center;gap:var(--pui-sp-3);flex-wrap:wrap}
+  & .pui-between{justify-content:space-between}
+  & :is(.pui-stack,.pui-cluster,.pui-split,.pui-grid)>*{min-width:0;max-width:100%}
+  & .pui-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));gap:var(--pui-gutter)}
+  & .pui-split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--pui-gutter);align-items:start}
+  & .pui-card, & dialog{background-color:var(--pui-card);background-image:none;color:var(--pui-ink);border:1px solid var(--pui-line);padding:var(--pui-gutter);border-radius:var(--pui-r-md)}
+  & .pui-card:not(button,a){cursor:default}
+  & dialog{width:min(92vw,36rem);max-height:85dvh;box-shadow:var(--pui-shadow)}
+  & dialog::backdrop{background-color:var(--pui-shade)}
+  & .pui-note, & .pui-empty{padding:var(--pui-gap);background-color:var(--pui-card-on);border-inline-start:2px solid var(--pui-accent)}
+  & .pui-empty{text-align:center;padding:var(--pui-sp-7);border:1px dashed var(--pui-line-strong)}
+  & .pui-badge{color:var(--pui-accent);background:var(--pui-card-on);padding:2px var(--pui-sp-2);font-size:var(--pui-fs-caption);border-radius:var(--pui-r-pill)}
+  & :is(input,textarea,select,button){font:inherit;color:inherit;max-width:100%;min-width:0}
+  & :is(input:not([type=checkbox],[type=radio],[type=range]),textarea,select){padding:var(--pui-sp-2) var(--pui-sp-3);background-color:var(--pui-card);border:1px solid var(--pui-line-strong);border-radius:var(--pui-r-sm)}
+  & textarea{width:100%;resize:vertical;min-height:6rem}
+  & :is(input[type=checkbox],input[type=radio]){width:1.1em;height:1.1em;vertical-align:middle}
+  & [aria-invalid=true]{border-color:var(--pui-danger)!important}
+  & summary, & button{cursor:pointer}
+  & button{padding:0;border:0;background:none;text-align:start}
+  & .pui-btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--pui-sp-2);font-size:var(--pui-fs-sm);line-height:1.45;min-height:40px;padding:var(--pui-sp-2) var(--pui-sp-4);white-space:normal;border-radius:var(--pui-r-sm);border:1px solid var(--pui-line-strong);background:var(--pui-card);color:var(--pui-ink);font-weight:550;box-shadow:none}
+  & .pui-btn--ghost{background:transparent;color:var(--pui-accent);border-color:transparent}
+  & .pui-btn--danger{color:var(--pui-danger);border-color:currentColor}
+  & .pui-btn--primary, & .pui-btn[aria-pressed=true]{background:var(--pui-accent-fill);border-color:transparent;color:var(--pui-on-accent)}
+  & :disabled{cursor:not-allowed;opacity:.55}
+  & progress{width:100%;height:.6rem}
+  & table{border-collapse:collapse;width:100%;text-align:start}
+  & :is(th,td){padding:var(--pui-sp-2);border-bottom:1px solid var(--pui-line);text-align:start}
+  & :focus-visible{outline:2px solid var(--pui-accent);outline-offset:3px}
+  & .pui-row{border-bottom:1px solid var(--pui-line);border-radius:0;padding:var(--pui-gap) 0;gap:var(--pui-sp-3);color:var(--pui-ink);font-size:var(--pui-fs-md)}
+  & .pui-row>strong{flex:1;min-width:0;font-weight:550}
+  & :is(.pui-logo,.pui-mark){flex:none;color:var(--pui-accent);vertical-align:middle;max-width:100%}
+  & .pui-logo{color:var(--pui-metal)}
+  & .pui-chapter{display:flex;align-items:center;gap:var(--pui-sp-3);margin-block:var(--pui-gap)}
+  & .pui-chapter::after{content:'';height:1px;flex:1;background-color:var(--pui-line)}
+  & .pui-chapter::before{content:'';width:7px;height:7px;border-radius:var(--pui-r-pill);background-color:var(--pui-spot)}
+  & .pui-feature{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,4fr);gap:var(--pui-gutter)}
+  & .pui-feature>article{position:relative;isolation:isolate;padding:clamp(20px,3vw,48px);background-color:var(--pui-card);background-image:var(--pui-grad-surface);border-top:2px solid var(--pui-ink);box-shadow:var(--pui-shadow);justify-content:center}
+  & .pui-watermark{position:absolute;right:2%;bottom:3%;width:36%;opacity:.12;z-index:-1;pointer-events:none}
+  & .pui-watermark svg{height:auto;width:100%}
+  & .pui-feature aside{padding:var(--pui-gap) 0;border-top:2px solid var(--pui-accent)}
+  & .pui-index{grid-template-columns:minmax(0,5fr) minmax(0,4fr)}
+  & .pui-art{width:100%;display:block;border-radius:var(--pui-r-sm)}
+  &[data-style=lab] .pui-feature{grid-template-columns:minmax(0,4fr) minmax(0,6fr)}
+  &[data-style=lab] .pui-feature aside{background-color:var(--pui-card);padding:var(--pui-gap);border-top-width:4px}
+  &[data-style=lab] .pui-feature article{box-shadow:none;background-image:none;border:1px solid var(--pui-line);justify-content:start;padding:var(--pui-gutter)}
+  &[data-style=lab] .pui-index{grid-template-columns:minmax(0,7fr) minmax(0,3fr)}
+  &[data-style=lab] .pui-row{padding-inline:var(--pui-sp-2);border-inline-start:1px solid var(--pui-line)}
+  &[data-style=lab] .pui-row time{font-family:var(--pui-mono)}
+  @media(max-width:980px){& .pui-split, & .pui-feature, &[data-style=lab] :is(.pui-feature,.pui-index){grid-template-columns:minmax(0,1fr)}}
+  @media(max-width:640px){& .pui-grid{grid-template-columns:minmax(0,1fr)} & .pui-row{flex-wrap:wrap;gap:var(--pui-sp-2)} & .pui-row>strong{flex-basis:45%} & .pui-btn{min-height:44px} & .pui-card{padding:var(--pui-gap)}}
+}
+/* 可打断的反馈：切换不等待动画，也不在静态卡片制造点击暗示。 */
+@keyframes pui-turn{from{transform:translateY(6px);opacity:.65}}
+@keyframes pui-ink-in{from{opacity:0;transform:scale(.94)}}
+body[data-pui=folio] {
+  & :is(button,a.pui-card,a.pui-btn){transition:transform var(--pui-t-fast) var(--pui-ease-out)}
+  @media(hover:hover){
+    & :is(.pui-btn,button.pui-card,a.pui-card):not(:disabled):hover{transform:translateY(var(--pui-lift));box-shadow:var(--pui-shadow)}
+    & :is(button,a):not(:disabled):hover{ text-decoration:underline;text-underline-offset:.25em }
+    & :is(.pui-btn,.pui-row,.pui-card):not(:disabled):hover{text-decoration:none}
+    & button.pui-row:hover{background-color:var(--pui-card-on)}
+  }
+  & button:not(:disabled):active, & .pui-btn:not(:disabled):active{transform:scale(.975)!important}
+  & .pui-fx-turn{animation:pui-turn var(--pui-t) var(--pui-ease-out)}
+  &[data-ambient=true] .pui-fx-turn .pui-watermark svg{animation:pui-ink-in var(--pui-t-slow) var(--pui-ease-out)}
+  &[data-motion=base]{--pui-lift:0px;--pui-t-fast:180ms;--pui-ease-out:var(--pui-ease)}
+  &[data-motion=base] .pui-fx-turn{animation:none}
+  &[data-motion=reduce] *, &[data-motion=off] *, &[data-motion=off] *::after, &[data-motion=reduce] *::after{animation:none!important;transition:none!important;transform:none!important}
+  &[data-motion=reduce] button:not(:disabled):active, &[data-motion=off] button:not(:disabled):active{transform:none!important;outline:2px solid var(--pui-accent)}
+  @media(prefers-reduced-motion:reduce){& *, & *::after, & button:not(:disabled):active, & .pui-btn:not(:disabled):active{animation:none!important;transition:none!important;transform:none!important}}
+}

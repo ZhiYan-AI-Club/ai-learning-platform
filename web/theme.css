@@ -528,3 +528,50 @@ body.pui-refresh:has(#siteNav) td { font-size: var(--pui-fs-caption); }
   body.pui-refresh:has(#siteNav) .featured { padding: 0; }
   body.pui-refresh:has(#siteNav) .pui-btn:not(.pui-btn--ghost) { min-height: 44px; }
 }
+
+/* 经纬 · 仅新页面声明 data-pui="folio"。不翻转旧站或 DSW 的默认值。 */
+body[data-pui="folio"] {
+  --pui-bg: #edf2f0; --pui-bg-raised: #fcfdf9; --pui-card: var(--pui-bg-raised);
+  --pui-ink: #162e3c; --pui-ink-2: #425966; --pui-ink-3: #526671;
+  --pui-caption: var(--pui-ink-3); --pui-line: #c4d2d1; --pui-line-strong: #74878b;
+  --pui-accent: #006963; --pui-accent-fill: var(--pui-accent); --pui-on-accent: #fff;
+  --pui-link: var(--pui-accent); --pui-spot: #ac402a; --pui-danger: #a32e30;
+  --pui-ok: #196440; --pui-warn: #815100; --pui-purple: #664583;
+  --pui-metal: #536c82; --pui-glint: #a8edff;
+  --pui-card-hover: color-mix(in srgb,var(--pui-accent) 6%,var(--pui-card));
+  --pui-card-on: color-mix(in srgb,var(--pui-accent) 10%,var(--pui-card));
+  --pui-code: var(--pui-card-hover); --pui-accent-dim: var(--pui-card-on);
+  --pui-shade: #081d3159; --pui-shadow: 0 16px 46px #102b401a;
+  --pui-grad-accent: linear-gradient(125deg,var(--pui-accent),color-mix(in srgb,var(--pui-accent) 90%,var(--pui-ink)));
+  --pui-grad-surface: linear-gradient(115deg,var(--pui-card),var(--pui-card-hover));
+  --pui-grad-ambient: none; --pui-grid: radial-gradient(var(--pui-line) .8px, transparent 1px);
+  --pui-title: 'Songti SC','STSong','Noto Serif CJK SC',SimSun,serif;
+  --pui-mono: 'SF Mono',Menlo,Consolas,monospace;
+  --pui-display: clamp(2.1rem,4.1vw,3.5rem); --pui-section: 1.55rem;
+  --pui-fs-caption: .8125rem; --pui-fs-sm: .875rem; --pui-fs-md: .96rem;
+  --pui-fs-lg: 1.0625rem; --pui-fs-xl: 1.2rem;
+  --pui-w-wide: 1260px; --pui-pad: clamp(16px,4.5vw,72px);
+  --pui-sp-6: 32px; --pui-sp-7: 48px; --pui-gap: var(--pui-sp-4); --pui-gutter: var(--pui-sp-5);
+  --pui-r-sm: 6px; --pui-r-md: 10px; --pui-r-lg: 14px; --pui-r-pill: 999px;
+  --pui-t: 260ms; --pui-t-fast: 155ms; --pui-lift: -2px;
+  /* 示例封面颜料：独立于 UI 主题。 */
+  --pui-print: #123b48; --pui-paper: #f3dbac; --pui-sun: #ff825d; --pui-water: #89c8bd;
+}
+body[data-pui="folio"][data-style="lab"] {
+  --pui-bg: #edf1f7; --pui-bg-raised: #ffffff; --pui-accent: #244fc0;
+  --pui-title: var(--pui-font); --pui-r-sm: 2px; --pui-r-md: 3px; --pui-r-lg: 4px; --pui-r-pill: 3px;
+  --pui-display: clamp(1.85rem,3.3vw,2.8rem); --pui-section: 1.24rem;
+  --pui-t: 180ms; --pui-t-fast: 110ms; --pui-lift: -1px;
+}
+body[data-pui="folio"][data-tone="dark"] {
+  --pui-bg: #101a26; --pui-bg-raised: #1b2a3a; --pui-ink: #f1f5fa;
+  --pui-ink-2: #c1d1da; --pui-ink-3: #aabdc9; --pui-line: #394f61; --pui-line-strong: #8095a6;
+  --pui-accent: #82e2ce; --pui-on-accent: #0a1d2f; --pui-spot: #ffa18b;
+  --pui-danger: #ffaaa9; --pui-warn: #ffd38a; --pui-ok: #9fe4ad; --pui-purple: #dabaef;
+  --pui-metal: #bdd4ea; --pui-shadow: 0 18px 52px #040b1766;
+}
+body[data-pui="folio"][data-style="lab"][data-tone="dark"] {
+  --pui-accent: #9fbeff; --pui-bg: #0e1522; --pui-bg-raised: #192537;
+}
+body[data-pui="folio"][data-density="compact"] { --pui-gap: 10px; --pui-gutter: 16px; }
+body[data-pui="folio"][data-density="airy"] { --pui-gap: 22px; --pui-gutter: 32px; }
