@@ -544,7 +544,7 @@ body[data-pui="folio"] {
   --pui-shade: #081d3159; --pui-shadow: 0 16px 46px #102b401a;
   --pui-grad-accent: linear-gradient(125deg,var(--pui-accent),color-mix(in srgb,var(--pui-accent) 90%,var(--pui-ink)));
   --pui-grad-surface: linear-gradient(115deg,var(--pui-card),var(--pui-card-hover));
-  --pui-grad-ambient: none; --pui-grid: radial-gradient(var(--pui-line) .8px, transparent 1px);
+  --pui-grad-ambient: none; --pui-grid: radial-gradient(color-mix(in srgb,var(--pui-line) 52%,transparent) .8px, transparent 1px);
   --pui-title: 'Songti SC','STSong','Noto Serif CJK SC',SimSun,serif;
   --pui-mono: 'SF Mono',Menlo,Consolas,monospace;
   --pui-display: clamp(2.1rem,4.1vw,3.5rem); --pui-section: 1.55rem;
