@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<!--
+  样板页 —— 新建页面的起点：**复制这个文件，然后把演示内容删掉**。
+
+  三条规矩（AGENTS.md 第五节有完整版）：
+    1. head 里那三个 link 别删（theme.css = 设计系统，nav.css = 顶栏，base.css = 页面启动样式）
+    2. 页面里那个 style 块只写**这个页面独有**的样式，验收线 ≤ 20 行
+    3. 需要卡片/按钮/徽标/动效，去 /design-system.html 抄类名 —— 那儿有的别自己写
+
+  类名速查：
+    .pui-page        版心容器，必配一个宽度变体：--read 阅读 / --wide 宽 / --full 通栏
+    #siteNav         导航栏占位，nav.js 会填内容；**有它才自动铺氛围光**
+    .lede            标题下的说明句        .sec-t  分区小标题
+    .pui-card        卡片                  .pui-row     列表行
+    .pui-btn         按钮（--primary 主 / --ghost 次）   .pui-badge  徽标
+    .pui-fx-lift     悬停微浮              .pui-fx-in   入场淡入（配 --pui-delay 错峰）
+    .pui-fx-shimmer  骨架屏（加载态）      .pui-fx-glass 毛玻璃（要盖在有内容处才看得出）
+-->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ZhiYan · 原子实验场</title>
+<link rel="stylesheet" href="../web/theme.css">
+<link rel="stylesheet" href="../web/nav.css">
+<link rel="stylesheet" href="../web/base.css">
+<style>
+#siteNav,.tools,.ledger{display:flex;align-items:center;gap:var(--pui-sp-3);flex-wrap:wrap;padding-block:var(--pui-sp-4);border-bottom:1px solid var(--pui-line)}
+#siteNav,.ledger{justify-content:space-between}h1,h2{font-family:'Songti SC',serif}small,output{color:var(--pui-ink-2)}
+main{display:grid;grid-template-columns:3fr 2fr;gap:var(--pui-sp-5);margin-block:var(--pui-sp-5)}
+button[aria-pressed=true]{outline:1px solid var(--pui-accent)}.still *{animation:none!important;transition:none!important;transform:none!important}
+@media(max-width:720px){main{grid-template-columns:1fr}}
+@media(hover:none),(prefers-reduced-motion:reduce){body:has(#siteNav) button.pui-fx-lift:hover{transform:none}}
+</style></head><body><div class="pui-page pui-page--wide">
+<div id="siteNav"><b>ZhiYan　 /　 社团网站设计实验场</b><small>01　·　原子与反馈</small></div>
+<h1>不靠大图，试一试手感。</h1><p class="lede">同一份项目索引，比较静止、平台默认和上浮三种反馈。切换栏目，观察内容如何接上。</p>
+<div class="tools" id="modes"><b>反馈</b></div><main><section><div id="tabs" class="tools"></div><div id="entries" aria-live="polite"></div></section>
+<section><h2>按钮与状态</h2><div class="pui-card"><span class="pui-badge" id="badge">待确认</span><h3>智能排课助手</h3><p>保留本地样例，不向电脑或广场发送内容。</p><div class="tools"><button class="pui-btn pui-btn--primary" id="save">标记已读</button><button class="pui-btn" id="undo">还原</button></div><output id="result" role="status">试试悬停、按下与键盘操作。</output></div></section></main>
+<div class="ledger"><b>当前效果</b><output id="state"></output></div><p class="lede">仅展示现有 PUI 原子。栏目使用平台入场效果，不代表整站路由过渡已完成。系统减少动效优先。</p></div>
+<script>
+const $=s=>document.querySelector(s),reduce=matchMedia('(prefers-reduced-motion: reduce)'),labels=['静止','平台默认','候选上浮'],sections=['最近项目','本周任务','社团选刊'],data=[['智能排课助手','校园用水调查','批量文件整理器','雨声采样器'],['识别输入和输出','拆解排课规则','让 AI 听懂冲突'],['纸桥承重实验','雨声采样器','图书借阅台']];let mode=2,tab=0;
+function make(id,items,fn){items.forEach((s,i)=>{let b=document.createElement('button');b.textContent=s;b.className='pui-btn';b.onclick=()=>fn(i);$(id).append(b)})}
+function show(){let box=$('#entries');box.innerHTML='<div class="'+(mode&&!reduce.matches?'pui-fx-in':'')+'">'+data[tab].map((s,i)=>`<div class="ledger"><b>${s}</b><small>0${i+1}　 /　 ${sections[tab]}</small></div>`).join('')+'</div>';document.querySelectorAll('#tabs button').forEach((b,i)=>b.setAttribute('aria-pressed',i===tab))}
+function update(){document.body.classList.toggle('still',mode===0||reduce.matches);document.querySelectorAll('#modes button').forEach((b,i)=>b.setAttribute('aria-pressed',mode===i));document.querySelectorAll('button').forEach(b=>b.classList.toggle('pui-fx-lift',mode===2&&!reduce.matches));$('#state').textContent=reduce.matches?'系统减少动效':labels[mode]+[' · 无位移',' · 按压反馈',' · 上浮 3px + 按压反馈'][mode];show()}
+make('#modes',labels,i=>{mode=i;update()});make('#tabs',sections,i=>{tab=i;show()});reduce.onchange=update;update();$('#save').onclick=()=>{$('#badge').textContent='已读';$('#result').textContent='已标记，可还原。'};$('#undo').onclick=()=>{$('#badge').textContent='待确认';$('#result').textContent='已还原。'}
+</script></body></html>
