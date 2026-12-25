@@ -29,6 +29,8 @@ import { effectiveCap, quotaOf } from "./quota-admin.mjs";
 // 实验 key 的白名单（管理员在管理页勾"谁能用实验通道"）—— 见 experiment-whitelist.mjs 顶部说明
 import { applyWhitelist } from "./experiment-whitelist.mjs";
 import { ORBIT_PREFIX, config as orbitConfig, dispatch as orbitDispatch, visibleModels as orbitVisibleModels } from "./subscription.mjs";
+import { loadCatalog, catalogChannels, catalogRoutes } from "./provider-catalog.mjs";
+import { policyFor, permits } from "./account-policy.mjs";
 
 /** 默认池配置（可以用 data/platform/llm-pool.json 覆盖，改完不用发版） */
 export const DEFAULT_POOL = {
@@ -464,6 +466,24 @@ export const DEFAULT_POOL = {
 // 线上文件里那些旧值（kind:free、旧的 model 名…）本来就不会跟着代码改，每请求刷一遍只会把日志淹掉。
 const capWarned = new Set();
 
+function withProviderCatalog(root, pool) {
+  let catalog;
+  try { catalog = loadCatalog(root); } catch (e) { console.warn("[provider-catalog] 使用空目录：" + String(e.message ?? e)); catalog = { version: 1, providers: [], routes: {} }; }
+  const additions = catalogChannels(catalog).filter((c) => !pool.channels.some((old) => old.id === c.id));
+  const routeData = catalogRoutes(catalog);
+  for (const name of Object.keys(routeData.routes)) if (Object.hasOwn(pool.routes || {}, name)) throw Error("目录 route 与平台内置 route 冲突：" + name);
+  for (const name of Object.keys(routeData.routes)) if (!routeData.routes[name].length) delete routeData.routes[name];
+  return {
+    ...pool,
+    channels: [...pool.channels, ...additions],
+    routes: { ...(pool.routes || {}), ...routeData.routes },
+    freeOnlyRoutes: [...new Set([...(pool.freeOnlyRoutes || []), ...routeData.freeOnlyRoutes,
+      ...additions.filter((c) => c.freeOnlyRoute).map((c) => c.freeOnlyRoute)])],
+    routeThinking: { ...(pool.routeThinking || {}), ...routeData.routeThinking },
+    routeFallbackTo: { ...(pool.routeFallbackTo || {}), ...routeData.routeFallbackTo },
+  };
+}
+
 export function loadPool(root) {
   const f = path.join(root, "data", "platform", "llm-pool.json");
   try {
@@ -561,10 +581,10 @@ export function loadPool(root) {
       // 最后一步：把「实验 key 的白名单」合并进来（2026-11-01）——
       // 只有 experiment:true 的通道会被改名册；名单存在 data/platform/experiment-whitelist.json，
       // 管理员在管理页勾完**下一次请求就生效**（这个函数每个请求都会跑一次）。
-      return applyWhitelist(root, merged);
+      return applyWhitelist(root, withProviderCatalog(root, merged));
     }
   } catch {}
-  return applyWhitelist(root, { ...DEFAULT_POOL, file: f });
+  return applyWhitelist(root, withProviderCatalog(root, { ...DEFAULT_POOL, file: f }));
 }
 
 /**
@@ -1580,14 +1600,26 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
     const url = new URL(req.url, "http://x");
     const pool = loadPool(root);
     const orbitUpstream = orbitOptions?.upstream ?? ((c, env) => existingOrbitUpstream(root, c, env, pool));
-    const live = liveChannels(pool, root, process.env, user);
+    const caller = user;                                  // 钥匙对应的账号（真实身份，不可伪造）
+    const accessUser = caller;                            // 模型授权只看调用者，不随 billTo 变化
+    let effectivePolicy;
+    try { effectivePolicy = policyFor(root, accessUser); }
+    catch (e) {
+      log("[account-policy] 策略配置无效，拒绝请求：" + String(e.message ?? e));
+      res.writeHead(503, { "content-type": "application/json; charset=utf-8" }).end(JSON.stringify({ error: String(e.message ?? e) }));
+      return;
+    }
+
+    // 降级、换通道和图片候选也只能使用同一组已授权通道。
+    const live = liveChannels(pool, root, process.env, accessUser).filter(c => permits(effectivePolicy, "ch:" + c.id));
+    const routeVisible = ([id, kinds]) => permits(effectivePolicy, id) && Array.isArray(kinds) &&
+      live.some(c => kinds.includes(c.kind) && (!pool.freeOnlyRoutes?.includes(id) || c.kind === "free"));
 
     // ── 「这次花谁的额度」（2026-10-04 他要求）──────────────────────────────
     // caller = 钥匙对应的账号（**只信服务端解析出来的这个**）；
     // billTo = 实际记账到谁（可能被显式指定，但**只允许 self / platform**，见 resolveBillTo）。
     // 下面所有"算额度、写台账、限速"的地方一律用 billTo —— 身份仍是 caller，
     // 这样"谁能调"和"花谁的钱"是两件事，分开管。
-    const caller = user;                                  // 钥匙对应的账号（真实身份，不可伪造）
     const via = info.via === "key" ? "key" : "instance";
     // 长期 API 钥匙只有被管理员开过"平台账"才允许 platform；工作台钥匙保持老行为（见 resolveBillTo 注释）
     const allowPlatform = via === "key" ? info.billTo === "platform" : true;
@@ -1601,7 +1633,7 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
       res.writeHead(200, { "content-type": "application/json; charset=utf-8" }).end(JSON.stringify({
         // ⚠️ 白名单通道（实验通道）**对名单外的人整条不列**：不然 `ready:false` + `why:"可用"`
         // 会同时出现，看着像"有钥匙却不能用"，白烧一轮排查（2026-11-01 加 gpt-luna 时定）。
-        channels: pool.channels.filter((c) => !c.allowUsers || c.allowUsers.includes(user)).map((c) => ({
+         channels: pool.channels.filter((c) => (!c.allowUsers || c.allowUsers.includes(accessUser)) && permits(effectivePolicy, "ch:" + c.id)).map((c) => ({
           id: c.id, kind: c.kind, label: c.label, model: c.model, applyUrl: c.applyUrl ?? null,
           // 这条通道实际会不会被强制关思考（通道可覆盖池子默认，见 DEFAULT_POOL.thinking）
           thinking: c.thinking ?? pool.thinking ?? "off",
@@ -1612,12 +1644,12 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
           ready: live.includes(c),
           why: c.enabled === false ? "配置里关着" : (!c.model ? "还没填模型名" : (!keyOf(root, c) ? "没有钥匙（环境变量 " + c.apiKeyEnv + " 或 data/platform/llm-keys.json 的 " + c.id + "）" : "可用")),
         })),
-        live: live.map((c) => c.id), routes: pool.routes, file: pool.file,
+        live: live.map(c => c.id), routes: effectivePolicy ? Object.fromEntries(Object.entries(pool.routes).filter(routeVisible)) : pool.routes, file: pool.file,
         // 点名某条通道时，model 就填 `ch:<这里的 id>`（2026-10-04 加）。
         // 要"就用魔搭试一次"时看这一行；只列**当前真的可用**的那些。
-        namedChannels: live.map((c) => ({ id: c.id, model: "ch:" + c.id, kind: c.kind, label: c.label, channelModel: c.model })),
+        namedChannels: live.filter((c) => permits(effectivePolicy, "ch:" + c.id)).map((c) => ({ id: c.id, model: "ch:" + c.id, kind: c.kind, label: c.label, channelModel: c.model })),
         // 现在"看得见图"的通道有哪些（学生发图时能不能用，看这一行）
-        visionLive: live.filter((c) => c.vision === true).map((c) => c.id),
+        visionLive: live.filter((c) => c.vision === true && permits(effectivePolicy, "ch:" + c.id)).map((c) => c.id),
         thinking: pool.thinking ?? "off",
         // 每分钟请求上限（0 = 没限）。对外开放 API 之后学生需要知道这个数，
         // 否则"程序跑着跑着 429"会被当成平台坏了。
@@ -1644,27 +1676,21 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
     // ⚠️ 这里**不改变任何权限**：列出来 ≠ 调得到。allowUsers、额度、看图过滤
     //   仍然在 /v1/chat/completions 那一层把关（见 liveChannels 的 user 参数）。
     if (url.pathname === "/v1/models" || url.pathname === "/models") {
-      const live = liveChannels(pool, root, process.env, user);
-      const hasKind = (k) => live.some((c) => c.kind === k);
-      const ROUTES = [
-        ["pool", ["free", "paid"]], ["pool-free", ["free"]],
-        ["pool-paid", ["paid"]], ["pool-paid-think", ["paid"]],
-        ["api", ["api"]], ["api-light", ["api"]],
-        ["pool-luna", ["luna"]],
-      ];
-      const data = ROUTES.filter(([, kinds]) => kinds.some(hasKind))
+      const data = Object.entries(pool.routes || {}).filter(routeVisible)
         .map(([id]) => ({ id, object: "model", created: 0, owned_by: "platform" }));
       for (const c of live) {
         // luna 用 pool-luna 这个名字列（dsh 里也是它）；再列 ch:gpt-luna 会变成两个名字
         if (c.kind === "luna") continue;
+        const id = "ch:" + c.id;
+        if (!permits(effectivePolicy, id)) continue;
         data.push({
-          id: "ch:" + c.id, object: "model", created: 0, owned_by: c.kind,
+          id, object: "model", created: 0, owned_by: c.kind,
           name: c.label, context_window: c.model || null,
         });
       }
       try {
         for (const id of orbitVisibleModels(orbitConfig(root), caller, orbitOptions?.env, orbitUpstream))
-          data.push({ id, object: "model", created: 0, owned_by: "orbit" });
+          if (permits(effectivePolicy, id)) data.push({ id, object: "model", created: 0, owned_by: "orbit" });
       } catch {
         log("[orbit] 模型目录读取失败"); // 不影响旧目录
       }
@@ -1714,6 +1740,12 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
     }
 
     const asked = String(body.model ?? "pool");
+    if (!permits(effectivePolicy, asked)) {
+      appendLedger(root, user, { at: Date.now(), user, asked, channel: null, status: 403, ms: Date.now() - t0, error: "account-policy-denied:" + asked });
+      res.writeHead(403, { "content-type": "application/json; charset=utf-8" })
+        .end(JSON.stringify({ error: "此账号未获授权使用模型「" + asked + "」", model: asked }));
+      return;
+    }
     // Orbit ID 独占命名空间；拒绝后绝不回落到旧池，也不接受客户端代付来换身份。
     if (asked.startsWith(ORBIT_PREFIX)) {
       const output = body.max_completion_tokens ?? body.max_tokens ?? 1024;
@@ -1767,7 +1799,12 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
     // ⚠️ 以前这份配置**没有任何代码读它**（只写在池子文件里），所以发版一重写 settings.yaml，
     //   工作台里那几项就消失了，老会话还指着它 → "provider pool has no configured model agnes3"。
     const pick = (Array.isArray(pool.picks) ? pool.picks : []).find((p) => p && p.id === asked) || null;
-    if (pick && !(Array.isArray(pick.users) && pick.users.includes(user))) {
+    if (pick && effectivePolicy && !permits(effectivePolicy, "ch:" + pick.channel)) {
+      appendLedger(root, user, { at: Date.now(), user, asked, channel: pick.channel ?? null, status: 403, ms: Date.now() - t0, error: "policy-pick-channel-denied:" + asked });
+      res.writeHead(403, { "content-type": "application/json; charset=utf-8" }).end(JSON.stringify({ error: "此账号的模型策略未授权该模型通道" }));
+      return;
+    }
+     if (pick && !(Array.isArray(pick.users) && pick.users.includes(accessUser))) {
       appendLedger(root, user, { at: Date.now(), user, asked, channel: pick.channel ?? null,
         status: 403, ms: Date.now() - t0, error: "pick-not-allowed:" + asked });
       res.writeHead(403, { "content-type": "application/json; charset=utf-8" })
@@ -1779,15 +1816,22 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
         .end(JSON.stringify({ error: "「" + (pick.name || pick.id) + "」现在不可用（那条通道没钥匙或被关掉了）" }));
       return;
     }
-    const named = /^ch:([A-Za-z0-9_-]+)$/.exec(asked);
+    const named = /^ch:([A-Za-z0-9_./:-]+)$/.exec(asked);
     let namedChannel = named ? live.find((c) => c.id === named[1]) ?? null : null;
     if (pick) namedChannel = live.find((c) => c.id === pick.channel);
-    const kinds = namedChannel ? null : (pool.routes[asked] ?? null);   // 认识的名字（pool/pool-free/pool-paid）→ 按 kind 选
+    const kinds = !namedChannel && Object.hasOwn(pool.routes, asked) ? pool.routes[asked] : null;
     let chain = namedChannel
       ? [namedChannel]                                   // 点名：这条通道就是全部候选
       : (kinds
         ? live.filter((c) => kinds.includes(c.kind))
         : live.filter((c) => c.kind === "paid"));        // 不认识的模型名 → 走付费兜底（保持老行为）
+    if ((effectivePolicy || pick || (named && pool.channels.some(c => c.catalog && c.id === named[1]))) && !kinds && !namedChannel) {
+      appendLedger(root, user, { at: Date.now(), user, asked, channel: null, status: 400, ms: Date.now() - t0, error: "unknown-model-policy-managed:" + asked });
+      res.writeHead(400, { "content-type": "application/json; charset=utf-8" }).end(JSON.stringify({ error: "模型不可用，不会回落到付费通道", model: asked }));
+      return;
+    }
+    const configuredFreeOnly = pool.freeOnlyRoutes?.includes(asked) === true;
+    if (configuredFreeOnly) chain = chain.filter(c => c.kind === "free");
     if (named && !namedChannel) {
       log("[pool] " + user + " 点名了通道「" + named[1] + "」，但它现在不可用（没钥匙/被关掉/拼错）→ 按不认识的名字处理");
     }
@@ -1910,7 +1954,7 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
     //（线上那次就是 estPromptTokens=210700 > modelscope 的 60000 → 只剩 deepseek）。
     // 放在这里才能把"其实已经降级到付费了"这个事实拦下来 —— 放在前面拦不到，
     // 因为那时 chain 里还看得见免费通道，看着一切正常。
-    const freeOnly = Array.isArray(pool.freeOnlyRoutes) && pool.freeOnlyRoutes.includes(asked);
+    const freeOnly = configuredFreeOnly;
     // ⚠️ 只拦"只剩付费"是不够的（2026-10-04 自测发现的缺口）：
     //   chain 里同时有「免费 + 付费」时，**免费上游临时挂了（429/超时/400）就会换到付费** ——
     //   学生照样被扣钱，只是原因从"太大"变成了"上游抖动"。

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>模型目录与账号策略 · 管理页预览</title>
+  <link rel="stylesheet" href="./theme.css">
+  <link rel="stylesheet" href="./base.css">
+  <link rel="stylesheet" href="./nav.css">
+</head>
+<body>
+<main class="pui-page pui-page--wide">
+  <div id="siteNav"></div>
+  <h1>模型与额度</h1>
+  <p class="cap">管理页新增两块平台模型配置。此预览仅展示界面，不会保存数据。</p>
+  <h2>平台提供商目录</h2>
+  <section class="pui-card">
+    <p class="cap">配置平台托管 provider、模型能力和路由。这里只填环境变量名，不要填 API key；保存后网关立即读取。</p>
+    <textarea rows="13" style="width:100%;font-family:ui-monospace,monospace">{
+  "version": 1,
+  "providers": [],
+  "routes": {}
+}</textarea>
+    <div class="pui-row"><button class="pui-btn">重新读取</button><button class="pui-btn pui-btn--primary">保存目录</button></div>
+  </section>
+  <h2>账号模型策略</h2>
+  <section class="pui-card">
+    <p class="cap">按账号设置允许/拒绝模型与默认模型。未设置 allowModels 表示不额外限制。</p>
+    <div class="pui-row"><label>账号</label><select><option>选择账号</option></select><button class="pui-btn">重新读取</button></div>
+    <textarea rows="9">{
+  "allowModels": ["pool", "pool-paid"],
+  "denyModels": [],
+  "defaultModel": "pool"
+}</textarea>
+    <div class="pui-row"><button class="pui-btn pui-btn--primary">保存账号策略</button></div>
+  </section>
+</main>
+</body>
+</html>

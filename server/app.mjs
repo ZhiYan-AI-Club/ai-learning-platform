@@ -12,8 +12,10 @@ import { fileURLToPath } from "node:url";
 import { decodeFrames, parseEvents } from "../tools/dsh-session-export.mjs";
 import { ensureSecret, loadUsers, saveUsers, findUser, nameTaken, verifyPassword, signSession, verifySession, publicUser, hashPassword } from "./auth.mjs";
 import { consumeInvite, loadInvites, saveInvites, newCode, findInvite } from "./invites.mjs";
-import { applyUserModel, clearUserModel, readUserModel, publicProviders, applyPoolModel, readPoolModel, ensureReasoningEffort, ensurePoolModelInput, ensurePoolModelNames } from "./mymodel.mjs";
+import { applyUserModel, clearUserModel, readUserModel, publicProviders, applyPoolModel, readPoolModel, ensureReasoningEffort, ensurePoolModelInput, ensurePoolModelNames, POOL_MODEL_IDS } from "./mymodel.mjs";
 import { startLlmGateway, quotaView, loadPool, keyOf, existingOrbitUpstream } from "./llm-gateway.mjs";
+import { saveCatalog, publicCatalog, catalogChannels, normalizeCatalog } from "./provider-catalog.mjs";
+import { loadPolicies, savePolicies, normalizePolicies, publicPolicies, defaultModelFor } from "./account-policy.mjs";
 // 实验 key 的白名单（管理页可改）：谁的账号能用 GPT-6 Luna —— 见 server/experiment-whitelist.mjs
 import { loadWhitelist, saveWhitelist, whitelistFile, experimentModel } from "./experiment-whitelist.mjs";
 // 管理员的「额度管理」（按账号临时加量 + 全平台额度总表）—— 见 server/quota-admin.mjs 顶部说明
@@ -1447,10 +1449,66 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { ok: true, key: meta });
     }
 
+    // ── 平台模型目录与账号策略：只给管理员改，返回值不含任何真实 key ──
+    if (url.pathname === "/api/provider-catalog") {
+      if (me.role !== "admin") return json(res, 403, { error: "只有管理员能看或改平台提供商目录" });
+      if (req.method === "GET") return json(res, 200, publicCatalog(ROOT));
+      if (req.method !== "PUT") return json(res, 405, { error: "只支持 GET / PUT" });
+      let body; const raw = await readBody(req); if (!raw.trim()) return json(res, 400, { error: "请求体不能为空" });
+      try { body = JSON.parse(raw); } catch { return json(res, 400, { error: "请求体不是 JSON" }); }
+      if (!body || typeof body !== "object" || Array.isArray(body)) return json(res, 400, { error: "请求体必须是对象" });
+      try {
+        const catalog = normalizeCatalog(body);
+        const current = publicCatalog(ROOT);
+        const pool = loadPool(ROOT);
+        for (const name of Object.keys(catalog.routes)) {
+          if (Object.hasOwn(pool.routes, name) && !Object.hasOwn(current.routes, name)) throw Error("与内置路由重名：" + name);
+        }
+        const reserved = new Set(pool.channels.filter(c => !c.catalog).map(c => c.id));
+        for (const c of catalogChannels(catalog)) if (reserved.has(c.id)) throw Error("与内置通道重名：" + c.id);
+        const saved = saveCatalog(ROOT, catalog);
+        console.log("[provider-catalog] " + me.username + " 更新了平台提供商目录");
+        return json(res, 200, { ok: true, providers: saved.providers, routes: saved.routes });
+      } catch (e) { return json(res, 400, { error: String(e.message ?? e) }); }
+    }
+    if (url.pathname === "/api/model-policies") {
+      if (me.role !== "admin") return json(res, 403, { error: "只有管理员能看账号模型策略" });
+      if (req.method !== "GET") return json(res, 405, { error: "只支持 GET" });
+      return json(res, 200, publicPolicies(ROOT));
+    }
+    if (url.pathname.startsWith("/api/model-policies/") && req.method !== "PUT") {
+      if (me.role !== "admin") return json(res, 403, { error: "只有管理员能改账号模型策略" });
+      return json(res, 405, { error: "只支持 PUT" });
+    }
+    if (url.pathname.startsWith("/api/model-policies/") && req.method === "PUT") {
+      if (me.role !== "admin") return json(res, 403, { error: "只有管理员能改账号模型策略" });
+      let username; try { username = decodeURIComponent(url.pathname.slice("/api/model-policies/".length)); } catch { return json(res, 400, { error: "账号名编码无效" }); }
+      const usersData = loadUsers(USERS_FILE);
+      const allUsers = usersData.users;
+      if (!findUser(usersData, username)) return json(res, 404, { error: "没有这个账号" });
+      let body; const raw = await readBody(req); if (!raw.trim()) return json(res, 400, { error: "请求体不能为空" });
+      try { body = JSON.parse(raw); } catch { return json(res, 400, { error: "请求体不是 JSON" }); }
+      if (!body || typeof body !== "object" || Array.isArray(body)) return json(res, 400, { error: "请求体必须是对象" });
+      const pool = loadPool(ROOT);
+      const knownModels = [...Object.keys(pool.routes || {}), ...pool.channels.map((c) => "ch:" + c.id), ...(pool.picks || []).map((p) => String(p.id)),
+        ...experimentalModelsFor(username).map(m => m.id)];
+      const current = loadPolicies(ROOT);
+      try {
+        const policy = Object.hasOwn(body, "policy") ? body.policy : body;
+        normalizePolicies({version: 1, accounts: {[username]: policy}}, allUsers, knownModels);
+        if (policy.defaultModel && !POOL_MODEL_IDS.includes(policy.defaultModel)) throw Error("开台默认模型仅支持：" + POOL_MODEL_IDS.join("、"));
+        current.accounts[username] = policy;
+        const saved = savePolicies(ROOT, current);
+        console.log("[account-policy] " + me.username + " 更新了 " + username + " 的模型策略");
+        return json(res, 200, { ok: true, username, policy: saved.accounts[username] });
+      } catch (e) { return json(res, 400, { error: String(e.message ?? e) }); }
+    }
+
     // ── 学生自带模型：钥匙长期只在**他自己的浏览器**里，平台只在"工作台开着的时候"搬运 ──
     //    写进去的是 **他自己那台工作台** 的目录；关工作台（手动关/闲置回收）立刻清掉。
     //    平台自己的数据里没有钥匙，管理页也看不到；这里只回"用了哪家、哪个模型"。
     if (url.pathname === "/api/model-catalog") {
+      if (req.method !== "GET") return json(res, 405, { error: "只支持 GET" });
       return json(res, 200, {
         providers: publicProviders(),
         mine: readUserModel(instancePaths(me.username).dshHome),   // 不含钥匙
@@ -1815,12 +1873,14 @@ const server = http.createServer(async (req, res) => {
           try {
             const key = platformKeyOf(me.username);
             if (!key) throw new Error("还没有平台钥匙");
-            const setDefault = true;   // 全员接管：默认模型也指向池子（见上面这段注释）
-            applyPoolModel(instancePaths(me.username).dshHome, { baseURL: poolBaseURL(me.username), apiKey: key, model: "pool", setDefault,
+             const requestedDefault = defaultModelFor(ROOT, me.username, "pool");
+              const model = POOL_MODEL_IDS.includes(requestedDefault) ? requestedDefault : "pool";
+             const setDefault = true;   // 全员接管：默认模型也指向池子（见上面这段注释）
+             applyPoolModel(instancePaths(me.username).dshHome, { baseURL: poolBaseURL(me.username), apiKey: key, model, setDefault,
               // 实验通道只给白名单（名单来自 data/platform/experiment-whitelist.json，
               // 管理页可改；和网关那边读的是**同一份**，见 experimentalModelsFor）
               extraModels: experimentalModelsFor(me.username) });
-            console.log("[pool] 已把 " + me.username + " 的模型指向网关：" + poolBaseURL(me.username) + (setDefault ? "（含默认模型）" : "（只摆选项，默认模型不动）"));
+             console.log("[pool] 已把 " + me.username + " 的模型指向网关：" + poolBaseURL(me.username) + "（默认 " + model + "）");
             // 开台这一刻也补一次「不开思考」：applyPoolModel 只在 setDefault 时写 reasoningEffort，
             // 而老实例的 agent-default-model 可能已经被界面改过（切模式会丢掉那一行）。
             // 巡检也能补（每分钟），但这里补更早 —— 学生一开台就是对的。

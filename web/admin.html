@@ -153,6 +153,19 @@
     <div class="msg" id="qMsg"></div>
   </div>
 
+  <h2>平台提供商目录</h2>
+  <div class="card">
+    <p class="cap">配置平台托管 provider、模型能力和路由。这里只填环境变量名，不要填 API key；保存后网关立即读取。</p>
+    <textarea id="providerCatalogJson" rows="16" spellcheck="false" style="width:100%;font-family:ui-monospace,monospace"></textarea>
+    <div class="row" style="margin-top:8px"><button class="pui-btn" type="button" id="catalogRefresh">重新读取</button><button class="pui-btn pui-btn--primary" type="button" id="catalogSave">保存目录</button><span class="msg" id="catalogMsg"></span></div>
+  </div>
+  <h2>账号模型策略</h2>
+  <div class="card">
+    <p class="cap">模型 ID 见 /v1/models。设置 allowModels 时，路由和对应的 ch: 通道都要列入；省略则不限，空数组则全部拒绝。开台默认模型支持 pool、pool-paid、pool-paid-think、pool-test。</p>
+    <div class="row"><label>账号</label><select id="policyUser"></select><button class="pui-btn" type="button" id="policyRefresh">重新读取</button></div>
+    <textarea id="accountPolicyJson" rows="10" spellcheck="false" style="width:100%;font-family:ui-monospace,monospace;margin-top:8px"></textarea>
+    <div class="row" style="margin-top:8px"><button class="pui-btn pui-btn--primary" type="button" id="policySave">保存账号策略</button><span class="msg" id="policyMsg"></span></div>
+  </div>
   <h2>实验 key 的白名单（GPT-6 Luna）</h2>
   <div class="card">
     <p class="cap" id="expCap">读取中…</p>
@@ -333,10 +346,39 @@ $("#csvBtn").onclick = function () { location.href = "/api/admin/users-stats.csv
 var LOAD = {
   overview: function () { loadOverview(); },
   students: function () { loadStudents(); },
-  quota: function () { loadQuota(); loadExperiment(); },
+  quota: function () { loadQuota(); loadExperiment(); loadProviderCatalog(); loadAccountPolicies(); },
   feedback: function () { loadFeedback(); },
   plaza: function () { loadPlaza(); },
   accounts: function () { loadAccounts(); },
+};
+async function loadProviderCatalog() {
+  try { var r = await fetch("/api/provider-catalog", { cache: "no-store" }); var j = await r.json(); if (!r.ok) throw new Error(j.error || "读取失败");
+    $("#providerCatalogJson").value = JSON.stringify(j, null, 2); $("#catalogMsg").textContent = "已读取";
+  } catch (e) { $("#catalogMsg").textContent = "读取失败：" + e.message; }
+}
+$("#catalogRefresh").onclick = loadProviderCatalog;
+$("#catalogSave").onclick = async function () {
+  try { var body = JSON.parse($("#providerCatalogJson").value); var r = await fetch("/api/provider-catalog", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }); var j = await r.json();
+    $("#catalogMsg").textContent = r.ok ? "保存成功" : (j.error || "保存失败"); if (r.ok) loadProviderCatalog();
+  } catch (e) { $("#catalogMsg").textContent = "JSON 无效：" + e.message; }
+};
+var ACCOUNT_POLICIES = {};
+async function loadAccountPolicies() {
+  try { if (!state.users || !state.users.length) { await loadUsers(); renderUsers(); } var r = await fetch("/api/model-policies", { cache: "no-store" }); var j = await r.json(); if (!r.ok) throw new Error(j.error || "读取失败");
+    ACCOUNT_POLICIES = j.accounts || {}; var sel = $("#policyUser"), keep = sel.value;
+    sel.innerHTML = state.users.map(function (u) { return '<option value="' + esc(u.username) + '">' + esc(u.username) + "</option>"; }).join("");
+    if (keep) sel.value = keep; showAccountPolicy(); $("#policyMsg").textContent = "已读取";
+  } catch (e) { $("#policyMsg").textContent = "读取失败：" + e.message; }
+}
+function showAccountPolicy() { $("#accountPolicyJson").value = JSON.stringify(ACCOUNT_POLICIES[$("#policyUser").value] || {}, null, 2); }
+$("#policyUser").onchange = showAccountPolicy;
+$("#policyRefresh").onclick = loadAccountPolicies;
+$("#policySave").onclick = async function () {
+  var who = $("#policyUser").value; if (!who) { $("#policyMsg").textContent = "没有可选账号"; return; }
+  try { var submitted = $("#accountPolicyJson").value; var policy = JSON.parse(submitted); var r = await fetch("/api/model-policies/" + encodeURIComponent(who), { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ policy: policy }) }); var j = await r.json();
+    if (r.ok) ACCOUNT_POLICIES[who] = j.policy;
+    if (who === $("#policyUser").value && submitted === $("#accountPolicyJson").value) $("#policyMsg").textContent = r.ok ? "保存成功" : (j.error || "保存失败");
+  } catch (e) { $("#policyMsg").textContent = "JSON 无效：" + e.message; }
 };
 var loaded = {};                     // 已经拉过的模块（切回来不重复拉）
 function showTab(id, force) {
