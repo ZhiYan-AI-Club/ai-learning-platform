@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>腾讯 × Apple · 视觉参考</title>
+<link rel="stylesheet" href="../../web/theme.css">
+<link rel="stylesheet" href="../../web/nav.css">
+<link rel="stylesheet" href="../../web/base.css">
+<link rel="stylesheet" href="reference.css">
+</head>
+<body>
+<main class="pui-page pui-page--wide">
+  <header id="siteNav"><b>视觉研究室</b><nav><a href="#compare">同屏对照</a><a href="#motion">切换手感</a></nav></header>
+  <h1>腾讯 × Apple</h1>
+  <p>看细节如何退到背景，让文字和操作留在前面。</p>
+  <section id="compare" aria-label="官网实景对照">
+    <div class="tools"><div id="pair"></div><button class="pui-btn" id="zoom" aria-pressed="false">局部放大</button></div>
+    <div class="pair" id="views"></div>
+    <small>2026.12.27 · Chrome · 1360 × 850 CSS px · 点击截图查看原图。来自公开官网，仅供内部研究，非项目素材。</small>
+  </section>
+  <section id="motion">
+    <h2>选中的位置动，文字不动</h2>
+    <p>观察 Mac 分类栏：容器不变，深色底片移动并适应文字宽度。下方两图取自不同加载状态，已按控件位置裁齐。</p>
+    <div class="pair"><div><small>切换前 · 所有产品</small><a href="assets/mac.jpg" class="strip"><img src="assets/mac.jpg" alt="所有产品已选中"></a></div><div><small>切换后 · 笔记本电脑</small><a href="assets/mac-next.jpg" class="strip end"><img src="assets/mac-next.jpg" alt="笔记本电脑已选中"></a></div></div>
+    <div class="demo"><div id="switch" role="group" aria-label="时段"><i></i><button class="pui-btn" aria-pressed="true">全天</button><button class="pui-btn" aria-pressed="false">上午时段</button><button class="pui-btn" aria-pressed="false">下午</button></div><label><input type="checkbox" id="still"> 关闭过渡</label></div>
+    <p><b>本地演示</b>　快速点「下午 → 全天 → 上午时段」，再关闭过渡比较。系统减动优先。这里只借用时间关系，用 transform 移动底片，不是 Apple 录屏。</p>
+    <details open><summary>浏览器实测与设计判断</summary>
+      <p><b>Mac 分类栏</b>　「笔记本电脑」高 44 px，字号 17 px，行高 25 px。点击后页面报告位置与宽度过渡 320 ms、文字颜色 160 ms，均为 ease-out。可借鉴反馈先后，不把时长照搬到每种操作。</p>
+      <p><b>ima 顶部下载按钮</b>　94 × 32 px，圆角 8 px，文字 14 px。悬停前后读到的背景、变换和透明度相同。副句 20 / 28 px，用 48% 黑；浅字只供研究，不是正文对比度目标。</p>
+      <p><b>阅读边界</b>　这些数据来自一次桌面浏览器采样，不能代表原生系统。TDesign 的光感和 Apple OS 的材质为截图观察，不推断渲染技术。</p>
+    </details>
+  </section>
+  <footer>设计指南　<a href="https://tdesign.tencent.com/design/fonts-en">腾讯 · 字体</a>　<a href="https://tdesign.tencent.com/design/dark">深色模式</a>　<a href="https://developer.apple.com/design/human-interface-guidelines/materials">Apple · 材质</a>　<a href="https://developer.apple.com/design/human-interface-guidelines/motion">动效</a></footer>
+</main>
+<script src="reference.js"></script>
+</body></html>

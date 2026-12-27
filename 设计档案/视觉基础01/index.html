@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="zh-CN">
+<!-- 视觉基础 01 · 离线排印试样。顶部「疏密」「装饰」原位切换；
+     也可直接带状态打开：?density=compact&decor=off -->
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>冬日光景 · 视觉基础 01</title>
+<meta name="description" content="中文排印、色阶、留白与光影的离线视觉基础试样。">
+<link rel="stylesheet" href="../../web/theme.css">
+<link rel="stylesheet" href="../../web/base.css">
+<link rel="stylesheet" href="./study.css">
+</head>
+<body class="study-body" data-density="airy" data-decor="on">
+
+<header class="rail">
+  <div class="rail-in">
+    <p class="mark">视觉基础<span class="mark-no">01</span></p>
+    <p class="rail-sub">中文排印 · 色阶 · 留白 · 光感</p>
+    <div class="switches">
+      <div class="switch" role="group" aria-label="行距疏密">
+        <span class="switch-label" aria-hidden="true">疏密</span>
+        <button class="sw" type="button" data-density-set="airy" aria-pressed="true">舒展</button>
+        <button class="sw" type="button" data-density-set="compact" aria-pressed="false">紧凑</button>
+      </div>
+      <div class="switch" role="group" aria-label="页面装饰">
+        <span class="switch-label" aria-hidden="true">装饰</span>
+        <button class="sw" type="button" data-decor-set="on" aria-pressed="true">留光</button>
+        <button class="sw" type="button" data-decor-set="off" aria-pressed="false">素面</button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="pui-page pui-page--wide sheet" id="main">
+  <section class="hero" aria-labelledby="page-title">
+    <p class="hero-rail"><time datetime="2026-12-27">十二月二十七日 · 星期日</time></p>
+    <div class="hero-main">
+      <p class="eyebrow"><span class="sun-dot" aria-hidden="true"></span>冬至后五日</p>
+      <h1 id="page-title">冬日光景</h1>
+      <p class="lede hero-lede">太阳在七点十二分升起，十七点零一分落下。一天的光，只有<em>九小时四十九分钟</em>。</p>
+    </div>
+    <aside class="daylight" aria-label="今日昼长">
+      <p class="daylight-cap">昼长<span class="dot-amber" aria-hidden="true"></span></p>
+      <p class="daylight-num"><span>09</span><span class="sep">:</span><span>49</span></p>
+      <div class="daylight-pair">
+        <p><span>日出</span><b>07:12</b></p>
+        <p><span>日落</span><b>17:01</b></p>
+      </div>
+    </aside>
+  </section>
+
+  <section class="chapter" aria-labelledby="t1">
+    <header class="chapter-marker">
+      <span class="chapter-no">01</span>
+      <h2 id="t1">字阶</h2>
+    </header>
+    <div class="chapter-main prose">
+      <h3 class="display">光落在纸上，<br>纸没有声音。</h3>
+      <p>太阳升起以后，窗沿先亮。屋里的物件还留在原处：桌面、杯沿、书脊，依次从暗处显出轮廓。九点半，光从窗台移开，落到地板上；到正午，影子收成脚边短短的一截。</p>
+      <p>下午的光偏暖，落在纸上有一层薄薄的黄。到了傍晚，字的边缘不像正午那样分明，读起来反倒慢了一拍。</p>
+      <p class="fine">以上时间均为当地时间，未计民用晨昏蒙影。</p>
+    </div>
+    <aside class="chapter-aside scale" aria-label="字阶试样">
+      <p class="aside-cap">字阶 · px</p>
+      <ol class="ladder" role="img" aria-label="五个“光”字，字号依次为七十二、四十八、三十二、二十、十四像素。">
+        <li class="ladder-row"><span class="ladder-glyph g72">光</span><span class="ladder-num">72</span></li>
+        <li class="ladder-row"><span class="ladder-glyph g48">光</span><span class="ladder-num">48</span></li>
+        <li class="ladder-row"><span class="ladder-glyph g32">光</span><span class="ladder-num">32</span></li>
+        <li class="ladder-row"><span class="ladder-glyph g20">光</span><span class="ladder-num">20</span></li>
+        <li class="ladder-row"><span class="ladder-glyph g14">光</span><span class="ladder-num">14</span></li>
+      </ol>
+    </aside>
+  </section>
+
+  <section class="chapter" aria-labelledby="t2">
+    <header class="chapter-marker">
+      <span class="chapter-no">02</span>
+      <h2 id="t2">墨阶</h2>
+    </header>
+    <div class="chapter-main prose">
+      <h3 class="display display--sm">同一句话，四种深浅。</h3>
+      <div class="inks">
+        <p class="ink-row ink-100"><span class="ink-key">100</span><span class="ink-sample">光落在纸上，纸没有声音。</span></p>
+        <p class="ink-row ink-86"><span class="ink-key">86</span><span class="ink-sample">光落在纸上，纸没有声音。</span></p>
+        <p class="ink-row ink-72"><span class="ink-key">72</span><span class="ink-sample">光落在纸上，纸没有声音。</span></p>
+        <p class="ink-row ink-56"><span class="ink-key">56</span><span class="ink-sample">光落在纸上，纸没有声音。</span></p>
+      </div>
+      <p class="fine">数字为墨色百分比，纸色不变。</p>
+    </div>
+    <aside class="chapter-aside ink-aside" aria-label="墨阶尺">
+      <p class="aside-cap">墨阶 · 八级</p>
+      <ol class="ruler" role="img" aria-label="墨阶尺：由百分之百到四成四，排列八级，自浓至淡。">
+        <li></li><li></li><li></li><li></li>
+        <li></li><li></li><li></li><li></li>
+      </ol>
+      <p class="ruler-ends" aria-hidden="true"><span>100</span><span>44</span></p>
+    </aside>
+  </section>
+
+  <section class="chapter" aria-labelledby="t3">
+    <header class="chapter-marker">
+      <span class="chapter-no">03</span>
+      <h2 id="t3">光与时刻</h2>
+    </header>
+    <div class="chapter-main prose">
+      <h3 class="display display--sm">一天里，光有三次变化。</h3>
+      <p>早晨偏冷，正午最直，傍晚带暖。同一张纸，因此有三种颜色。</p>
+      <table class="moments" aria-label="一天中的三个时刻">
+        <colgroup><col class="m-time"><col class="m-name"><col></colgroup>
+        <thead>
+          <tr><th scope="col">时刻</th><th scope="col">光</th><th scope="col">所见</th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row" class="moment-time">07:12</th><td class="moment-name">日出</td><td class="moment-note">窗沿先亮，纸色偏冷。</td></tr>
+          <tr><th scope="row" class="moment-time">12:06</th><td class="moment-name">正午</td><td class="moment-note">影子最短，黑白最分明。</td></tr>
+          <tr><th scope="row" class="moment-time">16:31</th><td class="moment-name">斜阳</td><td class="moment-note">纸纹显影，字口微暖。</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <aside class="chapter-aside material" aria-label="材质">
+      <p class="aside-cap">材质</p>
+      <dl>
+        <div><dt>纸</dt><dd>米白 · 细纹</dd></div>
+        <div><dt>墨</dt><dd>松烟 · 哑光</dd></div>
+        <div><dt>光</dt><dd>右上 · 微暖</dd></div>
+      </dl>
+    </aside>
+  </section>
+
+  <section class="chapter" aria-labelledby="t4">
+    <header class="chapter-marker">
+      <span class="chapter-no">04</span>
+      <h2 id="t4">留白</h2>
+    </header>
+    <div class="chapter-main quiet">
+      <p class="quiet-time"><time datetime="2026-12-27T16:04">16:04</time></p>
+      <p class="quiet-line"><span>下午四点，</span><span class="q2">光移到书页的左边。</span></p>
+    </div>
+    <aside class="chapter-aside measure" aria-label="当前疏密数值">
+      <p class="aside-cap">此刻的疏密</p>
+      <dl class="measure-list">
+        <div><dt>行距</dt><dd><span class="when-airy">1.95</span><span class="when-compact">1.70</span></dd></div>
+        <div><dt>段距</dt><dd><span class="when-airy">28<small>px</small></span><span class="when-compact">14<small>px</small></span></dd></div>
+      </dl>
+    </aside>
+  </section>
+
+  <footer class="foot">
+    <p>视觉基础 <span class="mono">01</span></p>
+    <p>冬日光景 · 离线试样</p>
+    <p><time datetime="2026-12-27T15:20">2026.12.27 · 15:20</time></p>
+  </footer>
+</main>
+
+<p class="sr" id="state" role="status" aria-live="polite">疏密：舒展。装饰：留光。</p>
+<script src="./study.js"></script>
+</body>
+</html>

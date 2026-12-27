@@ -1,0 +1,1183 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>/* Orbit primitives — tokens and components are scoped, not global theme overrides. */
+.orbit-page {
+  --paper: #f5f6f9;
+  --panel: #fff;
+  --ink: #152137;
+  --dim: #586781;
+  --rule: #e1e6ee;
+  --accent: #364ad5;
+  --soft: #edf0ff;
+  --mint: #00877c;
+  --warn: #ac550c;
+  --radius: 17px;
+  --gap: 18px;
+  --pad: 24px;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  .orbit-page {
+    --paper: #10141e;
+    --panel: #191f2d;
+    --ink: #eff3fc;
+    --dim: #a7b4cc;
+    --rule: #30394e;
+    --accent: #9aaaff;
+    --soft: #283356;
+    --mint: #49cabb;
+    --warn: #ffb37b;
+    color-scheme: dark;
+  }
+}
+body.orbit-page:has(#siteNav),
+body.orbit-page {
+  background: var(--paper);
+  color: var(--ink);
+  margin: 0;
+}
+.orbit-page > .pui-page {
+  max-width: 1240px;
+  padding-inline: clamp(16px, 4vw, 48px);
+  margin: auto;
+  box-sizing: border-box;
+}
+.orbit {
+  font:
+    14px/1.6 -apple-system,
+    BlinkMacSystemFont,
+    "PingFang SC",
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  padding: 32px 0 68px;
+  display: grid;
+  gap: var(--gap);
+  grid-template-columns: minmax(0, 1fr);
+  color: var(--ink);
+}
+.orbit * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.orbit :is(h1, h2, p, h3) {
+  margin: 0;
+  color: inherit;
+  line-height: 1.45;
+}
+.orbit h1 {
+  font-size: 30px;
+  letter-spacing: -0.03em;
+}
+.orbit h2 {
+  font-size: 17px;
+}
+.orbit h3 {
+  font-size: 14px;
+}
+.orbit :is(small, .muted, label) {
+  color: var(--dim);
+  font-size: 13px;
+}
+.orbit .eyebrow {
+  letter-spacing: 0.15em;
+  color: var(--accent);
+  font:
+    600 11px/2.2 ui-monospace,
+    monospace;
+}
+.orbit .row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+/* Platform form defaults stretch inputs; the Orbit toolbar is inline, form fields are not. */
+#meter.orbit .orbit-filters select {
+  width: auto;
+  max-width: min(15rem, 100%);
+}
+.orbit .orbit-filters {
+  justify-content: flex-end;
+}
+.orbit .spread {
+  justify-content: space-between;
+}
+.orbit .stack {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.orbit .orbit-panel {
+  background: var(--panel);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  padding: var(--pad);
+  box-shadow: 0 3px 8px #14224304;
+}
+.orbit .grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--gap);
+}
+.orbit .wide {
+  grid-template-columns: minmax(0, 1.85fr) minmax(280px, 1fr);
+}
+.orbit :is(button, .action),
+#meter.orbit :is(select, input) {
+  appearance: auto;
+  font: inherit;
+  border: 1px solid var(--rule);
+  border-radius: 9px;
+  color: var(--ink);
+  background: var(--panel);
+  min-height: 38px;
+  padding: 7px 12px;
+  line-height: 1.4;
+  max-width: 100%;
+  text-decoration: none;
+}
+.orbit :is(button, .action, select) {
+  cursor: pointer;
+}
+.orbit :is(button, .action):hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+.orbit .primary,
+.orbit .primary:hover {
+  background: var(--accent);
+  border-color: transparent;
+  color: var(--panel);
+  font-weight: 600;
+}
+.orbit :disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.orbit :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.orbit .link {
+  color: var(--accent);
+  background: none;
+  padding: 0;
+  min-height: 26px;
+  border: 0;
+}
+.orbit .pill {
+  border-radius: 50px;
+  background: var(--soft);
+  color: var(--accent);
+  font-size: 12px;
+  padding: 4px 11px;
+}
+.orbit .warn {
+  color: var(--warn);
+}
+.orbit .ok {
+  color: var(--mint);
+}
+.orbit .tabs {
+  display: flex;
+  border-bottom: 1px solid var(--rule);
+  gap: 24px;
+  overflow: auto;
+}
+.orbit .tabs button {
+  padding: 9px 0 12px;
+  border: none;
+  border-radius: 0;
+  white-space: nowrap;
+  background: none;
+  color: var(--dim);
+  flex: none;
+}
+.orbit .tabs button[aria-current="true"] {
+  color: var(--accent);
+  box-shadow: inset 0 -3px;
+  font-weight: 650;
+}
+.orbit .metrics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.orbit .metric {
+  padding: 19px 21px;
+}
+.orbit .value {
+  display: block;
+  font-size: clamp(22px, 2.2vw, 31px);
+  letter-spacing: -0.04em;
+  font-weight: 650;
+  margin: 5px 0;
+  overflow-wrap: anywhere;
+}
+.orbit .hero {
+  background: #192955;
+  color: #fff;
+  border-color: #192955;
+  position: relative;
+  overflow: hidden;
+}
+.orbit .hero small {
+  color: #c8d6fb;
+}
+.orbit .hero:after {
+  content: "";
+  position: absolute;
+  right: -65px;
+  top: -60px;
+  border: 1px solid #ffffff30;
+  width: 134px;
+  height: 134px;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 13px #ffffff09,
+    0 0 0 30px #ffffff08,
+    0 0 0 48px #ffffff06;
+}
+.orbit .plot {
+  height: 190px;
+  display: flex;
+  gap: 1.5%;
+  align-items: end;
+  border-bottom: 1px solid var(--rule);
+  background: repeating-linear-gradient(0deg, transparent 0 46px, var(--rule) 46px 47px);
+}
+.orbit .column {
+  height: 100%;
+  flex: 1;
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-start;
+  max-width: 64px;
+  margin: auto;
+  cursor: crosshair;
+}
+.orbit .column:hover {
+  background: var(--soft);
+}
+.orbit .column i {
+  display: block;
+}
+.orbit .column i:last-child {
+  border-radius: 4px 4px 0 0;
+}
+.orbit .dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  margin-right: 6px;
+}
+.orbit .track {
+  height: 6px;
+  background: var(--rule);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.orbit .track i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: inherit;
+}
+.orbit .truncate {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 70%;
+}
+.orbit .scroll {
+  overflow: auto;
+}
+.orbit table {
+  border-collapse: collapse;
+  width: 100%;
+  white-space: nowrap;
+  font-size: 13px;
+  text-align: right;
+}
+.orbit :is(td, th) {
+  padding: 13px 12px;
+  border-bottom: 1px solid var(--rule);
+}
+.orbit :is(td, th):first-child {
+  text-align: left;
+  padding-left: 0;
+}
+.orbit th {
+  color: var(--dim);
+  font-weight: 500;
+}
+.orbit tr:last-child td {
+  border: 0;
+}
+.orbit tbody tr:hover {
+  background: var(--soft);
+}
+.orbit .fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(116px, 1fr));
+  gap: 10px;
+  align-items: end;
+}
+.orbit label {
+  display: grid;
+  gap: 5px;
+}
+.orbit label :is(select, input) {
+  width: 100%;
+  font-size: 14px;
+}
+.orbit .item {
+  padding: 14px;
+  background: var(--paper);
+  border-radius: 12px;
+}
+.orbit .empty {
+  color: var(--dim);
+  text-align: center;
+  padding: 32px 0;
+}
+.orbit .footer {
+  position: sticky;
+  bottom: 12px;
+  z-index: 2;
+  box-shadow: 0 6px 28px #14224318;
+  padding-block: 14px;
+}
+.orbit .notice {
+  padding: 12px 16px;
+  color: var(--accent);
+  background: var(--soft);
+  border-radius: 10px;
+}
+.orbit .config {
+  scroll-margin-top: 70px;
+}
+.orbit output {
+  overflow-wrap: anywhere;
+}
+.orbit .note {
+  font-size: 12px;
+  color: var(--dim);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 880px) {
+  .orbit .metrics {
+    grid-template-columns: 1fr 1fr;
+  }
+  .orbit .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 580px) {
+  .orbit {
+    --pad: 16px;
+    --gap: 12px;
+    padding-top: 16px;
+  }
+  .orbit .metric {
+    padding: 13px;
+  }
+  .orbit .metrics {
+    gap: 8px;
+  }
+  .orbit h1 {
+    font-size: 25px;
+  }
+  .orbit .tabs {
+    gap: 18px;
+  }
+  .orbit .plot {
+    height: 150px;
+  }
+  .orbit .value {
+    font-size: 23px;
+  }
+  .orbit small {
+    font-size: 12px;
+  }
+  .orbit .footer {
+    bottom: 4px;
+  }
+  .orbit .fields {
+    grid-template-columns: 1fr 1fr;
+  }
+  .orbit .orbit-filters {
+    justify-content: flex-start;
+  }
+  .orbit .row {
+    gap: 7px;
+  }
+  #meter.orbit :is(input, select) {
+    font-size: 16px;
+  }
+}
+</style><title>用量分析 · AI 学习平台</title>
+
+
+
+
+</head>
+<body class="orbit-page">
+<div class="pui-page pui-page--wide">
+  <div id="siteNav"></div>
+  <main class="orbit" id="meter" aria-busy="true">正在读取用量…</main>
+</div>
+
+<script>(()=>{const goat = "https://api.commandcode.ai/provider/v1";
+const slots = {
+  goat: ["Command Code · GOAT", goat, "POOL_GOAT_KEY"],
+  relay: ["Ideastead · 中转站 API", "", "POOL_RELAY_KEY"],
+  agnes: ["Agnes", "https://api.agnes-ai.cn/v1"],
+  modelscope: ["ModelScope", "https://api-inference.modelscope.cn/v1"],
+  zhipu: ["智谱", "https://open.bigmodel.cn/api/paas/v4"],
+  openrouter: ["OpenRouter", "https://openrouter.ai/api/v1"],
+  nvidia: ["NVIDIA", "https://integrate.api.nvidia.com/v1"],
+  deepseek: ["DeepSeek", "https://api.deepseek.com"],
+  gemini: ["Gemini", "https://generativelanguage.googleapis.com/v1beta/openai"],
+  groq: ["Groq", "https://api.groq.com/openai/v1"],
+  cerebras: ["Cerebras", "https://api.cerebras.ai/v1"],
+  siliconflow: ["SiliconFlow", "https://api.siliconflow.cn/v1"],
+  "gpt-luna": ["OpenAI · 现有中转", "https://groq-gemini-relay.val.run/openai/v1"],
+};
+const initial = () => ({
+  revision: 0,
+  channels: Object.entries(slots).map(([id, [name, base]], i) => ({
+    id,
+    name,
+    base,
+    enabled: false,
+    priority: i + 1,
+    weight: 1,
+    fee: null,
+  })),
+  maps: [],
+  limits: [],
+});
+function check(ok, msg = "配置格式错误") {
+  if (!ok) throw Object.assign(new Error(msg), { status: 400 });
+}
+function number(n, max = 1e9, int = false) {
+  check(Number.isFinite(n) && n >= 0 && n <= max && (!int || Number.isInteger(n)), "请输入范围内的非负数");
+  return n;
+}
+const cap = (n, int = false) => (n === null ? null : number(n, int ? 1e12 : 1e7, int));
+const ORBIT_PREFIX = "orbit:";
+const orbitId = (s) => typeof s === "string" && s.startsWith(ORBIT_PREFIX);
+function model(s) {
+  check(typeof s === "string" && /^[\w./:~-]{1,160}$/.test(s), "模型 ID 只接受英文、数字及 _ . / : ~ -");
+  return s;
+}
+function unique(items, key) {
+  check(new Set(items.map(key)).size === items.length, "存在重复映射或同范围、同周期的重复额度");
+}
+function validate(input, users) {
+  const { channels, maps, limits } = input || {};
+  check(
+    [channels, maps, limits].every((a) => Array.isArray(a) && a.length <= 1000) && channels.length === Object.keys(slots).length,
+  );
+  const cfg = initial();
+  cfg.channels = cfg.channels.map((old) => {
+    const c = channels.find((x) => x.id === old.id);
+    check(c && typeof c.enabled === "boolean" && typeof c.base === "string");
+    const base = c.base.trim().replace(/\/+$/, "");
+    check(
+      old.id !== "relay"
+        ? base === old.base
+        : (!base && !c.enabled) || /^https:\/\/[a-z\d.-]+(?::\d{1,5})?(?:\/[a-z\d_.-]+)*$/i.test(base),
+      "请填写 HTTPS 接口根地址，不含密钥、参数或尾部 chat/completions",
+    );
+    check(c.weight > 0, "权重必须大于 0");
+    return {
+      ...old,
+      base,
+      enabled: c.enabled,
+      priority: number(c.priority, 999, true),
+      weight: number(c.weight, 1000, true),
+      fee: cap(c.fee),
+    };
+  });
+  cfg.maps = maps.map((m) => {
+    check(Object.hasOwn(slots, m.channel));
+    const id = model(m.model), upstream = model(m.upstream);
+    const allowUsers = m.allowUsers ?? [];
+    check(orbitId(id) && id.length > ORBIT_PREFIX.length, "平台模型 ID 必须以 orbit: 开头");
+    check(Array.isArray(allowUsers) && allowUsers.length <= users.length && allowUsers.every((u) => users.includes(u)), "授权成员不存在");
+    check([undefined, "max_tokens", "max_completion_tokens"].includes(m.maxField), "输出上限参数不支持");
+    return {
+      channel: m.channel,
+      model: id,
+      upstream,
+      allowUsers: [...new Set(allowUsers)],
+      input: m.input === null ? null : number(m.input, 1e5),
+      cache: m.cache === null ? null : number(m.cache, 1e5),
+      output: m.output === null ? null : number(m.output, 1e5),
+      maxField: m.maxField ?? "max_tokens",
+    };
+  });
+  unique(cfg.maps, (m) => [m.channel, m.model].join("|"));
+  for (const m of cfg.maps)
+    check(
+      !cfg.maps.some((x) => x.channel === m.channel && x.upstream === m.upstream && x.model !== m.model),
+      "同一上游模型请使用唯一的平台 ID，避免拆分额度",
+    );
+  cfg.limits = limits.map((l) => {
+    check(l.user === "*" || users.includes(l.user), "成员不存在");
+    check(["day", "week", "month", "5h"].includes(l.period));
+    check(l.user !== "*" || l.tokens !== null || l.usd !== null, "全员规则至少配置一项额度；双空仅用于明确指定的账号");
+    return {
+      user: l.user,
+      model: l.model === "*" ? "*" : model(l.model),
+      period: l.period,
+      tokens: cap(l.tokens, true),
+      usd: cap(l.usd),
+    };
+  });
+  unique(cfg.limits, (l) => JSON.stringify([l.user, l.model, l.period]));
+  return cfg;
+}
+const H = 3600000,
+  D = 24 * H;
+const date = (t) => new Date(t + 8 * H).toISOString().slice(0, 10);
+function start(t, period) {
+  const d = new Date(t + 8 * H),
+    mid = Date.parse(date(t) + "T00:00:00+08:00");
+  return period === "5h"
+    ? t - 5 * H
+    : period === "month"
+      ? mid - (d.getUTCDate() - 1) * D
+      : period === "week"
+        ? mid - ((d.getUTCDay() + 6) % 7) * D
+        : mid;
+}
+// 每个成员独立计数。个人同周期、同模型的规则替换默认值，其他周期和总额继续叠加。
+function budgets(cfg, user, rows, now = Date.now()) {
+  const rules = new Map();
+  for (const who of ["*", user])
+    for (const r of cfg.limits) if (r.user === who) rules.set(r.period + "|" + r.model, r);
+  return [...rules.values()].map((r) => {
+    const from = start(now, r.period),
+      used = rows.filter(
+        (x) =>
+          x.user === user &&
+          (r.model === "*" || x.model === r.model) &&
+          ((x.pending && now - x.at < 120000) || x.at >= from) &&
+          x.at <= now,
+      );
+    const reset =
+      r.period === "5h"
+        ? used.length
+          ? Math.min(...used.map((x) => x.at)) + 5 * H
+          : null
+        : r.period === "month"
+          ? start(from + 32 * D, "month")
+          : from + (r.period === "week" ? 7 : 1) * D;
+    return {
+      ...r,
+      user,
+      reset,
+      spent: used.reduce((s, x) => s + x.units, 0) / 1e9,
+      used: used.reduce((s, x) => s + x.tokens, 0),
+    };
+  });
+}
+const cost = (m, input, cache, out) =>
+  Math.ceil(1000 * ((input - cache) * m.input + cache * m.cache + out * m.output));
+const priced = (m) => [m.input, m.cache, m.output].every(Number.isFinite);
+function accessFor(c, env, upstream) {
+  if (!c || !Object.hasOwn(slots, c.id)) return;
+  if (c.id === "relay") return c.base && env.POOL_RELAY_BASE === c.base && env.POOL_RELAY_KEY ? { key: env.POOL_RELAY_KEY } : undefined;
+  if (c.base !== slots[c.id][1]) return;
+  if (c.id === "goat" && env.POOL_GOAT_KEY) return { key: env.POOL_GOAT_KEY };
+  return upstream?.(c, env);
+}
+const canUse = (access, user) => access && (!access.users || access.users.includes(user));
+const modelRules = (cfg, user, alias) => cfg.limits.some((r) =>
+  (r.user === "*" || r.user === user) && (r.model === "*" || r.model === alias));
+function visibleModels(cfg, user, env = process.env, upstream) {
+  const channels = new Map(cfg.channels.filter((c) => c.enabled).map((c) => [c.id, accessFor(c, env, upstream)]));
+  return [...new Set(cfg.maps.filter((m) =>
+    m.allowUsers?.includes(user) && priced(m) && canUse(channels.get(m.channel), user) && modelRules(cfg, user, m.model),
+  ).map((m) => m.model))].sort();
+}
+async function discoverModels(cfg, env = process.env, send = fetch, upstream) {
+  return Promise.all(cfg.channels.map(async (c) => {
+    const access = accessFor(c, env, upstream);
+    if (!access) return { channel: c.id, status: "not-configured", models: [] };
+    try {
+      const r = await send(c.base + "/models", {
+        redirect: "error", signal: AbortSignal.timeout(12000), headers: { ...access.headers, Authorization: "Bearer " + access.key },
+      });
+      if (!r.ok) return { channel: c.id, status: r.status, models: [] };
+      const payload = await r.json();
+      check(Array.isArray(payload.data));
+      const models = [...new Set(payload.data.map((x) => x?.id).filter((id) =>
+        typeof id === "string" && /^[\w./:~-]{1,140}$/.test(id)))].sort();
+      return { channel: c.id, status: 200, models, omitted: payload.data.length - models.length };
+    } catch {
+      return { channel: c.id, status: "unavailable", models: [] };
+    }
+  }));
+}
+const over = (b, t, u) =>
+  (b.tokens !== null && (b.used >= b.tokens || b.used + t > b.tokens)) ||
+  (b.usd !== null && (b.spent >= b.usd || Math.round(b.spent * 1e9) + u > Math.round(b.usd * 1e9)));
+function plan(
+  cfg,
+  rows,
+  { user, model: alias, input, output },
+  now = Date.now(),
+  random = Math.random,
+) {
+  model(alias);
+  number(input, 1e7, true);
+  number(output, 1e7, true);
+  check(input > 0 && output > 0, "请提供输入上界与最大输出");
+  if (!cfg.maps.some((m) => m.model === alias && m.allowUsers?.includes(user))) return { allowed: [], status: 403 };
+  if (!modelRules(cfg, user, alias)) return { allowed: [], status: 503 };
+  const rules = budgets(cfg, user, rows, now).filter((r) => r.model === "*" || r.model === alias);
+  const choices = cfg.maps
+    .filter((m) => m.model === alias && m.allowUsers?.includes(user) && priced(m))
+    .map((m) => ({ m, c: cfg.channels.find((c) => c.id === m.channel) }))
+    .filter((x) => x.c?.enabled);
+  const allowed = choices
+    .map(({ m, c }) => ({
+      m,
+      c,
+      units: cost(m, input, m.cache > m.input ? input : 0, output),
+      rank: -Math.log(1 - random()) / c.weight,
+    }))
+    .filter((x) => !rules.some((r) => over(r, input + output, x.units)))
+    .sort((a, b) => a.c.priority - b.c.priority || a.rank - b.rank);
+  return { allowed, status: allowed.length ? 200 : choices.length ? 429 : 503 };
+}
+
+const members=['verify-01','verify-02','verify-03','verify-04','verify-05'];
+const models=['orbit:deepseek-flash','orbit:qwen-plus','orbit:glm-air','orbit:code-mini'];
+let cfg=initial();cfg.channels[0].enabled=true;cfg.channels[0].fee=10;
+cfg.maps=models.map((model,i)=>({model,upstream:model.slice(6),channel:'goat',input:1+i,cache:.1,output:4+i,allowUsers:[members[0]],maxField:'max_tokens'}));
+cfg.limits=[{user:'*',model:'*',tokens:2400000,usd:12,period:'month'},{user:'*',model:models[0],tokens:500000,usd:2,period:'week'}];
+const now=Date.now(),rows=[];
+for(let i=0;i<90;i++)for(let j=0;j<[27,42,36,54,31,19,23,32,47,26,38,19,22,12][i%14];j++){
+ const at=now-i*D-j*30000,hit=1000+(j*179)%4600,miss=1300+(j*3121)%8800,out=550+(j*457)%2800,units=cost(cfg.maps[0],hit+miss,hit,out);
+ rows.push({at,day:date(at),user:members[(j*j+i+j%3)%5],model:models[[0,0,1,2,0,1,3][j%7]],channel:j%4?'goat':'relay',hit,miss,out,units,tokens:hit+miss+out,usd:units/1e9,status:j===29?503:200,ms:320+j*63,source:'示例'})}
+window.orbitDemo=async(q,d)=>{if(q==='simulate'){const p=plan(validate(d.config,members),rows,d);return {status:p.status,route:p.allowed.map(x=>({channel:x.c.name,usd:x.units/1e9}))}}
+ if(q==='discover')return {upstreams:[{channel:'goat',status:200,models:['demo-flash','demo-code']},{channel:'relay',status:200,models:['gpt-6.3-astra','demo-reasoning']}]};
+ if(d){cfg={...validate(d,members),revision:cfg.revision+1};return structuredClone(cfg)}
+ const days=+q.split('=')[1];return {now,members,admin:true,config:structuredClone(cfg),ready:[true,false],rows:rows.filter(r=>r.at>=start(now,'day')-(days-1)*D),budgets:members.flatMap(u=>budgets(cfg,u,rows,now))}};
+})();</script><script>(() => {
+  const $ = (s) => document.querySelector(s),
+    root = $("#meter"),
+    preview = window.orbitDemo;
+  const esc = (v) =>
+    String(v ?? "").replace(
+      /[&<>"']/g,
+      (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
+    );
+  const n = (x) => Number(x).toLocaleString("en-US"),
+    compact = (x) =>
+      x >= 1e6 ? (x / 1e6).toFixed(2) + "M" : x >= 1e4 ? (x / 1000).toFixed(1) + "K" : n(x);
+  const money = (x, precision = 9) =>
+    x == null
+      ? "未知"
+      : "$" + Number(x).toLocaleString("en-US", { maximumFractionDigits: precision, minimumFractionDigits: 2 });
+  const stamp = (t) => new Date(t + 28800000).toISOString().slice(0, 16).replace("T", " "),
+    sum = (a, k) => a.reduce((v, r) => v + (+r[k] || 0), 0);
+  const periods = { day: "每日", week: "每周一", month: "每月", "5h": "滚动 5 小时" };
+  let data,
+    cfg,
+    days = 14,
+    who = "",
+    model = "",
+    page = 0,
+    dirty = false,
+    tab = new Map([["settings", "settings"], ["members", "user"]]).get(new URLSearchParams(location.search).get("tab") ?? location.hash.slice(1)) || "overview",
+    saved = "",
+    draft = {}, grantUser = "", grantMessage = "";
+  const button = (id, text, cl = "") =>
+    `<button type="button" class="${cl}" data-act="${esc(id)}">${esc(text)}</button>`;
+  const options = (items, val) =>
+    items
+      .map((i) => {
+        const [k, l] = Array.isArray(i) ? i : [i, i];
+        return `<option value="${esc(k)}" ${k === val ? "selected" : ""}>${esc(l)}</option>`;
+      })
+      .join("");
+  const bar = (v, color = "var(--accent)") =>
+    `<div class="track"><i style="width:${Math.min(100, Math.max(0, v * 100 || 0))}%;background:${color}"></i></div>`;
+  const table = (heads, rows) =>
+    rows.length
+      ? `<div class="scroll"><table><thead><tr>${heads.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.map((row) => `<tr>${row.map((v) => `<td>${v}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`
+      : '<p class="empty">当前范围暂无记录</p>';
+  const panel = (title, body, aside = "") =>
+    `<section class="orbit-panel stack"><div class="row spread"><h2>${title}</h2>${aside}</div>${body}</section>`;
+  const groups = (rows, k) => {
+    const map = new Map();
+    for (const r of rows) {
+      if (!map.has(r[k])) map.set(r[k], []);
+      map.get(r[k]).push(r);
+    }
+    return [...map].sort((a, b) => sum(b[1], "tokens") - sum(a[1], "tokens"));
+  };
+  const ratio = (a) =>
+    a.length
+      ? ((100 * a.filter((x) => x.status >= 200 && x.status < 300).length) / a.length).toFixed(1) + "%"
+      : "—";
+  const amount = (a, precision) =>
+    a.every((r) => r.usd == null) && a.length
+      ? "未知"
+      : money(sum(a, "usd"), precision) + (a.some((r) => r.usd == null) ? " *" : "");
+  const metric = (label, value, detail, hero = false) =>
+    `<div class="orbit-panel metric ${hero ? "hero" : ""}"><small>${label}</small><strong class="value">${value}</strong><small>${detail}</small></div>`;
+  function overview(a) {
+    const total = sum(a, "tokens"),
+      input = sum(a, "miss") + sum(a, "hit"),
+      lat = a.filter((r) => Number.isFinite(r.ms));
+    const metrics =
+      metric("总用量 · Token", compact(total), "输出 " + compact(sum(a, "out")), true) +
+      metric("折算金额 · USD", amount(a, 2), a.filter((r) => r.usd == null).length + " 条未定价") +
+      metric("请求次数", n(a.length), "成功率 " + ratio(a)) +
+      metric(
+        "缓存命中率",
+        input ? ((100 * sum(a, "hit")) / input).toFixed(1) + "%" : "—",
+        "平均响应 " + (lat.length ? (sum(lat, "ms") / lat.length / 1000).toFixed(2) + " s" : "—"),
+      );
+    const byDay = new Map(groups(a, "day")),
+      dates = Array.from({ length: days }, (_, i) =>
+        stamp(data.now - (days - 1 - i) * 86400000).slice(0, 10),
+      );
+    const peak = Math.max(1, ...dates.map((d) => sum(byDay.get(d) || [], "tokens"))),
+      keys = ["miss", "hit", "out"],
+      labels = ["未缓存输入", "缓存命中", "输出"],
+      colors = ["var(--accent)", "var(--mint)", "#a5b4ec"];
+    const chart = dates
+      .map((d) => {
+        const b = byDay.get(d) || [],
+          msg = d + " · " + n(sum(b, "tokens")) + " Token · " + amount(b);
+        return `<div class="column" tabindex="0" data-tip="${esc(msg)}" aria-label="${esc(msg)}">${keys.map((k, i) => `<i style="height:${(100 * sum(b, k)) / peak}%;background:${colors[i]}"></i>`).join("")}</div>`;
+      })
+      .join("");
+    const plot = panel(
+      "用量趋势",
+      `<div class="row">${labels.map((l, i) => `<small><i class="dot" style="background:${colors[i]}"></i>${l} ${compact(sum(a, keys[i]))}</small>`).join("")}</div><div class="plot">${chart}</div><div class="row spread"><small>${dates[0].slice(5)}</small><small id="tip">每日峰值 ${compact(peak === 1 && !total ? 0 : peak)}</small><small>${dates.at(-1).slice(5)}</small></div>`,
+      button("tab:days", "按日明细 →", "link"),
+    );
+    const models = groups(a, "model");
+    const mix = panel(
+      "模型分布",
+      models
+        .slice(0, 5)
+        .map(([m, b], i) => {
+          const p = sum(b, "tokens") / (total || 1);
+          return `<div><div class="row spread"><button class="link truncate" data-act="model:${esc(m)}">${esc(m)}</button><small>${(100 * p).toFixed(1)}%</small></div>${bar(p, colors[i % 3])}</div>`;
+        })
+        .join("") || '<p class="empty">暂无模型数据</p>',
+      `<small>${models.length} 个模型</small>`,
+    );
+    return (
+      `<div class="metrics">${metrics}</div><div class="grid wide">${plot}${mix}</div>` +
+      summary(a, data.admin && !who ? "user" : "model")
+    );
+  }
+  const availableRoutes = () => (data.config?.maps || []).filter((m) => {
+    const i = data.config.channels.findIndex((c) => c.id === m.channel);
+    return data.config.channels[i]?.enabled && data.ready[i] && [m.input, m.cache, m.output].every(Number.isFinite);
+  }).sort((a, b) => a.model.localeCompare(b.model) || a.channel.localeCompare(b.channel));
+  function grantForm() {
+    if (!grantUser) return "";
+    const routes = availableRoutes();
+    const choices = routes.map((m, i) => [i, `${m.model} · ${data.config.channels.find((c) => c.id === m.channel).name}`]);
+    return panel(`为 ${esc(grantUser)} 开通模型`, routes.length ? `<form id="grantForm" class="stack"><p class="muted">只列已启用、已配置凭据和计价的路线。保存会同时授权所选路线并设置额度；同账号、同模型、同周期的个人规则会被替换，其他规则仍然生效。至少填写一项额度。</p><div class="fields"><label>模型与渠道<select name="route" required>${options([["", "选择模型与渠道"], ...choices], "")}</select></label><label>周期<select name="period">${options(Object.entries(periods), "day")}</select></label><label>Token 上限<input name="tokens" type="number" min="1" step="1" max="1000000000000" placeholder="可留空"></label><label>折算金额上限（USD）<input name="usd" type="number" min="0.000001" max="10000000" step="any" placeholder="可留空"></label></div><div class="row"><button class="primary" type="submit">保存授权与额度</button><output id="grantStatus" role="status"></output></div></form>` : '<p class="empty">暂无可开通路线，请先在网关配置里启用渠道并填好模型计价。</p>', button("grant-cancel", "关闭", "link"));
+  }
+  function summary(a, key) {
+    const title = { user: "成员用量", model: "模型用量", channel: "渠道用量", day: "每日明细" }[key];
+    const g = groups(a, key);
+    if (key === "user" && data.admin) {
+      const seen = new Set(g.map(([u]) => u));
+      for (const u of data.members) if ((!who || who === u) && !seen.has(u)) g.push([u, []]);
+    }
+    if (key === "day") g.sort((x, y) => y[0].localeCompare(x[0]));
+    const manage = key === "user" && data.admin;
+    const compactMembers = manage && tab === "user";
+    const grants = compactMembers ? new Map() : null;
+    if (grants) for (const m of data.config.maps) for (const user of m.allowUsers || []) {
+      if (!grants.has(user)) grants.set(user, new Set());
+      grants.get(user).add(m.model);
+    }
+    return (manage ? grantForm() + (grantMessage ? `<p class="notice" role="status">${esc(grantMessage)}</p>` : "") : "") + panel(
+      compactMembers ? "成员与模型权限" : title,
+      (compactMembers ? '<p class="muted">授权与用量分开显示。点击成员名可查看用量；点击「开通模型」可同时配置授权和额度。</p>' : "") + table(
+        compactMembers ? ["成员", "模型授权", "请求", "总 Token", "折算金额", "操作"] : [title.slice(0, 2), "请求", "成功率", "未缓存输入", "缓存命中", "输出", "总 Token", "折算金额", ...(manage ? ["操作"] : [])],
+        g.map(([k, b]) => {
+          const name = key === "user" || key === "model" ? button(key + ":" + k, k, "link") : esc(k);
+          const act = data.members.includes(k) ? button("grant:" + k, "开通模型", "link") : "—";
+          if (compactMembers) {
+            const models = [...(grants.get(k) || [])].sort();
+            return [name, models.length ? `<span class="pill" title="${esc(models.join("、"))}">已授权 ${models.length} 个</span>` : '<small>未授权</small>', b.length ? n(b.length) : "—", b.length ? n(sum(b, "tokens")) : "—", b.length ? amount(b, 2) : "—", act];
+          }
+          return [name, n(b.length), ratio(b), ...["miss", "hit", "out", "tokens"].map((t) => n(sum(b, t))), amount(b), ...(manage ? [act] : [])];
+        }),
+      ),
+      `<small>${g.length} ${compactMembers ? "位成员" : "项 · 按北京时间"}</small>`,
+    );
+  }
+  function details(a) {
+    const start = page * 25;
+    return panel(
+      "请求明细",
+      table(
+        [
+          "时间",
+          ...(data.admin ? ["成员", "渠道"] : []),
+          "模型",
+          "未缓存输入",
+          "缓存命中",
+          "输出",
+          "Token",
+          "折算金额",
+          "响应",
+          "状态",
+          "来源",
+        ],
+        a
+          .slice(start, start + 25)
+          .map((r) => [
+            stamp(r.at),
+            ...(data.admin ? [esc(r.user), esc(r.channel)] : []),
+            esc(r.model),
+            ...[r.miss, r.hit, r.out].map((v) =>
+              v == null || r.pending || r.source === "上界暂计" ? "—" : n(v),
+            ),
+            n(r.tokens),
+            money(r.usd),
+            r.ms == null ? "—" : n(r.ms) + " ms",
+            r.pending ? "待核算" : esc(r.status),
+            r.source,
+          ]),
+      ),
+      `<div class="row"><small>${a.length ? start + 1 : 0}–${Math.min(start + 25, a.length)} / ${a.length}</small>${page ? button("prev", "上页") : ""}${start + 25 < a.length ? button("next", "下页") : ""}</div>`,
+    );
+  }
+  function quota() {
+    const gauge = (v, limit, fmt) => {
+      if (limit == null) return "不限";
+      const p = limit ? v / limit : 1;
+      return `<span class="${p >= 0.8 ? "warn" : ""}">${fmt(v)} / ${fmt(limit)}</span>${bar(p, p >= 0.8 ? "var(--warn)" : "var(--mint)")}<small>余 ${fmt(Math.max(0, limit - v))}</small>`;
+    };
+    return panel(
+      "聚合额度",
+      `<p class="notice">仅统计 Orbit 网关请求，历史请求不抵扣。</p>` +
+        table(
+          ["成员", "模型", "周期", "Token", "折算金额", "下次释放 / 重置"],
+          data.budgets
+            .filter((r) => (!who || who === r.user) && (!model || r.model === "*" || model === r.model))
+            .map((r) => [
+              esc(r.user),
+              r.model === "*" ? "全部模型" : esc(r.model),
+              periods[r.period],
+              gauge(r.used, r.tokens, n),
+              gauge(r.spent, r.usd, money),
+              r.reset ? stamp(r.reset) : "—",
+            ]),
+        ),
+      data.admin ? button("tab:settings", "调整规则", "link") : "",
+    );
+  }
+  let discovery = "";
+  function settings() {
+    const field = (path, label, value, type = "text", choices) =>
+      `<label>${esc(label)}${choices ? `<select data-field="${path}">${options(choices, value)}</select>` : `<input data-field="${path}" type="${type}" ${type === "number" ? 'min="0" step="any"' : ""} value="${esc(value)}">`}</label>`;
+    const members = data.members,
+      channels = cfg.channels.map((c) => [c.id, c.name]);
+    const cards = cfg.channels
+      .map((c, i) => {
+        const f = (k, l, t, o) => field(`channels.${i}.${k}`, l, c[k], t, o);
+        return panel(
+          esc(c.name),
+          `<div class="row spread"><span class="pill">${data.ready[i] && c.base === data.config.channels[i].base ? "凭据已配置" : "待绑定凭据"}</span><small>${c.id === "relay" ? "POOL_RELAY_KEY · POOL_RELAY_BASE" : c.id === "goat" ? "Command Code 现有凭据 / POOL_GOAT_KEY" : "复用当前上游凭据"}</small></div>${c.id === "relay" ? f("base", "兼容 OpenAI 的 Base URL", "url") : `<div class="note">${esc(c.base)}</div>`}<div class="fields">${f("priority", "优先级", "number")}${f("weight", "权重", "number")}${f("fee", "固定月费 USD", "number")}</div>`,
+          f("enabled", "调度", null, [
+            [false, "停用"],
+            [true, "启用"],
+          ]),
+        );
+      })
+      .join("");
+    const lists = ["maps", "limits"]
+      .map((key, j) =>
+        panel(
+          j ? "03　成员与模型限额" : "02　模型映射与计价",
+          `<p class="muted">${j ? "默认规则按人独立计数。个人同模型、同周期规则覆盖默认，其余规则叠加。留空不限，0 禁用，任一触顶即停。" : "从上游发现的模型先登记，不自动放行。每个模型须配置完整计价、为目标账号设置额度并授权。相同平台 ID 跨渠道共用额度。"}</p>` +
+            cfg[key]
+              .map((r, i) => {
+                const f = (k, l, t, o) => field(`${key}.${i}.${k}`, l, r[k], t, o);
+                return `<div class="item stack"><div class="fields">${j ? f("user", "适用成员", null, [["*", "每位成员"], ...members]) + f("model", "平台 ID（* 为全部）") + f("period", "重置周期", null, Object.entries(periods)) + f("tokens", "Token 上限", "number") + f("usd", "美元上限", "number") : f("channel", "来源", null, channels) + f("model", "平台模型 ID") + f("upstream", "上游模型 ID") + f("input", "输入", "number") + f("cache", "缓存", "number") + f("output", "输出", "number") + f("maxField", "上游输出参数", null, ["max_tokens", "max_completion_tokens"]) + `<label>授权账号（未选即不开放）<select multiple size="3" data-field="maps.${i}.allowUsers">${members.map((u) => `<option value="${esc(u)}" ${r.allowUsers?.includes(u) ? "selected" : ""}>${esc(u)}</option>`).join("")}</select></label>`}${button(`remove:${key}:${i}`, "移除", "link warn")}</div></div>`;
+              })
+              .join(""),
+          button("add:" + key, j ? "＋ 添加限额" : "＋ 添加模型") + (j ? "" : ` ${button("discover", "从上游发现模型")} <output id="discovery" role="status">${esc(discovery)}</output>`),
+        ),
+      )
+      .join("");
+    draft.user ??= who || members[0];
+    draft.model ??= model || cfg.maps[0]?.model || "";
+    draft.input ??= 1000;
+    draft.output ??= 500;
+    const sim = panel(
+      "04　试算一次请求",
+      `<p class="muted">使用当前表单与聚合账本，检查授权及额度；不发上游请求、不检查密钥、不扣费。</p><div class="fields">${field("draft.user", "成员", draft.user, null, members)}${field("draft.model", "平台模型 ID", draft.model)}${field("draft.input", "输入上界", draft.input, "number")}${field("draft.output", "最大输出", draft.output, "number")}${button("simulate", "试算")}</div><output id="sim" role="status"></output>`,
+    );
+    return `<div class="notice">新模型默认不开放；保存后授权立即生效，旧模型池不受影响。密钥仅由服务端配置。数字越小越优先，同级按权重分配。</div><div class="row spread"><h2>01　上游渠道</h2><small>已填固定月费合计 ${money(sum(cfg.channels, "fee"))} / 月 · 非实际账单</small></div><div class="grid">${cards}</div>${lists}${sim}<div class="orbit-panel row spread footer"><output id="feedback" role="status">${esc(saved || `版本 ${cfg.revision} · ${dirty ? "未保存" : cfg.updated ? stamp(cfg.updated) + " " + cfg.actor : "初始配置"}`)}</output><div class="row">${button("undo", "撤销修改")}${button("save", preview ? "保存到预览" : "保存配置", "primary")}</div></div>`;
+  }
+  function render() {
+    if (!data.admin && ["settings", "channel", "user"].includes(tab)) tab = "overview";
+    const tabs = [
+      ["overview", "总览"],
+      ...(data.admin
+        ? [
+            ["user", "成员"],
+            ["channel", "渠道"],
+          ]
+        : []),
+      ["model", "模型"],
+      ["days", "按日"],
+      ["requests", "请求明细"],
+      ["quota", "额度"],
+      ...(data.admin ? [["settings", "网关配置"]] : []),
+    ];
+    const a = data.rows.filter((r) => (!who || who === r.user) && (!model || model === r.model)),
+      config = tab === "settings";
+    const filters = `<div class="row orbit-filters">${data.admin ? `<select aria-label="成员" id="who">${options([["", "全部成员"], ...new Set([...data.members, ...data.rows.map((r) => r.user)])], who)}</select>` : ""}<select aria-label="模型" id="model">${options([["", "全部模型"], ...new Set([...data.rows.map((r) => r.model), ...data.budgets.map((b) => b.model).filter((m) => m !== "*")])], model)}</select>${
+      tab !== "quota"
+        ? `<select id="days" aria-label="范围">${options(
+            [7, 14, 30, 90].map((d) => [d, `近 ${d} 天`]),
+            days,
+          )}</select>`
+        : ""
+    }${button("refresh", "刷新")}</div>`;
+    root.innerHTML =
+      `<div class="row spread"><div><div class="eyebrow">ORBIT　/　${config ? "CONTROL" : "USAGE"}</div><div class="row"><h1>${config ? "网关配置" : "用量分析"}</h1><span class="pill">${preview ? "演示数据 · 不联网" : data.admin ? "全平台" : "仅自己"}</span></div></div>${config ? button("tab:overview", "← 返回分析") : filters}</div><nav class="tabs">${tabs.map(([k, l]) => `<button data-act="tab:${k}" aria-current="${tab === k}">${l}${k === "settings" && dirty ? " •" : ""}</button>`).join("")}</nav>` +
+      (config
+        ? settings()
+        : tab === "overview"
+          ? overview(a)
+          : tab === "requests"
+            ? details(a)
+            : tab === "quota"
+              ? quota()
+              : summary(a, tab === "days" ? "day" : tab)) +
+      (!config
+        ? `<div class="row spread"><small>北京时间 · ${stamp(data.now)} · * 仅合计已定价记录，折算金额并非实际账单。</small>${preview ? "" : `<a class="action" href="/api.html">我的 API Key ↗</a>`}</div>`
+        : "");
+    root.setAttribute("aria-busy", "false");
+    root.querySelector("[aria-current=true]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+  async function api(query, payload) {
+    if (preview) return preview(query, payload);
+    const res = await fetch(
+      "/api/subscriptions?" + query,
+      payload
+        ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) }
+        : {},
+    );
+    if (res.status === 401) throw Error("请先登录平台");
+    const body = await res.json();
+    if (!res.ok) throw Error(body.error || "读取失败");
+    return body;
+  }
+  let seq = 0;
+  async function load() {
+    const ticket = ++seq;
+    try {
+      const result = await api("days=" + days);
+      if (ticket !== seq) return;
+      data = result;
+      if (!dirty) cfg = structuredClone(data.config);
+      render();
+    } catch (err) {
+      if (data) alert(err.message);
+      else {
+        root.textContent = err.message;
+        root.insertAdjacentHTML("beforeend", button("refresh", "重新加载"));
+        root.setAttribute("aria-busy", "false");
+      }
+    }
+  }
+  root.oninput = (e) => {
+    const el = e.target;
+    if (!el.dataset.field) return;
+    const [key, index, k] = el.dataset.field.split(".");
+    const value =
+      el.multiple ? [...el.selectedOptions].map((o) => o.value) : el.type === "number"
+        ? el.value === ""
+          ? null
+          : Number(el.value)
+        : k === "enabled"
+          ? el.value === "true"
+          : el.value;
+    $("#sim").textContent = "";
+    if (key === "draft") {
+      draft[index] = value;
+      return;
+    }
+    cfg[key][index][k] = value;
+    dirty = true;
+    saved = "";
+    $("#feedback").textContent = "有未保存的修改";
+  };
+  root.onchange = (e) => {
+    const el = e.target;
+    if (el.dataset.field || el.closest("#grantForm")) return;
+    page = 0;
+    if (el.id === "days") {
+      days = Number(el.value);
+      return load();
+    }
+    if (el.id === "who") who = el.value;
+    if (el.id === "model") model = el.value;
+    render();
+  };
+  root.onfocusin = root.onmouseover = (e) => {
+    if (e.target.closest("[data-tip]")) $("#tip").textContent = e.target.closest("[data-tip]").dataset.tip;
+  };
+  root.onsubmit = async (e) => {
+    if (e.target.id !== "grantForm" || !data.admin || !grantUser) return;
+    e.preventDefault();
+    const f = new FormData(e.target), target = $("#grantStatus");
+    const route = f.get("route") === "" ? null : availableRoutes()[Number(f.get("route"))];
+    const tokens = f.get("tokens") === "" ? null : Number(f.get("tokens"));
+    const usd = f.get("usd") === "" ? null : Number(f.get("usd"));
+    if (!route || (tokens === null && usd === null)) { target.textContent = "请选择模型并至少填写一项额度。"; return; }
+    if (dirty) { target.textContent = "网关配置有未保存的修改，请先保存或撤销。"; return; }
+    const next = structuredClone(data.config), user = grantUser, period = f.get("period");
+    const mapping = next.maps.find((m) => m.channel === route.channel && m.model === route.model);
+    const rule = { user, model: route.model, period, tokens, usd };
+    const i = next.limits.findIndex((l) => l.user === user && l.model === route.model && l.period === period);
+    if (i >= 0 && !window.confirm(`替换 ${user} 的 ${route.model}（${periods[period]}）个人额度？`)) return;
+    if (i >= 0) next.limits[i] = rule;
+    else next.limits.push(rule);
+    mapping.allowUsers = [...new Set([...(mapping.allowUsers || []), user])];
+    root.inert = true;
+    try {
+      const result = await api("", next);
+      cfg = structuredClone(result);
+      data.config = result;
+      grantUser = "";
+      grantMessage = `已保存 ${user} 的 ${route.model} 授权与${periods[period]}额度。`;
+      render();
+      await load();
+    } catch (err) { target.textContent = err.message; }
+    finally { root.inert = false; }
+  };
+  root.onclick = async (e) => {
+    const el = e.target.closest("[data-act]");
+    if (!el) return;
+    const [action, ...rest] = el.dataset.act.split(":"),
+      value = rest.join(":");
+    if (action === "grant" && data.admin && data.members.includes(value)) {
+      grantUser = value;
+      grantMessage = "";
+      render();
+      $("#grantForm select")?.focus();
+      return;
+    }
+    if (action === "grant-cancel") { grantUser = ""; render(); return; }
+    if (action === "refresh") return load();
+    if (action === "prev" || action === "next") page += action === "prev" ? -1 : 1;
+    else page = 0;
+    if (action === "tab") {
+      tab = value;
+      if (tab === "settings") draft = {};
+    }
+    if (action === "user") {
+      who = value;
+      tab = "model";
+    }
+    if (action === "model") {
+      model = value;
+      tab = "requests";
+    }
+    if (action === "add" || action === "remove") {
+      dirty = true;
+      saved = "";
+      const key = rest[0];
+      if (action === "remove") cfg[key].splice(+rest[1], 1);
+      else
+        cfg[key].push(
+          key === "maps"
+            ? { channel: "goat", model: "orbit:", upstream: "", input: null, cache: null, output: null, allowUsers: [], maxField: "max_tokens" }
+            : { user: who || "*", model: model || "*", period: "month", tokens: null, usd: null },
+        );
+    }
+    if (action === "undo") {
+      cfg = structuredClone(data.config);
+      dirty = false;
+      saved = "";
+    }
+    if (action === "discover") {
+      const target = $("#discovery");
+      root.inert = true;
+      target.textContent = "正在读取上游模型目录…";
+      try {
+        const { upstreams } = await api("discover", { channels: cfg.channels });
+        let added = 0;
+        for (const { channel, models } of upstreams) for (const upstream of models) {
+          if (cfg.maps.length >= 1000 || cfg.maps.some((m) => m.channel === channel && m.upstream === upstream)) continue;
+          cfg.maps.push({ channel, model: "orbit:" + upstream, upstream, input: null, cache: null, output: null, allowUsers: [], maxField: "max_tokens" });
+          added++;
+        }
+        dirty ||= added > 0;
+        saved = "";
+        discovery = `新增 ${added} 个待核模型，保存后登记。` + upstreams.map((r) => `${cfg.channels.find((c) => c.id === r.channel)?.name}：${r.status === 200 ? r.models.length + " 个" : r.status === "not-configured" ? "未绑定凭据" : "发现失败（" + r.status + "）"}`).join(" · ");
+        render();
+      } catch (err) { target.textContent = err.message; }
+      finally { root.inert = false; }
+      return;
+    }
+    if (action === "simulate" || action === "save") {
+      const target = action === "save" ? $("#feedback") : $("#sim");
+      root.inert = true;
+      try {
+        if (action === "simulate") {
+          const r = await api("simulate", { config: cfg, ...draft });
+          target.textContent =
+            r.status === 429
+              ? "拒绝 · 已触顶或剩余额度不足"
+              : r.status === 403 ? "拒绝 · 此账号未获授权"
+              : r.status === 503
+                ? "未就绪，请检查额度、计价和渠道开关"
+                : "允许 · " + r.route.map((x) => x.channel + " " + money(x.usd)).join(" → ");
+          return;
+        }
+        cfg = await api("", cfg);
+        dirty = false;
+        saved = preview ? "已保存到本次预览，刷新后重置" : "配置已保存 · 仅获授权账号可调用";
+        return await load();
+      } catch (err) {
+        target.textContent = err.message;
+        return;
+      } finally {
+        root.inert = false;
+      }
+    }
+    render();
+    if (action === "add")
+      root.querySelector(`[data-field="${value}.${cfg[value].length - 1}.model"]`)?.focus();
+  };
+  window.addEventListener("beforeunload", (e) => {
+    if (dirty && !preview) {
+      e.preventDefault();
+      e.returnValue = "";
+    }
+  });
+  load();
+})();
+</script>
+</body>
+</html>

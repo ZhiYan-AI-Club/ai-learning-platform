@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>光感与色彩 · 视觉实验室</title>
+<link rel="stylesheet" href="../../web/theme.css">
+<link rel="stylesheet" href="../../web/nav.css">
+<link rel="stylesheet" href="../../web/base.css">
+<link rel="stylesheet" href="studio.css">
+</head>
+<body>
+<main class="pui-page pui-page--wide">
+<header id="siteNav"><b><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M1 11 15 3Q16 2 18 3L31 11 16 19ZM1 17 5 14.6 16 21 27 14.6 31 17 16 25ZM1 23 5 20.6 16 27 27 20.6 31 23 16 31Z"/></svg>视觉实验室</b><button id="plain" class="pui-btn" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.7"/><path fill="currentColor" d="M12 4a8 8 0 0 1 0 16Z"/></svg><span>隐藏光效</span></button></header>
+<section class="hero"><div class="intro"><div class="eyebrow">视觉基础　/　02</div><h1>光感与色彩</h1><p>切换主色，观察光线穿过不同材质。</p>
+<div class="selector" role="group" aria-label="界面主色"><i></i><button class="pui-btn" aria-pressed="true">澄蓝</button><button class="pui-btn" aria-pressed="false">薄荷</button><button class="pui-btn" aria-pressed="false">紫晶</button></div></div>
+<div class="art" aria-hidden="true">
+<svg viewBox="0 0 650 460" fill="none">
+<defs>
+<linearGradient id="edge"><stop stop-color="var(--shade)" stop-opacity=".32"/><stop offset=".07" stop-color="white"/><stop offset=".26" stop-color="var(--tint)"/><stop offset=".47" stop-color="white"/><stop offset=".51" stop-color="var(--main)" stop-opacity=".47"/><stop offset=".56" stop-color="var(--tint)"/><stop offset=".94" stop-color="var(--main)" stop-opacity=".26"/><stop offset="1" stop-color="white"/></linearGradient>
+<linearGradient id="glass" x2=".95" y2=".65"><stop stop-color="white" stop-opacity=".94"/><stop offset=".32" stop-color="var(--tint)" stop-opacity=".2"/><stop offset=".48" stop-color="white" stop-opacity=".62"/><stop offset=".68" stop-color="white" stop-opacity=".12"/><stop offset="1" stop-color="var(--main)" stop-opacity=".27"/></linearGradient>
+<linearGradient id="core" x2=".84" y2=".82"><stop stop-color="var(--shine)"/><stop offset=".56" stop-color="var(--main)"/><stop offset="1" stop-color="var(--shade)"/></linearGradient>
+<linearGradient id="rim"><stop stop-color="var(--main)"/><stop offset=".35" stop-color="var(--shade)"/><stop offset=".49" stop-color="var(--main)"/><stop offset=".52" stop-color="var(--shine)"/><stop offset=".56" stop-color="var(--shade)"/><stop offset="1" stop-color="var(--main)"/></linearGradient>
+<filter id="blur" x="-50%" y="-100%" width="200%" height="300%"><feGaussianBlur stdDeviation="17"/></filter>
+<path id="tile" d="M-192 -13 -25 -98 Q0 -110 25 -98 L192 -13 Q218 0 192 13 L25 98 Q0 110 -25 98 L-192 13 Q-218 0 -192 -13Z"/>
+<path id="lip" d="M-205 0V12Q-205 19 -192 25L-25 110Q0 122 25 110L192 25Q205 19 205 12V0Q205 7 192 13L25 98Q0 110 -25 98L-192 13Q-205 7 -205 0Z"/>
+<g id="pane"><use href="#lip" fill="url(#edge)" stroke="white" stroke-width=".9"/><use href="#tile" fill="url(#glass)" stroke="white" stroke-width="2"/><use href="#tile" transform="scale(.958)" stroke="white" opacity=".8"/></g>
+<pattern id="pins" width="13" height="13" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="var(--main)" opacity=".42"/></pattern>
+</defs>
+<g transform="translate(324 290)"><g opacity=".4" stroke="var(--main)" stroke-width=".65"><use href="#tile" transform="scale(1.34)"/><use href="#tile" transform="scale(1.44)" stroke-dasharray="2 6"/><path d="M-330 -168L330 168M-330 168L330 -168" opacity=".4"/></g><use href="#tile" transform="translate(0 20)" filter="url(#blur)" fill="var(--shade)" opacity=".22"/><use href="#tile" fill="white"/><use href="#pane"/><use href="#tile" transform="translate(0 -14) scale(.8)" fill="var(--main)" opacity=".38" filter="url(#blur)"/>
+<g class="mid"><use href="#pane" y="-47"/><use href="#tile" y="-47" fill="url(#pins)"/></g>
+<g class="chip"><g transform="translate(0 -95) scale(.86)"><use href="#lip" fill="url(#rim)"/><use href="#tile" fill="url(#core)" stroke="var(--shine)" stroke-width="2"/><use href="#tile" transform="scale(.94)" stroke="white" opacity=".45"/><g stroke="white" stroke-width="8" stroke-linecap="round" transform="scale(1 .55) rotate(-32)"><path d="M-60 2Q-30 -54 0 0T60 0M-60 27Q-30 -29 0 25T60 25M-60 -23Q-30 -79 0 -25T60 -25"/></g></g></g>
+<g class="top"><use href="#pane" y="-149"/><g transform="translate(0 -149) scale(1 .51)" stroke="white"><circle r="108" stroke-dasharray="1.5 6" stroke-width="8"/><circle r="123"/><circle r="94"/><path d="M-139 0h32M107 0h32M0 107v31M0 -107v-31" stroke-width="3"/></g></g></g></svg></div></section>
+<section class="content"><div class="heading"><h2>界面色阶</h2><span>对比度基准：白色背景</span></div><div id="rows"></div><p id="status" role="status"></p></section>
+</main><script src="studio.js"></script></body></html>

@@ -1,104 +1,177 @@
 <!doctype html>
 <html lang="zh-CN">
 <!--
-  社团对外展示页（预览版，素材全部占位）。将来根路径 / 会路由到这页：
-  未登录访客看展示，点「进入学习平台」才去登录。
+  智衍 AI 社 · 对外展示页（预览版，素材全部占位）。
+  将来根路径 / 路由到这页：未登录访客看展示，点「进入学习平台」才去登录。
 
-  从 _template.html 复制改写，和别的页面不同的两点：
-    · 面向访客：不放 #siteNav、不引 nav.js，所以 theme.css 里 `body:has(#siteNav)` 那层自动规则不生效，
-      深色底靠 base.css 的 body 背景色 + body.pui-grad-ambient；
-    · 首屏两行字是 canvas 粒子拼出来的，DOM 里那两行是透明占位（给读屏软件，也用来给粒子定位）。
+  这页**不属于平台设计系统**：不引 theme.css / nav.css / base.css，不放 #siteNav、不引 nav.js。
+  视觉自包含 —— 一套 --sc-* token（深空黑 + 青/紫霓虹双主色）就在下面的 style 块里，改这页只动这一个文件。
+  首屏两行字是 canvas 粒子拼出来的，DOM 里那两行是透明占位（给读屏软件，也用来给粒子定位）。
 -->
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>智衍 AI 社 · ZhiYan-AI-Club（展示页预览）</title>
-<link rel="stylesheet" href="/theme.css">
-<link rel="stylesheet" href="/nav.css">
-<link rel="stylesheet" href="/base.css">
+<meta name="theme-color" content="#04050b">
+<title>智衍 AI 社 · ZhiYan-AI-Club</title>
 <style>
-  /* 本页独有：首屏（字在 canvas 里，DOM 只占位）+ 现有类覆盖不到的两处网格和一条时间线。颜色/间距/圆角全走 token。 */
-  .hero{position:relative;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:var(--pui-sp-5);padding:var(--pui-sp-5) var(--pui-pad);overflow:hidden;text-align:center}
+  /* 视觉自包含：深空黑底 + 青/紫霓虹双主色。所有颜色都从这组 token 推出来（含半透明），换主色只改 --sc-cyan / --sc-purple */
+  :root{
+    --sc-bg:#04050b; --sc-surface:#0c1020; --sc-card:color-mix(in srgb,var(--sc-surface) 72%,transparent);
+    --sc-ink:#f3f6ff; --sc-ink-2:#a8b4d4; --sc-ink-3:#6a7799; --sc-lilac:#d9c6ff;
+    --sc-line:color-mix(in srgb,var(--sc-ink-2) 16%,transparent);
+    --sc-cyan:#22e8ff; --sc-purple:#a45bff;
+    --sc-grad:linear-gradient(90deg,var(--sc-cyan),var(--sc-purple));
+    --sc-display:"Avenir Next","SF Pro Display","Helvetica Neue","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+    --sc-body:"SF Pro Text","Helvetica Neue","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+    --sc-mono:"SF Mono",ui-monospace,Menlo,Consolas,"PingFang SC",monospace;
+    --sc-r:18px; --sc-pad:clamp(20px,5vw,64px); --sc-ease:cubic-bezier(.16,1,.3,1);
+  }
+  *{box-sizing:border-box}
+  html{background:var(--sc-bg);color-scheme:dark}
+  body{margin:0;min-height:100vh;overflow-x:hidden;background:var(--sc-bg);color:var(--sc-ink);font:16px/1.7 var(--sc-body);-webkit-font-smoothing:antialiased;
+    background-image:radial-gradient(900px 620px at 10% -8%,color-mix(in srgb,var(--sc-cyan) 10%,transparent),transparent 70%),radial-gradient(900px 700px at 100% 26%,color-mix(in srgb,var(--sc-purple) 10%,transparent),transparent 70%);background-repeat:no-repeat}
+  h1,h2,h3,p,ol{margin:0;padding:0}
+
+  /* ── 首屏：字在 canvas 里，DOM 只占位 ── */
+  .hero{position:relative;min-height:100vh;min-height:100svh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:clamp(22px,3.4vh,38px);padding:56px var(--sc-pad);text-align:center;overflow:hidden}
   .hero canvas{position:absolute;inset:0;width:100%;height:100%}
-  .hero h1{margin:0;line-height:1.2;font-weight:800;color:transparent;user-select:none;pointer-events:none}
+  .hero h1{font-family:var(--sc-display);line-height:1.14;font-weight:900;color:transparent;user-select:none;pointer-events:none}
   .hero h1 span{display:block}
-  .hero h1 span:first-child{font-size:clamp(14px,2.6vw,34px);font-weight:600}
-  .hero h1 span:last-child{font-size:clamp(26px,9vw,132px)}
-  .hero .lede{margin:0;color:var(--pui-ink-2)}
-  .hero .pui-btn{padding:var(--pui-sp-3) var(--pui-sp-5);font-size:var(--pui-fs-lg);text-decoration:none}
-  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:var(--pui-sp-2)}
-  .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--pui-sp-2)}
-  @media (max-width:720px){.stats{grid-template-columns:repeat(2,1fr)}}
-  .num{display:block;font-size:var(--pui-fs-xl);font-weight:700;line-height:1.5}
-  .tl{list-style:none;margin:0;padding:0 0 0 var(--pui-sp-5);border-left:1px solid var(--pui-line);display:grid;gap:var(--pui-sp-3)}
-  .tl li{position:relative}
-  .tl li::before{content:"";position:absolute;left:calc(var(--pui-sp-5) * -1 - 4.5px);top:var(--pui-sp-4);width:7px;height:7px;border-radius:50%;background:var(--pui-accent)}
+  .hero h1 span:first-child{font:600 clamp(14px,1.9vw,22px)/1.7 var(--sc-mono);letter-spacing:.5em;text-transform:uppercase}
+  .hero h1 span:last-child{font-size:clamp(30px,9.6vw,128px);letter-spacing:.06em}
+  .sc-sub{max-width:34em;font-size:clamp(15px,1.45vw,19px);letter-spacing:.04em;color:var(--sc-ink-2)}
+
+  /* 霓虹按钮：光晕放在伪元素上，hover 只变 opacity（动效只碰 transform / opacity） */
+  .sc-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;min-height:54px;padding:0 42px;border:0;border-radius:999px;background:var(--sc-grad);color:var(--sc-bg);font:700 16px/1 var(--sc-body);letter-spacing:.2em;text-indent:.2em;text-decoration:none;cursor:pointer;transition:transform .25s var(--sc-ease)}
+  .sc-btn::before{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:0 0 26px color-mix(in srgb,var(--sc-cyan) 60%,transparent),0 0 72px color-mix(in srgb,var(--sc-purple) 55%,transparent);opacity:.55;transition:opacity .25s;pointer-events:none}
+  .sc-btn:hover{transform:translateY(-2px)}
+  .sc-btn:hover::before{opacity:1}
+  .sc-btn:active{transform:scale(.97)}
+
+  /* 入场 / 滚动进入：只动 transform + opacity */
+  .sc-in{animation:sc-in .7s var(--sc-ease) both;animation-delay:var(--sc-delay,0s)}
+  @keyframes sc-in{from{opacity:0;transform:translateY(18px)}to{opacity:1;transform:none}}
+  @supports (animation-timeline:view()){.sc-reveal{animation:sc-in linear both;animation-timeline:view();animation-range:entry 5% cover 28%}}
+
+  /* ── 分区 ── */
+  .sc-wrap{max-width:1180px;margin:0 auto;padding:0 var(--sc-pad)}
+  .sc-sec{padding-top:clamp(64px,10vh,120px)}
+  .sc-eyebrow{display:flex;align-items:center;gap:14px;margin-bottom:16px;font:500 12px/1 var(--sc-mono);letter-spacing:.32em;color:var(--sc-cyan);text-transform:uppercase;white-space:nowrap}
+  .sc-eyebrow::before{content:"";flex:none;width:40px;height:2px;background:var(--sc-grad);box-shadow:0 0 12px var(--sc-cyan)}
+  .sc-eyebrow em{font-style:normal;padding:5px 8px 5px 11px;border:1px solid color-mix(in srgb,var(--sc-purple) 55%,transparent);border-radius:999px;letter-spacing:.2em;color:var(--sc-lilac)}
+  .sc-h2{margin-bottom:34px;font:800 clamp(26px,3.4vw,42px)/1.25 var(--sc-display);letter-spacing:.06em}
+
+  .sc-grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:22px}
+  .sc-card{position:relative;padding:22px;border:1px solid var(--sc-line);border-radius:var(--sc-r);background:var(--sc-card);transition:transform .35s var(--sc-ease)}
+  .sc-card::before{content:"";position:absolute;inset:-1px;border:1px solid var(--sc-cyan);border-radius:inherit;box-shadow:0 0 28px color-mix(in srgb,var(--sc-cyan) 30%,transparent),inset 0 0 26px color-mix(in srgb,var(--sc-purple) 14%,transparent);opacity:0;transition:opacity .35s;pointer-events:none}
+  .sc-card:hover{transform:translateY(-6px)}
+  .sc-card:hover::before{opacity:1}
+  .sc-thumb{display:grid;place-items:center;aspect-ratio:16/10;margin-bottom:18px;border:1px dashed color-mix(in srgb,var(--sc-ink-2) 30%,transparent);border-radius:12px;background:linear-gradient(135deg,color-mix(in srgb,var(--sc-cyan) 12%,transparent),color-mix(in srgb,var(--sc-purple) 16%,transparent));font:500 11px/1 var(--sc-mono);letter-spacing:.3em;color:var(--sc-ink-3)}
+  .sc-card h3,.sc-tl h3{margin-bottom:8px;font:700 18px/1.45 var(--sc-display);letter-spacing:.05em}
+  .sc-card p,.sc-tl p,.sc-cta p{color:var(--sc-ink-2);font-size:14.5px}
+
+  .sc-stats{display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--sc-line);border-radius:var(--sc-r);background:var(--sc-card);overflow:hidden}
+  .sc-stat{padding:30px 26px;border-left:1px solid var(--sc-line)}
+  .sc-stat:first-child{border-left:0}
+  .sc-num{display:block;font:800 clamp(34px,4.4vw,58px)/1.1 var(--sc-display);letter-spacing:.05em;background:var(--sc-grad);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 14px color-mix(in srgb,var(--sc-cyan) 35%,transparent))}
+  .sc-stat span{display:block;margin-top:12px;font:500 12px/1.4 var(--sc-mono);letter-spacing:.2em;color:var(--sc-ink-3)}
+
+  .sc-tl{position:relative;list-style:none}
+  .sc-tl::before{content:"";position:absolute;left:7px;top:10px;bottom:10px;width:2px;background:linear-gradient(var(--sc-cyan),var(--sc-purple));opacity:.6}
+  .sc-tl li{position:relative;display:grid;grid-template-columns:180px 1fr;gap:24px;padding:0 0 36px 40px}
+  .sc-tl li:last-child{padding-bottom:0}
+  .sc-tl li::before{content:"";position:absolute;left:0;top:5px;width:12px;height:12px;border:2px solid var(--sc-cyan);border-radius:50%;background:var(--sc-bg);box-shadow:0 0 14px var(--sc-cyan)}
+  .sc-tl time{font:500 12px/2 var(--sc-mono);letter-spacing:.2em;color:var(--sc-cyan)}
+
+  .sc-cta{margin-top:clamp(64px,10vh,120px);padding:clamp(44px,7vw,84px) var(--sc-pad);border:1px solid color-mix(in srgb,var(--sc-purple) 42%,transparent);border-radius:28px;text-align:center;background:radial-gradient(120% 150% at 50% 0%,color-mix(in srgb,var(--sc-purple) 22%,transparent),var(--sc-card) 62%);box-shadow:0 0 70px color-mix(in srgb,var(--sc-purple) 20%,transparent),inset 0 1px 0 color-mix(in srgb,var(--sc-ink) 8%,transparent)}
+  .sc-cta .sc-eyebrow{justify-content:center}
+  .sc-cta .sc-h2{margin-bottom:14px}
+  .sc-cta p{max-width:32em;margin:0 auto 32px}
+  .sc-foot{padding:60px var(--sc-pad) 46px;text-align:center;font:500 11px/1.7 var(--sc-mono);letter-spacing:.3em;color:var(--sc-ink-3)}
+
+  @media (max-width:860px){
+    .sc-grid3{grid-template-columns:1fr}
+    .sc-stats{grid-template-columns:repeat(2,1fr)}
+    .sc-stat:nth-child(3){border-left:0}
+    .sc-stat:nth-child(n+3){border-top:1px solid var(--sc-line)}
+  }
+  @media (max-width:640px){
+    .sc-tl li{grid-template-columns:1fr;gap:4px}
+    .sc-btn{width:100%;max-width:320px}
+    .sc-stat{padding:24px 18px}
+    .sc-eyebrow{gap:10px;letter-spacing:.22em}
+    .sc-eyebrow::before{width:24px}
+    .sc-foot{letter-spacing:.2em}
+  }
+  @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none !important;transition:none !important}.sc-card:hover,.sc-btn:hover,.sc-btn:active{transform:none}}
 </style>
 </head>
-<body class="pui-grad-ambient">
+<body>
 
 <header class="hero" id="hero">
   <canvas id="fx" aria-hidden="true"></canvas>
   <h1 id="heroT"><span>Welcome to</span><span>ZhiYan-AI-Club</span></h1>
-  <p class="lede pui-fx-in" style="--pui-delay:2200ms">占位：副标题占位句，一句话说清智衍 AI 社是做什么的。</p>
-  <a class="pui-btn pui-btn--primary pui-fx-in pui-fx-press" style="--pui-delay:2800ms" href="/index.html">进入学习平台</a>
+  <p class="sc-sub sc-in" style="--sc-delay:2.2s">占位：副标题占位句，一句话说清智衍 AI 社是做什么的。</p>
+  <a class="sc-btn sc-in" style="--sc-delay:2.8s" href="/index.html">进入学习平台</a>
 </header>
 
-<main class="pui-page pui-page--wide">
+<main class="sc-wrap">
 
-  <section class="pui-fx-reveal">
-    <div class="sec-t">技术力展示 · 占位</div>
-    <div class="cards">
-      <div class="pui-card pui-fx-lift pui-grad-surface"><span class="pui-idea">占位 · 技术方向一</span><span class="pui-idea-sub">占位：这里之后放作品截图和一句话说明。</span></div>
-      <div class="pui-card pui-fx-lift pui-grad-surface"><span class="pui-idea">占位 · 技术方向二</span><span class="pui-idea-sub">占位：这里之后放作品截图和一句话说明。</span></div>
-      <div class="pui-card pui-fx-lift pui-grad-surface"><span class="pui-idea">占位 · 技术方向三</span><span class="pui-idea-sub">占位：这里之后放作品截图和一句话说明。</span></div>
+  <section class="sc-sec sc-reveal">
+    <p class="sc-eyebrow">01 / TECH <em>占位</em></p>
+    <h2 class="sc-h2">技术力展示</h2>
+    <div class="sc-grid3">
+      <article class="sc-card"><div class="sc-thumb">占位 · 作品图</div><h3>占位 · 技术方向一</h3><p>占位：这里之后放作品截图和一句话说明。</p></article>
+      <article class="sc-card"><div class="sc-thumb">占位 · 作品图</div><h3>占位 · 技术方向二</h3><p>占位：这里之后放作品截图和一句话说明。</p></article>
+      <article class="sc-card"><div class="sc-thumb">占位 · 作品图</div><h3>占位 · 技术方向三</h3><p>占位：这里之后放作品截图和一句话说明。</p></article>
     </div>
   </section>
 
-  <section class="pui-fx-reveal">
-    <div class="sec-t">数据条 · 占位</div>
-    <div class="stats">
-      <div class="pui-card pui-fx-lift"><b class="num pui-grad-text">000</b><span class="pui-idea-sub">社团成员 · 占位</span></div>
-      <div class="pui-card pui-fx-lift"><b class="num pui-grad-text">000</b><span class="pui-idea-sub">作品数 · 占位</span></div>
-      <div class="pui-card pui-fx-lift"><b class="num pui-grad-text">000</b><span class="pui-idea-sub">累计对话 · 占位</span></div>
-      <div class="pui-card pui-fx-lift"><b class="num pui-grad-text">000</b><span class="pui-idea-sub">学习时长 · 占位</span></div>
+  <section class="sc-sec sc-reveal">
+    <p class="sc-eyebrow">02 / DATA <em>占位</em></p>
+    <h2 class="sc-h2">数据条</h2>
+    <div class="sc-stats">
+      <div class="sc-stat"><b class="sc-num">000</b><span>社团成员 · 占位</span></div>
+      <div class="sc-stat"><b class="sc-num">000</b><span>作品数 · 占位</span></div>
+      <div class="sc-stat"><b class="sc-num">000</b><span>累计对话 · 占位</span></div>
+      <div class="sc-stat"><b class="sc-num">000</b><span>学习时长 · 占位</span></div>
     </div>
   </section>
 
-  <section class="pui-fx-reveal">
-    <div class="sec-t">成果时间线 · 占位</div>
-    <ol class="tl">
-      <li class="pui-card"><span class="pui-badge">占位 · 时间</span><b class="pui-idea">占位：成果标题一</b><span class="pui-idea-sub">占位：一句话说清这条成果是什么。</span></li>
-      <li class="pui-card"><span class="pui-badge">占位 · 时间</span><b class="pui-idea">占位：成果标题二</b><span class="pui-idea-sub">占位：一句话说清这条成果是什么。</span></li>
-      <li class="pui-card"><span class="pui-badge">占位 · 时间</span><b class="pui-idea">占位：成果标题三</b><span class="pui-idea-sub">占位：一句话说清这条成果是什么。</span></li>
-      <li class="pui-card"><span class="pui-badge">占位 · 时间</span><b class="pui-idea">占位：成果标题四</b><span class="pui-idea-sub">占位：一句话说清这条成果是什么。</span></li>
+  <section class="sc-sec sc-reveal">
+    <p class="sc-eyebrow">03 / TIMELINE <em>占位</em></p>
+    <h2 class="sc-h2">成果时间线</h2>
+    <ol class="sc-tl">
+      <li><time>占位 · 时间</time><div><h3>占位：成果标题一</h3><p>占位：一句话说清这条成果是什么。</p></div></li>
+      <li><time>占位 · 时间</time><div><h3>占位：成果标题二</h3><p>占位：一句话说清这条成果是什么。</p></div></li>
+      <li><time>占位 · 时间</time><div><h3>占位：成果标题三</h3><p>占位：一句话说清这条成果是什么。</p></div></li>
+      <li><time>占位 · 时间</time><div><h3>占位：成果标题四</h3><p>占位：一句话说清这条成果是什么。</p></div></li>
     </ol>
   </section>
 
-  <section class="pui-fx-reveal">
-    <div class="pui-card pui-grad-surface" style="text-align:center;padding:var(--pui-sp-5)">
-      <b class="pui-idea">占位 · 尾部 CTA</b>
-      <p class="lede" style="margin:var(--pui-sp-2) auto var(--pui-sp-4)">占位：一句邀请语，招呼访客进来看看。</p>
-      <a class="pui-btn pui-btn--primary pui-fx-press" href="/index.html">进入学习平台</a>
+  <section class="sc-sec sc-reveal">
+    <div class="sc-cta">
+      <p class="sc-eyebrow">04 / JOIN <em>占位</em></p>
+      <h2 class="sc-h2">占位 · 尾部 CTA</h2>
+      <p>占位：一句邀请语，招呼访客进来看看。</p>
+      <a class="sc-btn" href="/index.html">进入学习平台</a>
     </div>
   </section>
 
-  <p class="sec-t" style="text-align:center">智衍 AI 社 · 展示页预览 · 全部内容占位</p>
-
 </main>
+<footer class="sc-foot">智衍 AI 社 · 展示页预览 · 全部内容占位</footer>
 
 <script>
 (() => {
   const hero = document.getElementById('hero'), cv = document.getElementById('fx'), ctx = cv.getContext('2d');
   const lines = [...document.querySelectorAll('#heroT span')];
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
-  // canvas 不认 var()：借一个探针元素把 token 解析成 rgb()，画布里的颜色一律从 token 读
+  // canvas 不认 var()：借一个探针元素把 --sc-* token 解析成 rgb()，画布里的颜色一律从 token 读
   const probe = document.createElement('i');
   document.body.appendChild(probe);
   const tok = n => (probe.style.color = `var(${n})`, getComputedStyle(probe).color.match(/[\d.]+/g).slice(0, 3).map(Number));
-  const INK = tok('--pui-ink'), ACC = tok('--pui-accent');
+  const CY = tok('--sc-cyan'), PU = tok('--sc-purple'), INK = tok('--sc-ink');
   probe.remove();
-  const FONT = getComputedStyle(document.documentElement).getPropertyValue('--pui-font').trim();
   const rgba = (c, a) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
   const sprite = c => {
     const s = document.createElement('canvas'); s.width = s.height = 32;
@@ -107,13 +180,28 @@
     g.fillStyle = gr; g.fillRect(0, 0, 32, 32);
     return s;
   };
-  const SPR = [sprite(INK), sprite(ACC)];
+  const SPR = [sprite(CY), sprite(PU), sprite(INK)];   // 青 / 紫 / 白
 
-  let W = 0, H = 0, N = 0, nT = 0, txt = [], pulse = null;
+  let W = 0, H = 0, N = 0, nT = 0, txt = [], glow = null, pulse = null;
   let x, y, z, ph, ci, tx, ty, sx, sy, dl, on, sd, rad;
 
+  // 画一行霓虹字：a→b 横向渐变填充，sc 是光晕颜色，k 是画布缩放（shadowBlur 不跟着 transform 走）
+  const paint = (g, t, a, b, sc, k) => {
+    const gr = g.createLinearGradient(t.x - t.w / 2, 0, t.x + t.w / 2, 0);
+    gr.addColorStop(0, a); gr.addColorStop(1, b);
+    g.font = t.font; g.letterSpacing = t.ls; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.shadowBlur = 26 * k; g.shadowColor = sc; g.fillStyle = gr;
+    g.fillText(t.s, t.x, t.y);
+  };
+  // 大字行画两遍：左半青、右半紫，各自带自己的光晕，合起来就是一条青→紫的霓虹灯管
+  const neon = (g, k) => {
+    paint(g, txt[0], rgba(INK, 1), rgba(INK, 1), rgba(CY, .95), k);
+    paint(g, txt[1], rgba(CY, 1), rgba(CY, 0), rgba(CY, .95), k);
+    paint(g, txt[1], rgba(PU, 0), rgba(PU, 1), rgba(PU, .95), k);
+  };
+
   // 量画布、量两行字落在哪 —— 只在启动和 resize 时读 layout，raf 里不读
-  function measure() {
+  function measure(layer) {
     W = hero.clientWidth; H = hero.clientHeight;
     const d = Math.min(window.devicePixelRatio || 1, 2);
     cv.width = Math.round(W * d); cv.height = Math.round(H * d);
@@ -121,16 +209,20 @@
     const c = cv.getBoundingClientRect();
     txt = lines.map(el => {
       const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
-      let fs = parseFloat(cs.fontSize);
-      const font = () => `${cs.fontWeight} ${fs}px ${FONT}`;
-      ctx.font = font();
-      const over = ctx.measureText(el.textContent).width / (W * .92);   // 窄屏碰上宽字体：超出九成屏宽就缩字号
-      if (over > 1) fs /= over;
-      return { s: el.textContent, font: font(), x: r.left - c.left + r.width / 2, y: r.top - c.top + r.height / 2 };
+      let fs = parseFloat(cs.fontSize), ls = parseFloat(cs.letterSpacing) || 0;
+      const s = cs.textTransform === 'uppercase' ? el.textContent.toUpperCase() : el.textContent;
+      ctx.font = `${cs.fontWeight} ${fs}px ${cs.fontFamily}`; ctx.letterSpacing = ls + 'px';
+      const w = ctx.measureText(s).width, fit = W * .92 / w;   // 窄屏碰上宽字体：超出九成屏宽就等比缩
+      if (fit < 1) { fs *= fit; ls *= fit; }
+      return { s, w: Math.min(w, W * .92), font: `${cs.fontWeight} ${fs}px ${cs.fontFamily}`, ls: ls + 'px', x: r.left - c.left + r.width / 2, y: r.top - c.top + r.height / 2 };
     });
     const cy = (txt[0].y + txt[1].y) / 2;
     pulse = ctx.createRadialGradient(W / 2, cy, 0, W / 2, cy, Math.max(W, H) * .6);
-    pulse.addColorStop(0, rgba(INK, .5)); pulse.addColorStop(.22, rgba(ACC, .22)); pulse.addColorStop(1, rgba(ACC, 0));
+    pulse.addColorStop(0, rgba(INK, .5)); pulse.addColorStop(.2, rgba(CY, .26)); pulse.addColorStop(.55, rgba(PU, .1)); pulse.addColorStop(1, rgba(PU, 0));
+    if (layer) {   // 霓虹字底只画一次，之后每帧贴图
+      glow = document.createElement('canvas'); glow.width = W; glow.height = H;
+      neon(glow.getContext('2d'), 1);
+    }
   }
 
   // 离屏 canvas 画两行字 → getImageData 采样目标点
@@ -138,7 +230,7 @@
     const oc = document.createElement('canvas'); oc.width = W; oc.height = H;
     const o = oc.getContext('2d');
     o.fillStyle = rgba(INK, 1); o.textAlign = 'center'; o.textBaseline = 'middle';
-    for (const t of txt) { o.font = t.font; o.fillText(t.s, t.x, t.y); }
+    for (const t of txt) { o.font = t.font; o.letterSpacing = t.ls; o.fillText(t.s, t.x, t.y); }
     const img = o.getImageData(0, 0, W, H).data;
     const split = Math.round(lines[1].getBoundingClientRect().top - cv.getBoundingClientRect().top);
     const ink = [0, 0];
@@ -158,17 +250,22 @@
   }
 
   function seed() {
-    N = clamp(Math.round(W * H / 1400), 420, 900);   // 粒子总数按视口面积自适应
+    N = clamp(Math.round(W * H / 1400), 560, 900);   // 粒子总数按视口面积自适应
     const { pts, split, st } = sample(), had = on;
     nT = pts.length / 2;
     [x, y, z, ph, ci, tx, ty, sx, sy, dl, on, sd, rad] = Array.from({ length: 13 }, () => new Float32Array(N));
+    const x0 = txt[1].x - txt[1].w / 2;
     for (let i = 0; i < N; i++) {
-      x[i] = Math.random() * W; y[i] = Math.random() * H; ph[i] = Math.random() * 6.283; ci[i] = Math.random() < .35 ? 1 : 0;
+      x[i] = Math.random() * W; y[i] = Math.random() * H; ph[i] = Math.random() * 6.283;
+      const r = Math.random();
       if (i < nT) {
         tx[i] = pts[i * 2]; ty[i] = pts[i * 2 + 1]; dl[i] = Math.random() * 250; sd[i] = Math.random() < .5 ? -1 : 1;
         z[i] = .55 + Math.random() * .45; rad[i] = clamp(st[ty[i] < split ? 0 : 1] * .42, 1.2, 3.4);
+        // 文字粒子按落点左右取色：大字行左青右紫，夹一点白；小字行以白为主
+        const u = clamp((tx[i] - x0) / txt[1].w, 0, 1);
+        ci[i] = ty[i] < split ? (r < .3 ? 0 : 2) : r < .16 ? 2 : r < .16 + (1 - u) * .84 ? 0 : 1;
         if (had && had[i]) { on[i] = 1; x[i] = sx[i] = tx[i]; y[i] = sy[i] = ty[i]; }   // 已经成形的：改了窗口尺寸就直接落到新目标点，不重播
-      } else z[i] = Math.random() ** 1.7;
+      } else { z[i] = Math.random() ** 1.7; ci[i] = r < .45 ? 0 : r < .8 ? 1 : 2; }
     }
   }
 
@@ -182,11 +279,8 @@
     const t = now - t0, dt = Math.min(50, now - last) / 1000; last = now;
     ctx.clearRect(0, 0, W, H);
     ctx.globalCompositeOperation = 'lighter';
-    const ua = clamp((t - 1250) / 350, 0, 1) * .2;   // 成形时垫一层很淡的字底，粒子仍是主角
-    if (ua > 0) {
-      ctx.globalAlpha = ua; ctx.fillStyle = rgba(ACC, 1); ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      for (const l of txt) { ctx.font = l.font; ctx.fillText(l.s, l.x, l.y); }
-    }
+    const ua = clamp((t - 1250) / 350, 0, 1) * .3;   // 成形时亮起霓虹字底，粒子仍是主角
+    if (ua > 0) { ctx.globalAlpha = ua; ctx.drawImage(glow, 0, 0, W, H); }
     for (let i = 0; i < N; i++) {
       const s = t - 500 - dl[i], tw = .78 + .22 * Math.sin(t * .002 + ph[i]);
       let a = .1 + .75 * z[i] * z[i], r = .7 + 1.5 * z[i];
@@ -218,27 +312,27 @@
     kick();
   }
 
-  // 静态一帧：直接 fillText 画字 + 一把稀疏粒子（减弱动态效果时用）
+  // 静态成品：霓虹字直接画（按设备像素比，边缘清晰）+ 一把稀疏粒子（减弱动态效果时用）
   function still() {
     ctx.clearRect(0, 0, W, H);
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    txt.forEach((l, i) => { ctx.font = l.font; ctx.fillStyle = rgba(INK, i ? .92 : .7); ctx.fillText(l.s, l.x, l.y); });
+    neon(ctx, window.devicePixelRatio > 1 ? 2 : 1);
     const n = clamp(Math.round(W * H / 9000), 60, 160);
-    for (let i = 0; i < n; i++) { const d = Math.random() ** 1.7, r = .9 + 1.6 * d; ctx.globalAlpha = .12 + .7 * d * d; ctx.drawImage(SPR[i % 3 ? 0 : 1], Math.random() * W - r, Math.random() * H - r, r * 2, r * 2); }
+    for (let i = 0; i < n; i++) { const d = Math.random() ** 1.7, r = .9 + 1.6 * d; ctx.globalAlpha = .12 + .7 * d * d; ctx.drawImage(SPR[i % 5 < 2 ? 0 : i % 5 < 4 ? 1 : 2], Math.random() * W - r, Math.random() * H - r, r * 2, r * 2); }
+    ctx.globalAlpha = 1;
   }
 
-  measure();
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    // 系统开了"减弱动态效果"：完全不跑动画，画一次就停；副标题/按钮的入场由 theme.css 末尾那段关掉
-    addEventListener('resize', () => { measure(); still(); });
-    still();
+    // 系统开了"减弱动态效果"：完全不跑动画，画一次就停；DOM 入场由上面那条媒体查询关掉
+    addEventListener('resize', () => { measure(false); still(); });
+    measure(false); still();
     return;
   }
+  measure(true);
   seed();
   kick();
   new IntersectionObserver(([e]) => { vis = e.isIntersecting; kick(); }).observe(hero);   // 滚过首屏就停掉画布，省电
   let rz = 0;
-  addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { measure(); seed(); }, 150); });
+  addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { measure(true); seed(); }, 150); });
 })();
 </script>
 </body>
