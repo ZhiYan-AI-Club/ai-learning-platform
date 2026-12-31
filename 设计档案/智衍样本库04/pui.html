@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="ink" data-lang="book">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PUI 组件实验场 · 智衍</title>
+<link rel="stylesheet" href="../../web/theme.css">
+<link rel="stylesheet" href="../../web/nav.css">
+<link rel="stylesheet" href="../../web/base.css">
+<link rel="stylesheet" href="fonts.css">
+<link rel="stylesheet" href="zy.css">
+<link rel="stylesheet" href="bridge.css">
+</head>
+<body class="proof">
+<header class="zy-mast"><div class="zy-wrap" id="siteNav">
+  <a class="zy-brand" href="index.html">智衍<small>AI 社</small></a>
+  <a class="zy-tools zy-sm" href="index.html#library">返回样本库 ↗</a>
+</div></header>
+<main class="zy-wrap">
+  <header class="proof-head">
+    <div><div class="zy-label">智衍　/　04　　组件对照</div><h1>PUI 组件实验场</h1></div>
+    <p class="zy-sm">两栏共用一份课程清单。选择课程或标记完成，<br>对照同一操作在两种外观下的反馈。</p>
+  </header>
+  <div class="proof-controls">
+    <div><div class="zy-sm">明暗</div><div class="zy-seg" role="group" aria-label="明暗" id="theme">
+      <button data-value="ink">墨色</button><button data-value="paper">纸色</button>
+    </div></div>
+    <div><div class="zy-sm">风格</div><div class="zy-seg" role="group" aria-label="风格" id="lang">
+      <button data-value="book">画册</button><button data-value="lab">实验室</button>
+    </div></div>
+    <div><div class="zy-sm">密度</div><div class="zy-seg" role="group" aria-label="密度" id="density">
+      <button data-value="auto">随风格</button><button data-value="compact">紧凑</button><button data-value="roomy">宽松</button>
+    </div></div>
+    <div><div class="zy-sm">数据状态</div><div class="zy-seg" role="group" aria-label="数据状态" id="state">
+      <button data-value="ready">正常</button><button data-value="loading">加载</button><button data-value="empty">空态</button><button data-value="error">错误</button>
+    </div></div>
+  </div>
+  <noscript>请启用 JavaScript 查看交互对照。</noscript>
+  <div class="proof-grid">
+    <section><h2><span class="zy-label">01</span> 平台原版</h2><div class="proof-stage" id="original"></div></section>
+    <section><h2><span class="zy-label">02</span> 智衍映射</h2><div class="proof-stage" data-zy-pui></div></section>
+  </div>
+  <p class="zy-sm" role="status" id="feedback">本地示例，不会写入学习记录。平台原版保留默认深色。</p>
+  <div class="proof-grid proof-notes">
+    <section><h2>变量对照</h2><dl>
+      <div><dt>卡面</dt><dd>--pui-card ← --zy-bg-2</dd></div>
+      <div><dt>正文</dt><dd>--pui-ink ← --zy-ink</dd></div>
+      <div><dt>主操作</dt><dd>--pui-accent-fill ← --zy-ink</dd></div>
+      <div><dt>错误</dt><dd>--pui-danger ← --zy-err</dd></div>
+      <div><dt>行高</dt><dd>min-height ← --zy-row</dd></div>
+    </dl></section>
+    <section><h2>调用与回退</h2>
+      <p class="zy-sm">在平台样式之后加载 zy.css 和 bridge.css，只给预览容器添加属性。</p>
+      <pre><code>&lt;section data-zy-pui&gt;
+  &lt;div class="pui-card"&gt;
+    &lt;button class="pui-btn pui-btn--primary"&gt;标记完成&lt;/button&gt;
+  &lt;/div&gt;
+&lt;/section&gt;</code></pre>
+      <p class="zy-sm">移除 <code>data-zy-pui</code> 即恢复平台组件变量。正式页面保留原有导航和启动样式，不引入实验页脚本或全局重置。</p>
+    </section>
+  </div>
+</main>
+<template id="course">
+  <article class="pui-card pui-grad-surface">
+    <div class="proof-line"><h3>图像叙事基础</h3><span class="pui-badge"></span></div>
+    <div data-panel="ready">
+      <button class="pui-row"><span class="pui-row-label">01　用光线确定主体</span><span class="pui-row-num"></span></button>
+      <button class="pui-row"><span class="pui-row-label">02　调整画面的节奏</span><span class="pui-row-num"></span></button>
+      <button class="pui-row"><span class="pui-row-label">03　编排连续镜头</span><span class="pui-row-num"></span></button>
+      <div class="proof-line"><button class="pui-btn pui-btn--primary" data-action="done">标记完成</button><button class="pui-btn" data-action="reset">重置进度</button></div>
+    </div>
+    <div data-panel="loading" hidden><p>正在读取课程清单…</p><div class="pui-fx-shimmer" aria-hidden="true"></div></div>
+    <div data-panel="empty" hidden><p>还没有课程，载入示例即可开始。</p><button class="pui-btn" data-action="ready">载入示例</button></div>
+    <div data-panel="error" hidden><p>未能读取课程，已保留本次进度。</p><button class="pui-btn" data-action="ready">重试</button></div>
+  </article>
+</template>
+<script src="pui.js"></script>
+</body>
+</html>

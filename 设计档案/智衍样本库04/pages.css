@@ -1,0 +1,278 @@
+/* 页面编排：只用 zy.css 的变量与组件，不定义颜色。 */
+main.zy-wrap{padding-top:clamp(22px,3vw,44px);min-height:70vh}
+main:focus{outline:none}
+.folio{display:flex;align-items:center;justify-content:space-between;gap:16px;padding-bottom:14px}
+.folio .zy-label b{color:var(--zy-ink);font-weight:500;letter-spacing:.18em}
+
+/* 首页 · 扉 */
+.hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(28px,4.5vw,76px);align-items:center;padding:clamp(30px,4vw,60px) 0 clamp(34px,4vw,64px)}
+.hero .meta{display:flex;flex-direction:column;gap:22px;padding-bottom:6px}
+.hero h1{font-size:var(--zy-fs-display);line-height:1.08;letter-spacing:.06em;margin-left:-.04em}
+:root[data-lang=lab] .hero h1{letter-spacing:-.01em}
+.hero h1.long{font-size:clamp(34px,3.4vw,54px);letter-spacing:.02em;line-height:1.2}
+.hero .lede{font-size:17px;line-height:1.8;color:var(--zy-ink-2);max-width:30em}
+.hero .resume{display:grid;grid-template-columns:auto 1fr;gap:6px 18px;padding:16px 0;border-top:1px solid var(--zy-line);border-bottom:1px solid var(--zy-line);font-size:14px}
+.hero .resume dt{color:var(--zy-ink-3);font-size:12.5px;letter-spacing:.12em;padding-top:2px}
+.hero .resume dd{margin:0;color:var(--zy-ink)}
+.hero .acts{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.hero figure .zy-plate{aspect-ratio:4/3}
+.hero figure.type .zy-plate{aspect-ratio:4/3}
+.hero .switch{margin-left:auto}
+
+/* 首页 · 两栏 */
+.desk{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,4fr);gap:clamp(28px,4.5vw,76px);padding:clamp(34px,3.6vw,56px) 0}
+.tasks .count{font-family:var(--zy-serif);font-size:30px;line-height:1;letter-spacing:.02em}
+.tasks .count i{font-style:normal;color:var(--zy-ink-3);font-size:18px;margin:0 3px}
+:root[data-lang=lab] .tasks .count{font-family:var(--zy-sans);font-weight:500;font-size:24px}
+.tasks progress{margin:14px 0 6px}
+.task{display:grid;grid-template-columns:22px 1fr auto;gap:14px;align-items:center;width:100%;min-height:58px;padding:10px 4px;border-bottom:1px solid var(--zy-line);text-align:left;transition:background-color var(--zy-t-fast)}
+.task:hover{background:var(--zy-bg-2)}
+.task .mark{width:16px;height:16px;border:1px solid var(--zy-ink-3);border-radius:50%;display:grid;place-items:center}
+.task[data-done] .mark{background:var(--zy-ink);border-color:var(--zy-ink)}
+.task[data-done] .mark svg{width:10px;height:10px;color:var(--zy-on-ink)}
+.task[data-done] span{color:var(--zy-ink-2)}
+.task small{font-size:13px}
+.task:not([data-done]) small{color:var(--zy-ink)}
+.helper{margin-top:22px;display:flex;gap:14px;align-items:flex-start;font-size:14px;color:var(--zy-ink-2)}
+.helper .zy-seal{width:20px;height:20px;margin-top:3px}
+
+/* 首页 · 选刊 */
+.pick{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,4fr) minmax(0,3fr);gap:clamp(24px,3.6vw,56px);align-items:end;padding:clamp(36px,4vw,64px) 0}
+.pick .zy-plate{aspect-ratio:5/4}
+.pick blockquote{margin:0;font:var(--zy-head-w) clamp(22px,2.1vw,32px)/1.55 var(--zy-head);letter-spacing:.03em;text-indent:-.5em}
+.pick blockquote+p{margin-top:18px;font-size:14px;color:var(--zy-ink-3)}
+.pick aside{display:grid;gap:14px;align-content:end;font-size:14px;color:var(--zy-ink-2)}
+
+/* 作品展 */
+.pagehead{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:24px;padding-bottom:22px;border-bottom:1px solid var(--zy-rule)}
+.pagehead h1{font-size:var(--zy-fs-h1);letter-spacing:.06em}
+:root[data-lang=lab] .pagehead h1{letter-spacing:-.005em}
+.pagehead p{color:var(--zy-ink-2);max-width:34em;margin-top:12px}
+.pagehead .zy-label{display:block;margin-bottom:12px}
+.filters{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:16px 0 0}
+.exhibit{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:clamp(36px,4vw,64px) var(--zy-gap);padding:clamp(30px,3.4vw,48px) 0}
+.exhibit .work{grid-column:span 4;display:grid;gap:14px;align-content:start}
+.exhibit .work:nth-child(1){grid-column:span 7}
+.exhibit .work:nth-child(2){grid-column:span 5;align-self:end}
+.exhibit .work:nth-child(1) .zy-plate{aspect-ratio:4/3}
+.exhibit .work .zy-plate{aspect-ratio:4/3}
+.exhibit .work:nth-child(2) .zy-plate{aspect-ratio:1/1}
+.work .cap{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 16px;align-items:baseline}
+.work .cap h3{font-size:19px;letter-spacing:.03em;transition:color var(--zy-t-fast)}
+.exhibit .work:nth-child(-n+2) .cap h3{font-size:24px}
+.work .cap small{grid-column:1/-1}
+.work .cap .n{font-size:12px;color:var(--zy-ink-3);letter-spacing:.1em}
+.work:hover .cap h3{color:var(--zy-ink)}
+.work .zy-plate{transition:transform var(--zy-t) var(--zy-ease),box-shadow var(--zy-t) var(--zy-ease)}
+.work:hover .zy-plate{transform:translateY(-3px);box-shadow:var(--zy-shadow)}
+.work:active .zy-plate{transform:translateY(0)}
+
+/* 作品详情 */
+.reading{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,8fr) minmax(0,3fr);gap:var(--zy-gap);padding-bottom:40px}
+.reading .side{position:sticky;top:96px;align-self:start;display:grid;gap:18px;font-size:13.5px;color:var(--zy-ink-2)}
+.reading .side dl{display:grid;gap:12px;margin:0}
+.reading .side dt{font-size:12px;letter-spacing:.16em;color:var(--zy-ink-3)}
+.reading .side dd{margin:2px 0 0;color:var(--zy-ink)}
+.reading .side .zy-seal{width:96px;height:96px}
+.reading article{display:grid;gap:26px}
+.reading h1{font-size:var(--zy-fs-h1);letter-spacing:.05em}
+.reading .zy-plate{aspect-ratio:16/10}
+.reading .lead{font:var(--zy-head-w) clamp(19px,1.6vw,23px)/1.75 var(--zy-head);letter-spacing:.02em}
+.reading p.body{font-size:16px;line-height:1.95;max-width:36em;color:var(--zy-ink-2)}
+.reading h2{font-size:19px;padding-top:8px}
+.reading .toc{display:grid;gap:10px;font-size:13.5px}
+.reading .toc a{color:var(--zy-ink-3);transition:color var(--zy-t-fast)}
+.reading .toc a:hover,.reading .toc a[aria-current]{color:var(--zy-ink)}
+.process{display:grid;gap:0}
+.process li{display:grid;grid-template-columns:28px 1fr auto;gap:14px;padding:14px 0;border-bottom:1px solid var(--zy-line);font-size:14.5px}
+.process li .zy-seal{width:22px;height:22px}
+.process li small{white-space:nowrap}
+.nextwork{display:flex;justify-content:space-between;gap:16px;padding:24px 0;border-top:1px solid var(--zy-rule)}
+
+/* 项目 / 文件 */
+.toolbar{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;padding:22px 0 10px}
+.listhead{display:grid;grid-template-columns:30px minmax(0,1fr) auto auto;gap:18px;padding:12px 6px;font-size:12px;letter-spacing:.14em;color:var(--zy-ink-3);border-bottom:1px solid var(--zy-rule)}
+.listhead span:last-child{min-width:84px;text-align:right}
+.listhead span:nth-child(3){min-width:72px}
+.no-seal .listhead{grid-template-columns:minmax(0,1fr) auto auto}
+.no-seal .listhead span:first-child{display:none}
+.projgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:36px var(--zy-gap);padding:26px 0}
+.projgrid .work .zy-plate{aspect-ratio:4/3}
+.files{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:var(--zy-gap);padding-top:8px}
+.preview{border-left:1px solid var(--zy-line);padding-left:var(--zy-gap);position:sticky;top:96px;align-self:start;display:grid;gap:16px}
+.preview pre{margin:0;padding:18px;background:var(--zy-bg-2);border:1px solid var(--zy-line);font:13px/1.8 Consolas,ui-monospace,monospace;color:var(--zy-ink-2);white-space:pre-wrap;overflow:auto;max-height:360px}
+.preview h2{font-size:22px;overflow-wrap:anywhere}
+.zy-row.sel{background:var(--zy-bg-3)}
+
+/* 练习（学习助手 + 对话任务） */
+.practice{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(28px,4vw,64px);padding:30px 0 40px}
+.brief{display:grid;gap:22px;align-content:start}
+.brief h1{font-size:var(--zy-fs-h1);letter-spacing:.05em}
+.brief table{border-collapse:collapse;width:100%;font-size:14px}
+.brief th,.brief td{text-align:left;padding:10px 8px;border-bottom:1px solid var(--zy-line)}
+.brief th{font-weight:500;font-size:12px;letter-spacing:.12em;color:var(--zy-ink-3)}
+.brief tr.hit td{background:var(--zy-bg-3)}
+.brief tr.hit td:first-child{box-shadow:inset 2px 0 0 var(--zy-spot)}
+.hint{overflow:hidden;display:grid;grid-template-rows:0fr;transition:grid-template-rows var(--zy-t) var(--zy-ease)}
+.hint>div{min-height:0}
+.hint.on{grid-template-rows:1fr}
+.dialogue{display:grid;gap:0;align-content:start;border-left:1px solid var(--zy-line);padding-left:clamp(24px,3vw,48px)}
+.dialogue .steps{display:flex;gap:8px;align-items:center;font-size:12.5px;color:var(--zy-ink-3);letter-spacing:.1em;padding-bottom:16px;border-bottom:1px solid var(--zy-line)}
+.dialogue .steps i{width:22px;height:2px;background:var(--zy-line-2)}
+.dialogue .steps i.on{background:var(--zy-ink)}
+.turn{display:grid;grid-template-columns:44px 1fr;gap:14px;padding:20px 0;border-bottom:1px solid var(--zy-line)}
+.turn .who{font-size:12px;color:var(--zy-ink-3);letter-spacing:.12em;padding-top:4px}
+.turn p{font-size:15.5px;line-height:1.85}
+.turn.me p{color:var(--zy-ink-2)}
+.turn .fb{margin-top:10px;font-size:13.5px;color:var(--zy-ink-3)}
+.turn.new{animation:zy-in var(--zy-t-slow) var(--zy-ease) both}
+.answer{display:grid;gap:10px;padding-top:20px}
+.answer textarea{min-height:96px;resize:vertical;padding:14px;background:var(--zy-bg-2);border:1px solid var(--zy-line-2);border-radius:var(--zy-r);font-size:15px;line-height:1.7;transition:border-color var(--zy-t-fast)}
+.answer textarea:focus{outline:none;border-color:var(--zy-ink)}
+.answer .row{display:flex;justify-content:space-between;align-items:center;gap:12px}
+.answer .err{color:var(--zy-err);font-size:13.5px;min-height:1.4em}
+
+/* 用量 */
+.usage{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,4fr);gap:clamp(28px,4vw,64px);padding:30px 0}
+.figure{display:flex;align-items:baseline;gap:14px}
+.figure .big{font:400 clamp(64px,7vw,112px)/1 var(--zy-serif);letter-spacing:-.02em}
+:root[data-lang=lab] .figure .big{font-family:var(--zy-sans);font-weight:500;letter-spacing:-.04em}
+.bars{display:grid;grid-template-columns:repeat(7,1fr);gap:clamp(8px,1.4vw,18px);align-items:end;height:220px;margin-top:30px;border-bottom:1px solid var(--zy-rule);position:relative}
+.bars button{position:relative;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:stretch}
+.bars button i{display:block;height:var(--v);background:var(--zy-ink-3);transform-origin:bottom;transition:background-color var(--zy-t-fast);animation:zy-grow var(--zy-t-slow) var(--zy-ease) both}
+.bars button:hover i,.bars button[aria-pressed=true] i{background:var(--zy-ink)}
+.bars button b{position:absolute;bottom:calc(var(--v) + 6px);left:0;right:0;text-align:center;font-size:12.5px;font-weight:500;color:var(--zy-ink-2);opacity:0;transition:opacity var(--zy-t-fast)}
+.bars button:hover b,.bars button[aria-pressed=true] b{opacity:1}
+.bars+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:clamp(8px,1.4vw,18px);font-size:12.5px;color:var(--zy-ink-3);padding-top:8px;text-align:center}
+@keyframes zy-grow{from{transform:scaleY(0)}}
+.split{display:grid;gap:0}
+.split .zy-row{grid-template-columns:minmax(0,1fr) auto}
+.meter{height:2px;background:var(--zy-line-2);margin-top:6px}
+.meter i{display:block;height:100%;background:var(--zy-ink-2)}
+
+/* 视觉库 */
+.spec{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:48px var(--zy-gap);padding:30px 0 40px}
+.spec>section{grid-column:span 6;display:grid;gap:18px;align-content:start}
+.spec>section.full{grid-column:1/-1}
+.swatches{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:22px 16px}
+.swatches div{display:grid;gap:6px;font-size:12.5px}
+.swatches span{height:52px;background:var(--c);border:1px solid var(--zy-line)}
+.swatches code{font:11.5px Consolas,monospace;color:var(--zy-ink-3)}
+.scale{display:grid;gap:14px}
+.scale div{display:grid;grid-template-columns:90px 1fr;gap:16px;align-items:baseline;padding-bottom:14px;border-bottom:1px solid var(--zy-line)}
+.scale code{font:11.5px Consolas,monospace;color:var(--zy-ink-3)}
+.seals{display:grid;grid-template-columns:repeat(8,1fr);gap:18px;align-items:center}
+.seals .zy-seal{width:100%;height:auto}
+.sizes{display:flex;align-items:end;gap:clamp(10px,2vw,32px);flex-wrap:wrap}
+.sizes div svg{width:100%;height:auto}
+.no-art :is(.exhibit,.projgrid) .zy-plate .zy-seal .dot{fill:currentColor}
+.sizes>.zy-seal{width:clamp(160px,18vw,240px);height:auto}
+.flags{display:flex;flex-wrap:wrap;gap:12px 28px}
+.states{display:grid;gap:12px}
+code.k{font:12.5px Consolas,monospace;color:var(--zy-ink-2);background:var(--zy-bg-2);padding:2px 6px;border:1px solid var(--zy-line)}
+
+/* 刊尾 */
+.colophon{margin-top:clamp(40px,5vw,80px);padding:28px 0 36px;border-top:1px solid var(--zy-line);display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;font-size:12.5px;color:var(--zy-ink-3);letter-spacing:.06em}
+
+/* 断点：1080 主次堆叠；720 单列、导航横滑 */
+@media (max-width:1080px){
+  .hero{grid-template-columns:1fr;align-items:start}
+  .hero figure{order:-1}
+  .desk,.usage,.practice{grid-template-columns:1fr}
+  .dialogue{border-left:0;padding-left:0}
+  .pick{grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)}
+  .pick aside{grid-column:1/-1}
+  .reading{grid-template-columns:minmax(0,1fr) minmax(0,3fr)}
+  .reading .toc-wrap{display:none}
+  .spec>section{grid-column:1/-1}
+}
+@media (max-width:720px){
+  .zy-mast .zy-wrap{flex-wrap:wrap;height:auto;row-gap:0;padding-top:12px}
+  .zy-brand small{display:none}
+  .zy-nav{order:3;flex-basis:100%;margin:6px calc(-1 * var(--zy-pad)) 0;padding:0 var(--zy-pad) 4px}
+  .hero{padding-top:18px;gap:24px}
+  .hero h1{font-size:clamp(44px,13vw,64px)}
+  .hero h1.long{font-size:30px}
+  .hero .lede{font-size:15.5px}
+  .pick{grid-template-columns:1fr}
+  .exhibit .work,.exhibit .work:nth-child(1),.exhibit .work:nth-child(2){grid-column:1/-1}
+  .exhibit .work:nth-child(2) .zy-plate{aspect-ratio:4/3}
+  .reading{grid-template-columns:1fr}
+  .reading .side{position:static;grid-template-columns:auto 1fr;align-items:center}
+  .reading .side dl{grid-template-columns:1fr 1fr}
+  .files{grid-template-columns:1fr}
+  .preview{border-left:0;padding-left:0;border-top:1px solid var(--zy-rule);padding-top:20px;position:static}
+  .toolbar{grid-template-columns:1fr auto}
+  .toolbar .zy-field{grid-column:1/-1}
+  .zy-row{grid-template-columns:26px minmax(0,1fr) auto;gap:12px}
+  .zy-row small.kind{display:none}
+  .no-seal .zy-row{grid-template-columns:minmax(0,1fr) auto}
+  .listhead{display:none}
+  .zy-row time{min-width:0}
+  .filters{flex-direction:column;align-items:stretch}
+  .pagehead{grid-template-columns:1fr}
+  .seals{grid-template-columns:repeat(4,1fr)}
+  .turn{grid-template-columns:1fr;gap:6px}
+}
+
+/* 实验室：左侧观察区与右侧操作区共用一条分栏轴，窄屏先显示操作。 */
+:root[data-lang=lab] :is(.hero,.desk){gap:var(--zy-gap);padding-block:var(--zy-gap)}
+:root[data-lang=lab] .hero .meta{gap:14px;padding:0;min-width:0}
+:root[data-lang=lab] .hero .resume{margin:0;gap:0 16px;padding:0;border:0}
+:root[data-lang=lab] .resume :is(dt,dd){border-top:1px solid var(--zy-line-2);padding-block:8px}
+:root[data-lang=lab] .hero figcaption{margin:0;padding:8px 12px;background:var(--zy-bg-3);font-variant-numeric:tabular-nums}
+:root[data-lang=lab] .task .mark{border-radius:var(--zy-r)}
+:root[data-lang=lab] .task{min-height:var(--zy-row)}
+@media (min-width:961px){
+  :root[data-lang=lab] :is(.hero,.desk){grid-template-columns:minmax(0,6fr) minmax(0,5fr);align-items:start}
+  :root[data-lang=lab] .hero figure{order:-1}
+  :root[data-lang=lab] .hero .meta{align-self:center}
+  :root[data-lang=lab] :is(.hero .meta,.desk .tasks){border-left:1px solid var(--zy-line-2);padding-left:var(--zy-gap)}
+}
+@media (max-width:960px){
+  :root[data-lang=lab] .hero figure{order:0}
+}
+
+/* 实验室作品按等宽样本编目，不裁掉原画上下边缘的文字。 */
+:root[data-lang=lab] .exhibit{grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));gap:var(--zy-gap);padding-block:var(--zy-gap)}
+:root[data-lang=lab] .exhibit .work{grid-column:auto;align-self:start;gap:10px;border-top:1px solid var(--zy-line-2);padding-top:12px}
+:root[data-lang=lab] .exhibit .work .zy-plate{aspect-ratio:4/3}
+:root[data-lang=lab] .exhibit .work .cap h3{font-size:var(--zy-fs-h3);letter-spacing:0}
+:root[data-lang=lab] .work .cap{grid-template-columns:auto minmax(0,1fr);gap:4px 12px}
+:root[data-lang=lab] .work .cap .n{grid-area:1/1/3/2;font:500 15px/1.4 Consolas,monospace}
+:root[data-lang=lab] .work .cap small{grid-column:2}
+
+/* 有内容摘录的原生文字封面允许随代码、长标题长高；列表已有标题，避免重复。 */
+main .zy-plate--type{gap:12px;min-height:min-content}
+main .zy-plate--type pre{overflow-wrap:anywhere;max-width:100%}
+main .work:has(.cap) .zy-plate--type .t{display:none}
+main .work:has(.cap) .zy-plate--type pre{font-size:11px;line-height:1.5}
+main .zy-plate--type:has(pre) .zy-seal{opacity:.15}
+main figcaption span:last-child{white-space:nowrap}
+
+/* 隐去作品画面后，首页和正文使用完整印记；不再保留运行画面的图注。 */
+.no-art :is(.hero,.reading,.pick) .zy-plate[data-title]::before{content:none}
+.no-art :is(.hero,.reading,.pick) .zy-plate[data-title] .stamp{width:auto;height:78%;left:50%;right:auto;transform:translate(-50%,-50%);color:var(--zy-ink);opacity:1}
+.no-art .hero .zy-plate[data-title]+figcaption span:first-child,.no-art .reading .zy-plate[data-title]+figcaption{display:none}
+.no-art .hero .zy-plate[data-title]+figcaption{justify-content:end}
+.no-art.no-seal :is(.hero,.reading) figure:has(.zy-plate[data-title]),.no-art.no-seal .pick .work:has(.zy-plate[data-title]){display:none}
+.no-art.no-seal .hero:has(.zy-plate[data-title]),.no-art.no-seal .pick:has(.zy-plate[data-title]){grid-template-columns:minmax(0,1fr)}
+.no-art.no-seal .hero:has(.zy-plate[data-title]) .meta{border:0;padding:0}
+@media (min-width:961px){
+  .no-art.no-seal .hero:has(.zy-plate[data-title]) .meta{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--zy-gap);align-items:center}
+  .no-art.no-seal .hero .resume{grid-area:1/2/4/3;margin:0}
+  .no-art.no-seal .pick:has(.zy-plate[data-title]){grid-template-columns:repeat(2,minmax(0,1fr))}
+  .no-art.no-seal .pick aside{grid-column:auto}
+}
+.no-seal .process li{grid-template-columns:minmax(0,1fr) auto}
+.no-seal .reading .side{grid-template-columns:minmax(0,1fr)}
+
+/* 无图展改为带编号的目录；小印记与标题分别占列，双隐藏时自然收列。 */
+:root.no-art :is(.exhibit,.projgrid){grid-template-columns:repeat(auto-fit,minmax(min(100%,450px),1fr));gap:0 var(--zy-gap)}
+:root.no-art :is(.exhibit,.projgrid) .work{display:grid;grid-column:auto;grid-template-columns:auto minmax(0,1fr);align-items:center;align-self:stretch;gap:16px;padding-block:20px;border-top:1px solid var(--zy-line-2)}
+:root.no-art :is(.exhibit,.projgrid) .work .zy-plate{display:grid;place-items:center;width:64px;height:64px;min-height:0;padding:0;background:none;border:0;transform:none;box-shadow:none}
+:root.no-art :is(.exhibit,.projgrid) .zy-plate :is(.t,.k,pre),:root.no-art :is(.exhibit,.projgrid) .zy-plate::before{display:none}
+:root.no-art :is(.exhibit,.projgrid) .zy-plate .zy-seal{position:static;width:100%;height:auto;opacity:1;transform:none;color:var(--zy-ink-2)}
+:root.no-art :is(.exhibit,.projgrid) .work .cap h3{font-size:var(--zy-fs-h3);overflow-wrap:anywhere}
+:root.no-art.no-seal :is(.exhibit,.projgrid) .work{grid-template-columns:minmax(0,1fr)}
+:root.no-art.no-seal :is(.exhibit,.projgrid) .work .zy-plate{display:none}

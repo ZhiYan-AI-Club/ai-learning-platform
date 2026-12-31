@@ -108,8 +108,9 @@ say "  ④ 子域 OK"
 
 if command -v nginx >/dev/null 2>&1; then
   node .runtime/render-routes-once.mjs > "$TMP/routes.conf"
-  printf 'worker_processes 1;\nerror_log %s/error.log;\npid %s/nginx.pid;\nevents { worker_connections 64; }\nhttp {\n  access_log off;\n  include %s/routes.conf;\n}\n' \
-    "$TMP" "$TMP" "$TMP" > "$TMP/nginx.conf"
+  mkdir -p "$TMP/body" "$TMP/proxy"
+  printf 'user www-data;\nworker_processes 1;\nerror_log %s/error.log;\npid %s/nginx.pid;\nevents { worker_connections 64; }\nhttp {\n  access_log off;\n  client_body_temp_path %s/body;\n  proxy_temp_path %s/proxy;\n  include %s/routes.conf;\n}\n' \
+    "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" > "$TMP/nginx.conf"
   if nginx -t -c "$TMP/nginx.conf" >"$TMP/out" 2>&1; then
     say "  ⑤ nginx 路由 OK"
   else

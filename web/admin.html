@@ -153,6 +153,11 @@
     <div class="msg" id="qMsg"></div>
   </div>
 
+  <h2>Ideastead · 订阅与钱包</h2>
+  <section class="pui-card">
+    <div class="pui-row"><button class="pui-btn" type="button" id="relayRefresh">刷新余额</button><span id="relayStatus" role="status"></span></div>
+    <div id="relayUsage"></div>
+  </section>
   <h2>平台提供商目录</h2>
   <div class="card">
     <p class="cap">配置平台托管 provider、模型能力和路由。这里只填环境变量名，不要填 API key；保存后网关立即读取。</p>
@@ -237,6 +242,7 @@
   </div><!-- /模块：账号与邀请码 -->
 </div>
 
+<script src="/ideastead-usage.js"></script>
 <script>
 var $ = function (s) { return document.querySelector(s); };
 var esc = function (s) { return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;"); };
@@ -346,11 +352,26 @@ $("#csvBtn").onclick = function () { location.href = "/api/admin/users-stats.csv
 var LOAD = {
   overview: function () { loadOverview(); },
   students: function () { loadStudents(); },
-  quota: function () { loadQuota(); loadExperiment(); loadProviderCatalog(); loadAccountPolicies(); },
+  quota: function () { loadQuota(); loadExperiment(); loadProviderCatalog(); loadAccountPolicies(); return loadRelay(false); },
   feedback: function () { loadFeedback(); },
   plaza: function () { loadPlaza(); },
   accounts: function () { loadAccounts(); },
 };
+async function loadRelay(manual) {
+  var btn = $("#relayRefresh"), status = $("#relayStatus");
+  if (btn.disabled) return;
+  btn.disabled = true;
+  status.textContent = "读取中…";
+  try {
+    var r = await fetch("/api/admin/ideastead-usage", { method: manual ? "POST" : "GET", cache: "no-store" });
+    if (!r.ok) throw Error("HTTP " + r.status);
+    var data = await r.json();
+    renderIdeastead($("#relayUsage"), data);
+    status.textContent = !data.enabled ? "尚未配置 Ideastead" : data.failure || (data.stale ? "等待新样本" : "每 5 分钟采样，手动刷新间隔 1 分钟");
+  } catch (e) { status.textContent = "未能更新余额：" + e.message; }
+  finally { btn.disabled = false; }
+}
+$("#relayRefresh").onclick = function () { loadRelay(true); };
 async function loadProviderCatalog() {
   try { var r = await fetch("/api/provider-catalog", { cache: "no-store" }); var j = await r.json(); if (!r.ok) throw new Error(j.error || "读取失败");
     $("#providerCatalogJson").value = JSON.stringify(j, null, 2); $("#catalogMsg").textContent = "已读取";

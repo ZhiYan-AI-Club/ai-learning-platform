@@ -64,7 +64,7 @@ const server = http.createServer((req, res) => {
   let body = ''
   req.on('data', (chunk) => body += chunk)
   req.on('end', () => {
-    captured.push(JSON.parse(body))
+    captured.push({ headers: req.headers, body: JSON.parse(body) })
     res.writeHead(200, { 'content-type': 'text/event-stream' })
     res.write('data: {"choices":[{"index":0,"delta":{"content":"ok"}}]}\n\n')
     res.write('data: {"choices":[{"index":0,"delta":{},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1}}\n\n')
@@ -76,14 +76,26 @@ const adapter = new PlatformAdapter({ session: () => ({ base: 'http://127.0.0.1:
 const call = await adapter.prepareCall('platform', 'ch:gpt-luna')
 const chunks = []
 for await (const chunk of call.stream({
-  model: 'ch:gpt-luna', messages: real, system: 'sys',
+  model: 'ch:gpt-luna', sessionId: 'session-one', messages: real, system: 'sys',
   tools: [{ function: { name: 'bash', inputSchema: { type: 'object' } } }], maxTokens: 100,
 })) chunks.push(chunk)
-server.close()
-assert.equal(captured[0].messages[3].tool_call_id, 'call_abc')
+assert.equal(captured[0].body.messages[3].tool_call_id, 'call_abc')
+assert.equal(captured[0].headers['commandcode-session-id'], 'session-one')
 assert.ok(chunks.some((chunk) => chunk.type === 'finish'))
 
+const sessionCall = await adapter.prepareCall('platform', 'ch:gpt-luna')
+for await (const _ of sessionCall.stream({ model: 'ch:gpt-luna', sessionId: 'session-one', messages: real })) {}
+for await (const _ of sessionCall.stream({ model: 'ch:gpt-luna', sessionId: 'session-two', messages: real })) {}
+for await (const _ of sessionCall.stream({ model: 'ch:gpt-luna', messages: real })) {}
+assert.equal(captured[1].headers['commandcode-session-id'], 'session-one')
+assert.equal(captured[2].headers['commandcode-session-id'], 'session-two')
+assert.equal(captured[3].headers['commandcode-session-id'], undefined)
+for await (const _ of sessionCall.stream({ model: 'ch:gpt-luna', sessionId: 'session-one', messages: real })) {}
+assert.equal(captured[4].headers['commandcode-session-id'], 'session-one')
+server.close()
+
 console.log('adapter tool_call_id: 6/6 ok')
+console.log('adapter session header: 4/4 ok')
 
 // ── 7. 模型清单按账号现拉（/v1/models），不预设 ──
 const calls = []
@@ -151,4 +163,3 @@ assert.ok(!ids2.includes('auto'))
 srv.close()
 srv2.close()
 console.log('adapter model list: 9/9 ok')
-

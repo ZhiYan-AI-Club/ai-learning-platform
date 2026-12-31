@@ -1,0 +1,55 @@
+/* 仅对显式选择的容器映射，不写入平台根变量。 */
+[data-zy-pui] {
+  --pui-bg: var(--zy-bg);
+  --pui-card: var(--zy-bg-2);
+  --pui-card-hover: var(--zy-bg-3);
+  --pui-card-on: var(--zy-bg-4);
+  --pui-line: var(--zy-line-2);
+  --pui-line-strong: var(--zy-ink-3);
+  --pui-ink: var(--zy-ink);
+  --pui-ink-2: var(--zy-ink-2);
+  --pui-ink-3: var(--zy-ink-3);
+  --pui-accent-fill: var(--zy-ink);
+  --pui-on-accent: var(--zy-on-ink);
+  --pui-ok: var(--zy-ok);
+  --pui-danger: var(--zy-err);
+  --pui-font: var(--zy-sans);
+  --pui-fs-sm: var(--zy-fs-sm);
+  --pui-fs-caption: var(--zy-fs-label);
+  --pui-r-sm: var(--zy-r);
+  --pui-r-md: var(--zy-r);
+  --pui-sp-3: calc(var(--zy-row) / 3);
+}
+[data-zy-pui] .pui-row { min-height: var(--zy-row); }
+[data-zy-pui] h3 { font: var(--zy-head-w) var(--zy-fs-h3)/1.4 var(--zy-head); }
+/* 实验页编排；隔开平台默认深色与纸色画布。 */
+body.proof:has(#siteNav) { color-scheme: inherit; background-image: none; }
+.proof main { padding-block: var(--zy-gap) calc(2 * var(--zy-gap)); }
+.proof-head, .proof-controls, .proof-line { display:flex; align-items:center; flex-wrap:wrap; gap:var(--pui-sp-3); }
+.proof-head { justify-content:space-between; align-items:end; padding-block:var(--pui-sp-4) var(--zy-gap); }
+.proof h1 { font-size:var(--zy-fs-h1); margin-top:var(--pui-sp-2); }
+.proof h2 { font-size:var(--zy-fs-h2); margin-bottom:var(--pui-sp-4); }
+.proof h2 span { margin-right:var(--pui-sp-2); }
+.proof-controls { border-block:1px solid var(--zy-line-2); padding-block:var(--pui-sp-4); column-gap:var(--zy-gap); }
+.proof-controls .zy-sm { margin-bottom:var(--pui-sp-1); }
+.proof-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:var(--zy-gap); margin-top:var(--zy-gap); }
+.proof-grid section { display:flex; flex-direction:column; min-width:0; }
+.proof-stage { flex:1; background-color:var(--pui-bg); color:var(--pui-ink); padding:var(--pui-sp-4); outline:1px solid var(--zy-line-2); }
+.proof #original h3 { font:600 var(--pui-fs-md)/1.4 var(--pui-font); letter-spacing:normal; }
+.proof-line:first-child { justify-content:space-between; margin-bottom:var(--pui-sp-3); }
+.proof-line:last-child { margin-top:var(--pui-sp-3); }
+.proof-stage .pui-btn--primary:hover { background-color:var(--pui-accent-fill); }
+.proof-stage [data-panel] p { margin-bottom:var(--pui-sp-3); }
+.proof-stage [data-panel=error] p { color:var(--pui-danger); }
+.proof-stage .pui-fx-shimmer { height:var(--zy-row); background-color:var(--pui-card-on); }
+.proof #feedback { margin-top:var(--pui-sp-3); }
+.proof-notes { border-top:1px solid var(--zy-line-2); padding-top:var(--zy-gap); }
+.proof-notes dl { margin:0; }
+.proof-notes dl div { display:flex; justify-content:space-between; gap:var(--pui-sp-2); border-bottom:1px solid var(--zy-line); padding-block:var(--pui-sp-2); }
+.proof-notes dd, .proof pre { font:var(--zy-fs-label)/1.7 monospace; margin:0; white-space:pre-wrap; overflow-wrap:anywhere; }
+.proof pre { margin-block:var(--pui-sp-3); background-color:var(--zy-bg-2); padding:var(--pui-sp-3); }
+@media(max-width:760px) {
+  .proof-grid { grid-template-columns:minmax(0,1fr); }
+  .proof .zy-seg button { padding-inline:var(--pui-sp-2); }
+  .proof-stage { padding:var(--pui-sp-2); }
+}

@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { allUsersWithUsage, readUserLedger } from "./usage-stats.mjs";
 
 const goat = "https://api.commandcode.ai/provider/v1";
@@ -116,6 +116,13 @@ export function validate(input, users) {
   unique(cfg.limits, (l) => JSON.stringify([l.user, l.model, l.period]));
   return cfg;
 }
+const flash = "orbit:deepseek/deepseek-v4.1-flash";
+const trialStart = Symbol("flashTrialStart");
+const trialActive = (cfg, now = Date.now()) => Number.isSafeInteger(cfg[trialStart]) &&
+  now >= cfg[trialStart] && now < cfg[trialStart] + 7 * 86400000;
+const trialMap = (cfg, m) => trialActive(cfg) && m.channel === "goat" && m.model === flash && m.upstream === flash.slice(6);
+const granted = (cfg, m, user) => m.allowUsers?.includes(user) || trialMap(cfg, m);
+
 export function config(root) {
   const p = file(root, "config.json");
   const old = fs.existsSync(p) ? JSON.parse(fs.readFileSync(p, "utf8")) : initial();
@@ -123,7 +130,13 @@ export function config(root) {
   const base = process.env.POOL_RELAY_BASE;
   const relay = channels.find((x) => x.id === "relay");
   if (!relay.base && base && /^https:\/\/[a-z\d.-]+(?::\d{1,5})?(?:\/[a-z\d_.-]+)*$/i.test(base)) relay.base = base;
-  return { ...old, channels };
+  const cfg = { ...old, channels };
+  // 临时授权独立于管理员的长期配置，保存设置不会把试用名单固化。
+  try {
+    const { startMs } = JSON.parse(fs.readFileSync(file(root, "flash-trial.json"), "utf8"));
+    if (Number.isSafeInteger(startMs)) Object.defineProperty(cfg, trialStart, { value: startMs });
+  } catch (e) { if (e.code !== "ENOENT") console.warn("Flash 试用配置无效，未开启试用"); }
+  return cfg;
 }
 export function save(root, input, users, actor) {
   const old = config(root),
@@ -157,6 +170,13 @@ export function budgets(cfg, user, rows, now = Date.now()) {
   const rules = new Map();
   for (const who of ["*", user])
     for (const r of cfg.limits) if (r.user === who) rules.set(r.period + "|" + r.model, r);
+  if (trialActive(cfg, now)) {
+    for (const [period, tokens] of [["day", 200000000], ["week", 300000000]]) {
+      const k = period + "|" + flash;
+      const prior = rules.get(k);
+      rules.set(k, { user, model: flash, period, tokens: Math.min(prior?.tokens ?? tokens, tokens), usd: prior?.usd ?? null });
+    }
+  }
   return [...rules.values()].map((r) => {
     const from = start(now, r.period),
       used = rows.filter(
@@ -208,12 +228,12 @@ function accessFor(c, env, upstream) {
   return upstream?.(c, env);
 }
 const canUse = (access, user) => access && (!access.users || access.users.includes(user));
-const modelRules = (cfg, user, alias) => cfg.limits.some((r) =>
+const modelRules = (cfg, user, alias) => (alias === flash && trialActive(cfg)) || cfg.limits.some((r) =>
   (r.user === "*" || r.user === user) && (r.model === "*" || r.model === alias));
 export function visibleModels(cfg, user, env = process.env, upstream) {
   const channels = new Map(cfg.channels.filter((c) => c.enabled).map((c) => [c.id, accessFor(c, env, upstream)]));
   return [...new Set(cfg.maps.filter((m) =>
-    m.allowUsers?.includes(user) && priced(m) && canUse(channels.get(m.channel), user) && modelRules(cfg, user, m.model),
+    granted(cfg, m, user) && priced(m) && channels.get(m.channel) && (canUse(channels.get(m.channel), user) || trialMap(cfg, m)) && modelRules(cfg, user, m.model),
   ).map((m) => m.model))].sort();
 }
 export async function discoverModels(cfg, env = process.env, send = fetch, upstream) {
@@ -249,11 +269,11 @@ export function plan(
   number(input, 1e7, true);
   number(output, 1e7, true);
   check(input > 0 && output > 0, "请提供输入上界与最大输出");
-  if (!cfg.maps.some((m) => m.model === alias && m.allowUsers?.includes(user))) return { allowed: [], status: 403 };
+  if (!cfg.maps.some((m) => m.model === alias && granted(cfg, m, user))) return { allowed: [], status: 403 };
   if (!modelRules(cfg, user, alias)) return { allowed: [], status: 503 };
   const rules = budgets(cfg, user, rows, now).filter((r) => r.model === "*" || r.model === alias);
   const choices = cfg.maps
-    .filter((m) => m.model === alias && m.allowUsers?.includes(user) && priced(m))
+    .filter((m) => m.model === alias && granted(cfg, m, user) && priced(m))
     .map((m) => ({ m, c: cfg.channels.find((c) => c.id === m.channel) }))
     .filter((x) => x.c?.enabled);
   const allowed = choices
@@ -307,7 +327,13 @@ export async function dispatch(root, request, body, { send = fetch, env = proces
   for (const { m, c, units } of allowed) {
     const access = accessFor(c, env, upstream);
     // 中转地址必须与运维侧独立绑定的地址完全匹配，避免编辑地址时把旧钥匙送到别处。
-    if (!canUse(access, user)) continue;
+    if (!access || !granted(cfg, m, user) || (!canUse(access, user) && !trialMap(cfg, m))) continue;
+    const sessionHeaders = {};
+    if (c.id === "goat" && (m.model === flash || m.upstream.endsWith(":free"))) {
+      const first = body.messages.find(x => x.role === "user");
+      const conversation = request.sessionId || body.conversation_id || first || randomUUID();
+      sessionHeaders["CommandCode-Session-Id"] = createHash("sha256").update(JSON.stringify([user, conversation])).digest("hex");
+    }
     const at = Date.now(),
       row = {
         id: randomUUID(),
@@ -325,7 +351,7 @@ export async function dispatch(root, request, body, { send = fetch, env = proces
         method: "POST",
         redirect: "error",
         signal: AbortSignal.timeout(90000),
-        headers: { ...access.headers, Authorization: "Bearer " + access.key, "Content-Type": "application/json" },
+        headers: { ...access.headers, ...sessionHeaders, Authorization: "Bearer " + access.key, "Content-Type": "application/json" },
         body: JSON.stringify({
           messages: body.messages,
           model: m.upstream,

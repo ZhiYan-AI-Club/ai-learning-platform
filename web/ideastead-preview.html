@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ideastead 额度监控 · 预览</title>
+<link rel="stylesheet" href="./theme.css">
+<link rel="stylesheet" href="./nav.css">
+<link rel="stylesheet" href="./base.css">
+</head>
+<body>
+<div class="pui-page pui-page--read">
+  <div id="siteNav"></div>
+  <h1>Ideastead · 订阅与钱包</h1>
+  <p class="lede">管理页预览 · 以下为示例数据，不连接真实账户。</p>
+  <section class="pui-card">
+    <div class="pui-row"><button class="pui-btn" id="toggle">模拟用量回退</button><span id="status" role="status">正常采样</span></div>
+    <div id="usage"></div>
+  </section>
+</div>
+<script src="./ideastead-usage.js"></script>
+<script>
+var gap = false;
+function draw() {
+  renderIdeastead(document.getElementById('usage'), { latest: {balance:1.52, used:17.4, at:Date.now()}, windows:[
+    {hours:5,limit:2,remaining:gap?null:1.2,coveredMinutes:gap?285:300,gaps:gap?1:0,inferred:0.8,wallet:0},
+    {hours:168,limit:6,remaining:gap?null:2.6,coveredMinutes:gap?10065:10080,gaps:gap?1:0,inferred:3.4,wallet:0.2}
+  ]});
+}
+document.getElementById('toggle').onclick=function(){gap=!gap;this.textContent=gap?'恢复正常示例':'模拟用量回退';document.getElementById('status').textContent=gap?'异常区间不计入估算':'正常采样';draw();};
+draw();
+</script>
+</body>
+</html>

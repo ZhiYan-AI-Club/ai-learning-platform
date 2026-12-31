@@ -1,0 +1,72 @@
+#纸张与东方排版
+竹尾 · 纸的专门商社|www.takeo.co.jp/|从纸张目录进入一种纸，看标题、图片和说明各占多少空间。
+竹尾 · 祝与礼|products.takeopaper.com/pages/tps50|看纸张的白、折痕和投影，哪些质感不靠颗粒也能成立？
+日本民艺馆|mingeikan.or.jp/|器物照片旁边的文字有多安静？适合对照智衍的项目详情。
+21_21 DESIGN SIGHT|www.2121designsight.jp/|展览海报色彩各异，留意固定导航怎样与它们共处。
+青花 · 工艺|www.kogei-seika.jp/|看汉字标题、刊物封面和小字号日期的比例。
+国立新美术馆|www.nact.jp/|多个展览同时推荐时，观察栏目怎么分。
+中川政七商店 · 读物|story.nakagawa-masashichi.jp/|从首页进一篇工艺故事，看图文之间留几行空白。
+AXIS Web|www.axismag.jp/|资讯很多时怎样靠字级和图幅分出主次。
+#中文语境与传统色
+故宫 · 名画记|minghuaji.dpm.org.cn/|看长卷怎样进入屏幕，操作栏会不会遮住画面。
+东京国立博物馆|www.tnm.jp/|比较浏览藏品和查资料时，需要两种怎样的密度。
+数字敦煌|www.e-dunhuang.com/|从洞窟列表进入全景，看深背景怎样承托壁画。
+中国色|zhongguose.com/|连续点三种颜色，观察整页换色后汉字是否仍好读。
+日本传统色 NIPPON COLORS|nipponcolors.com/|和中国色对照看：整屏铺色、过渡速度、色名位置。
+郭熙《早春图》|artsandculture.google.com/asset/early-spring-0002/0gEYL451TLg-OA|放大看远山和雾，比较《山谷听雨》的暗部层次。
+故宫博物院|www.dpm.org.cn/|看文物、活动、公告同屏时，哪些装饰有帮助，哪些太多。
+香港 M+|www.mplus.org.hk/tc/|看现代中文大标题如何搭配风格相差很大的作品。
+#像一本杂志的网页
+Emergence Magazine|emergencemagazine.org/|从一篇带声音的故事开始，看什么时候出现播放按钮。
+The Public Domain Review|publicdomainreview.org/|旧版画、散文与档案混排，尤其看图片下方的题注。
+The Creative Independent|thecreativeindependent.com/|创作者访谈怎样只用文字、日期和小符号做出个性。
+The Gentlewoman|thegentlewoman.co.uk/|进入人物档案，观察肖像裁切和刊号的重复节奏。
+Apartamento|www.apartamentomagazine.com/|看不同质感的照片并排时，页面怎样维持统一。
+It’s Nice That|www.itsnicethat.com/|和前几站对照：高密度、强彩色的作品流是否更吸引你？
+Quanta Magazine|www.quantamagazine.org/|看科学杂志如何处理纯文字条目、插画和长标题。
+Aperture|aperture.org/|摄影作品做主角时，标题放在图内还是图外更合适？
+#展厅与作品目录
+Rijksmuseum · Collection|www.rijksmuseum.nl/en/collection|从精选进入检索，观察一张名画怎样带出更多作品。
+V&A · Collections|collections.vam.ac.uk/|搜索一个词，试试不同形状的藏品怎样在网格中对齐。
+伦敦国家美术馆|www.nationalgallery.org.uk/paintings/explore-the-collection|打开一件藏品，看名称、作者、年代和扩展资料的顺序。
+克利夫兰艺术博物馆|www.clevelandart.org/art/collection/search|作品数量很大时，筛选入口应该多显眼？
+Harvard Art Museums|harvardartmuseums.org/collections|留意如何从单件作品继续逛同类作品。
+Tate · Art|www.tate.org.uk/art|看作品除了靠标题，还能按什么特征被发现。
+乌菲齐 · 线上展览|www.uffizi.it/en/online-exhibitions|看看同一主题怎样串起多幅作品。
+Letterform Archive|letterformarchive.org/|作品就是字体和印刷品时，界面字体怎么退到后面。
+#学生创作与项目档案
+ECAL · Projects|ecal.ch/en/feed/projects/|学生项目最直接的参照：署名、专业、年份和封面如何组合。
+RCA 2023 毕业展|2023.rca.ac.uk/|从专业找到一个学生，再进入具体项目，数一数要点几次。
+UAL Showcase|ualshowcase.arts.ac.uk/|看如何同时展示创作者和作品，不让其中一方消失。
+MIT Media Lab · Projects|www.media.mit.edu/projects/|技术项目没有精美海报时，怎样交代它解决了什么问题。
+Google 艺术与文化实验|experiments.withgoogle.com/collection/arts-culture|看动态实验怎样预览，什么时候才值得开始运行。
+p5.js · Examples|p5js.org/examples/|代码作品怎样同时呈现效果、源码和解释。
+Scratch · Explore|scratch.mit.edu/explore/projects/all|与艺术院校做反向对照，判断学生是否需要更直接的操作提示。
+Are.na|www.are.na/|把网页、文字和图片放进同一组，看看整理过程能否成为展示。
+#研究报告也能好看
+The Pudding|pudding.cool/|任选一个问题往下滚，看图表何时接替文字叙述。
+Dear Data|www.dear-data.com/|从一张明信片看起，普通生活记录如何变成独特封面。
+Distill|distill.pub/|技术文章中的交互图解，适合参考练习页的提示和反馈。
+Bartosz Ciechanowski · Gears|ciechanow.ski/gears/|拖动齿轮旁的滑块，体验先操作再理解的讲解方式。
+Seeing Theory|seeing-theory.brown.edu/|把数学概念分成章节，再用互动图形解释。
+Our World in Data · Grapher|ourworldindata.org/grapher|看同一份研究如何在图形、表格和来源之间切换。
+Information is Beautiful|informationisbeautiful.net/|观察数据项目的封面能否各不相同，又一眼是一套。
+Reuters Graphics|www.reuters.com/graphics/|关注图解、新闻标题和数据怎样共用一页。
+#光色、声音与沉浸感
+Earth · 风场|earth.nullschool.net/|拖动地球，看深底、发光线条和小控件的取舍。
+Radio Garden|radio.garden/|转动地球选电台，感受声音和空间位置如何关联。
+A Soft Murmur|asoftmurmur.com/|单独开雨声，再加另一层，注意音量反馈够不够清楚。
+Chrome Music Lab · Song Maker|musiclab.chromeexperiments.com/Song-Maker/|画两笔再播放，看看作品预览能否同时成为创作入口。
+Music for Programming|musicforprogramming.net/|如果声音作品完全没有封面，纯文字播放器还能不能抓住你？
+Patatap|patatap.com/|按几个字母试试，判断多强的声音和动效才算过头。
+Silk|weavesilk.com/|在暗底拖出一条光线，看作品与操作界面的边界。
+Thisissand|thisissand.com/|把色彩做成可触碰的材料，适合思考印记生成体验。
+#继续找风格的入口
+MUUUUU.ORG|muuuuu.org/|按色彩和版式继续找日文网页，适合筛第一印象。
+SANKOU!|sankoudesign.com/|挑同一类别的三张缩略图，比较首屏构图。
+Curated Design|curated.design/|优先看编辑排版、作品集和文化机构类案例。
+Typewolf|www.typewolf.com/|看网页怎样靠字体搭配建立识别度。
+Godly|godly.website/|寻找更大胆的网页表现，尤其适合挑动效上限。
+Awwwards · Collections|www.awwwards.com/collections/|按专题翻作品，不必只看每日获奖首页。
+Hoverstat.es|www.hoverstat.es/|专挑一个你喜欢的鼠标反馈或切页动作。
+Fonts In Use|fontsinuse.com/|从一本书或海报反查字体搭配，不局限于网页。

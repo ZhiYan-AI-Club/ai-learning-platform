@@ -46,6 +46,14 @@ const MODELS = [
 let channelCache = { token: '', at: 0, list: [] }
 const CHANNEL_TTL_MS = 5 * 60 * 1000
 
+// GenerateOptions.sessionId 是 DSH 为当前会话提供的稳定标识。
+// 不对它做有损归一化，非法值由网关替换成兼容回退值。
+function commandCodeSessionId(options) {
+  const value = options?.sessionId
+  if (typeof value === 'string' && /^[\x20-\x7e]{1,256}$/.test(value)) return value
+  return null
+}
+
 /** 新路：/v1/models（按账号过滤好的 OpenAI 兼容清单）。失败返回 null，交给兜底。 */
 async function fetchFromV1Models(session) {
   try {
@@ -179,7 +187,13 @@ class PlatformAdapter {
       try { this.deps.onUse?.() } catch {}
       res = await fetch(session.base + '/v1/chat/completions', {
         method: 'POST',
-        headers: { 'content-type': 'application/json', authorization: 'Bearer ' + session.token },
+        headers: {
+          'content-type': 'application/json',
+          authorization: 'Bearer ' + session.token,
+          ...(commandCodeSessionId(options)
+            ? { 'CommandCode-Session-Id': commandCodeSessionId(options) }
+            : {}),
+        },
         body: JSON.stringify({
           model: String(options.model),
           messages: toOpenAiMessages(options.messages, options.system),

@@ -23,7 +23,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import http from "node:http";
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 // 按账号的额度覆盖（管理员在管理页设的）—— 见 quota-admin.mjs 顶部说明
 import { effectiveCap, quotaOf } from "./quota-admin.mjs";
 // 实验 key 的白名单（管理员在管理页勾"谁能用实验通道"）—— 见 experiment-whitelist.mjs 顶部说明
@@ -983,6 +983,14 @@ export function channelHeaders(ch, env = process.env) {
   return out;
 }
 
+// CommandCode 的会话边界必须由客户端显式提供。缺失时每次请求生成新 ID：
+// 这样旧客户端至少不再 400，也绝不会把两个未知会话错误合并；连续上下文由新版适配器的 sessionId 保证。
+function commandCodeSessionId(req) {
+  const incoming = String(req.headers["commandcode-session-id"] ?? "").trim();
+  if (/^[\x20-\x7e]{1,256}$/.test(incoming)) return incoming;
+  return randomUUID();
+}
+
 /** 一次请求里带图了吗（OpenAI 的 image_url，以及各家常见变体都认一下）*/
 export function hasImageInput(body) {
   const ms = body?.messages;
@@ -1585,7 +1593,7 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
     // 放行的只是"带钥匙的请求"：钥匙本来就是平台注入进页面的，CORS 不多泄露什么；
     // 刻意**不设 allow-credentials**：这些请求靠 Authorization，不靠 cookie。
     res.setHeader("access-control-allow-origin", req.headers.origin || "*");
-    res.setHeader("access-control-allow-headers", "authorization, content-type, x-pool-bill-to");
+    res.setHeader("access-control-allow-headers", "authorization, content-type, x-pool-bill-to, commandcode-session-id");
     res.setHeader("access-control-allow-methods", "GET, POST, OPTIONS");
     res.setHeader("access-control-max-age", "600");
     res.setHeader("vary", "origin");
@@ -1752,7 +1760,7 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
       const input = Math.max(1, Buffer.byteLength(JSON.stringify({ messages: body.messages, tools: body.tools, response_format: body.response_format })) + 64);
       const sendJson = (status, value) => res.writeHead(status, { "content-type": "application/json; charset=utf-8" }).end(JSON.stringify(value));
       try {
-        const result = await orbitDispatch(root, { user: caller, model: asked, input, output }, body, {
+        const result = await orbitDispatch(root, { user: caller, model: asked, input, output, sessionId: req.headers["commandcode-session-id"] }, body, {
           ...orbitOptions,
           upstream: orbitUpstream,
           onChunk: async (chunk) => {
@@ -2241,7 +2249,14 @@ export function startLlmGateway({ root, port = Number(process.env.PLATFORM_LLM_P
           takeKeySlot(ch, useKey);          // 发之前记账：宁可多算一次，也别把上游惹毛
           const r = await fetch(upstream, {
             method: "POST", signal: ac.signal,
-            headers: { "content-type": "application/json", authorization: "Bearer " + useKey, ...channelHeaders(ch) },
+            headers: {
+              "content-type": "application/json",
+              authorization: "Bearer " + useKey,
+              ...channelHeaders(ch),
+              ...(ch.id === "commandcode" || ch.id === "goat"
+                ? { "CommandCode-Session-Id": commandCodeSessionId(req) }
+                : {}),
+            },
             // 流式要显式要 usage：否则大多数上游的 SSE 里**不带** token 数，账就是空的
             // （长对话项目全靠这个记账，不能漏）。个别不吃这个字段的通道可以用 noStreamUsage 关掉。
             body: JSON.stringify({

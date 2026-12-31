@@ -20,6 +20,7 @@ import { loadPolicies, savePolicies, normalizePolicies, publicPolicies, defaultM
 import { loadWhitelist, saveWhitelist, whitelistFile, experimentModel } from "./experiment-whitelist.mjs";
 // 管理员的「额度管理」（按账号临时加量 + 全平台额度总表）—— 见 server/quota-admin.mjs 顶部说明
 import { subscriptionApi } from './subscription.mjs';
+import { createIdeasteadMonitor } from './ideastead-usage.mjs';
 import { quotaBoard, addBonus, clearQuota, setUnlimited } from "./quota-admin.mjs";
 import { poolView } from "./pool-view.mjs";
 // 「测试线路」：管理员在模型池页面点一下，拿真钥匙发一个极小真请求 —— 见 server/pool-test.mjs
@@ -1621,6 +1622,12 @@ const server = http.createServer(async (req, res) => {
     //   POST → 给某个账号改额度（写 data/platform/quotas.json），**立刻生效、不用重启** ——
     //          这是"临时给他加点额度"的日常操作，不该每次都登服务器改环境变量。
     //   为什么这两个接口放在一起：它们是同一件事的两半（看见 → 调整），分开容易只做一半。
+    if (url.pathname === "/api/admin/ideastead-usage") {
+      if (me.role !== "admin") return json(res, 403, { error: "仅管理员可查看供应商用量" });
+      if (req.method !== "GET" && req.method !== "POST") return json(res, 405, { error: "只支持 GET / POST" });
+      res.setHeader("Cache-Control", "no-store");
+      return json(res, 200, req.method === "POST" ? await ideastead.refresh() : ideastead.view());
+    }
     if (url.pathname === "/api/admin/quota" && req.method !== "POST") {
       if (me.role !== "admin") return json(res, 403, { error: "只有管理员能看全平台额度" });
       const data = loadUsers(USERS_FILE);
@@ -2345,6 +2352,8 @@ process.on("uncaughtException", (e) => {
   console.error("[uncaughtException] 有异常没人接（平台继续跑，但这是 bug，必须去修）：", e?.stack ?? e);
 });
 
+const ideastead = createIdeasteadMonitor(ROOT);
+server.once('listening', () => ideastead.start());
 server.listen(PORT, "127.0.0.1", () => console.log("[api] listening on http://127.0.0.1:" + PORT));
 
 // 工作台实时通道的压缩中转（为什么要它，见 server/ws-compress.mjs 开头）。
